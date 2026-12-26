@@ -43,6 +43,11 @@ public final class TestArena {
 		lobby();
 	}
 
+	/** What a match needs to know of it. */
+	public Layout layout() {
+		return new Layout("Test arena", pedestals, chests, lobbySpot(), lobbySpot(), 0, 0, HALF * 2, 12, HALF * 2 + 16, new Pos(-HALF, BOTTOM, -HALF), new Pos(HALF, TOP, HALF));
+	}
+
 	/** Every block that isn't air. */
 	public Map<Pos, Kind> blocks() {
 		return Collections.unmodifiableMap(blocks);

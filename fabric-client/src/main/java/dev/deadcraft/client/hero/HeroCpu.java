@@ -22,12 +22,12 @@ final class HeroCpu {
 		skinnedNormals = new float[model.normals.length];
 	}
 
-	void submit(PoseStack poseStack, SubmitNodeCollector collector, RenderType[] renderTypes, int light, float[] joints) {
+	void submit(PoseStack poseStack, SubmitNodeCollector collector, RenderType[] renderTypes, int light, boolean red, float[] joints) {
 		skin(joints);
 		for (int i = 0; i < renderTypes.length; i++) {
 			int[] indices = model.materials.get(i).indices();
 			if (indices.length == 0) continue;
-			collector.submitCustomGeometry(poseStack, renderTypes[i], (pose, consumer) -> emit(pose, consumer, indices, light));
+			collector.submitCustomGeometry(poseStack, renderTypes[i], (pose, consumer) -> emit(pose, consumer, indices, light, OverlayTexture.pack(0f, red)));
 		}
 	}
 
@@ -65,7 +65,7 @@ final class HeroCpu {
 	}
 
 	/** Triangles as quads with the last corner repeated: entity render types draw quads. */
-	private void emit(PoseStack.Pose pose, VertexConsumer consumer, int[] indices, int light) {
+	private void emit(PoseStack.Pose pose, VertexConsumer consumer, int[] indices, int light, int overlay) {
 		Matrix4f mp = pose.pose();
 		Matrix3f mn = pose.normal();
 		float[] uv = model.uvs;
@@ -83,7 +83,7 @@ final class HeroCpu {
 				float tz = mn.m02() * nx + mn.m12() * ny + mn.m22() * nz;
 				int rgba = colours[v];
 				int argb = (rgba & 0xFF) << 24 | rgba >>> 8;
-				consumer.addVertex(wx, wy, wz, argb, uv[v * 2], uv[v * 2 + 1], OverlayTexture.NO_OVERLAY, light, tx, ty, tz);
+				consumer.addVertex(wx, wy, wz, argb, uv[v * 2], uv[v * 2 + 1], overlay, light, tx, ty, tz);
 			}
 		}
 	}

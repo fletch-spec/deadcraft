@@ -60,8 +60,7 @@ public final class ArenaExport {
 		var spawns = new ArrayList<Spawn>();
 		spawns.add(spawn(o, arena.layout().lobbySpot()));
 		for (var s : arena.layout().pedestals()) spawns.add(spawn(o, s));
-		return write(arena.level(), o.offset(-TestArena.HALF, TestArena.BOTTOM, -TestArena.HALF),
-			o.offset(TestArena.HALF - 1, TestArena.TOP - 1, TestArena.HALF - 1), o, spawns, file);
+		return write(arena.level(), arena.at(arena.layout().from()), arena.at(arena.layout().to()).offset(-1, -1, -1), o, spawns, file);
 	}
 
 	private static Spawn spawn(BlockPos origin, TestArena.Spot s) {

@@ -84,7 +84,7 @@ public class MatchGameTest {
 		try {
 			var file = java.nio.file.Path.of("arena-export", "dhg_test_arena.json");
 			var result = ArenaExport.write(arena, file);
-			check(result.solid() == arena.layout().blocks().size(), "every arena block is solid: " + result.solid() + " of " + arena.layout().blocks().size());
+			check(result.solid() == new TestArena().blocks().size(), "every arena block is solid: " + result.solid() + " of " + new TestArena().blocks().size());
 			var json = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(file)).getAsJsonObject();
 			var runs = json.getAsJsonArray("blocks");
 			int cells = 0, solid = 0;

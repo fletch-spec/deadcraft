@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -31,11 +32,17 @@ public abstract class ServerGamePacketListenerImplMixin {
 	 */
 	@Inject(method = "handleMovePlayer", at = @At("HEAD"))
 	private void deadcraft$trustDeadlockMovement(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
-		if (Follow.linked()) player.noPhysics = true;
+		if (deadcraft$isLinkedHost()) player.noPhysics = true;
 	}
 
 	@Inject(method = "forceSendPlayerSupportBlocks", at = @At("HEAD"), cancellable = true)
 	private void deadcraft$deadlockOwnsGrounding(CallbackInfo ci) {
-		if (Follow.linked()) ci.cancel();
+		if (deadcraft$isLinkedHost()) ci.cancel();
+	}
+
+	/** Whoever runs this game, not friends who joined it: their movement is checked as usual. */
+	@Unique
+	private boolean deadcraft$isLinkedHost() {
+		return Follow.linked() && player.level().getServer().isSingleplayerOwner(player.nameAndId());
 	}
 }

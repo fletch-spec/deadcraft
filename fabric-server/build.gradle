@@ -11,6 +11,11 @@ group = project.maven_group
 
 base { archivesName = 'deadcraft-server' }
 
+sourceSets {
+	// The messages shared with the client mod, compiled into both.
+	main { java { srcDir '../fabric-shared/src/main/java' } }
+}
+
 fabricApi {
 	configureTests {
 		createSourceSet = true

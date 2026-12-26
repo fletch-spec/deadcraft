@@ -199,6 +199,8 @@ public final class HeroAnimator {
 	private final boolean[] notLegs;
 	/** Moving faster than this, blocks/s, a melee keeps the running legs. */
 	static final double MELEE_STEP_SPEED = 2;
+	/** Leaves out of the log what this hero does (everyone but the player's own). */
+	boolean quiet;
 	/** The crossfade time of the current clip change. */
 	private float actionFadeS = ACTION_IN_S;
 	/** The spine's joints (layered over movement as a change) and the arms and wand (played as they are). */
@@ -429,7 +431,7 @@ public final class HeroAnimator {
 		// Higher kinds interrupt lower; nothing interrupts a held ability but its own end.
 		if (action == Action.HOLD && kind != Action.HOLD && !actionDone) return;
 		if (kind.ordinal() < action.ordinal() && !actionDone) return;
-		HeroRenderer.LOG.info("Deadcraft: action {} -> {} {}", action, kind, clip);
+		if (!quiet) HeroRenderer.LOG.info("Deadcraft: action {} -> {} {}", action, kind, clip);
 		switchClip(clip, 0, ACTION_IN_S);
 		action = kind;
 		referenceClip = clip;
@@ -473,7 +475,7 @@ public final class HeroAnimator {
 	}
 
 	private void enter(State next) {
-		HeroRenderer.LOG.info("Deadcraft: anim {} -> {} after {} s (speed {} b/s, {}, eye {}, hull {}){}", state, next,
+		if (!quiet) HeroRenderer.LOG.info("Deadcraft: anim {} -> {} after {} s (speed {} b/s, {}, eye {}, hull {}){}", state, next,
 			String.format("%.2f", stateTime), String.format("%.1f", speed), grounded ? "ground" : "air", String.format("%.0f", eye),
 			String.format("%.0f", hull), next == State.MANTLE ? " " + mantleClip : "");
 		previous.copyFrom(shown);

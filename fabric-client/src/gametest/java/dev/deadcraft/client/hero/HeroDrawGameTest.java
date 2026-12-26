@@ -198,8 +198,8 @@ public final class HeroDrawGameTest implements FabricClientGameTest {
 			stack.rotateDegrees(Axis.YP, 150);
 			stack.scale(SCALE, SCALE, SCALE);
 			int light = LightCoordsUtil.pack(0, 15);
-			if (gpu) instances.get(i).submit(stack.last().pose(), light, joints);
-			else cpus.get(i).submit(stack, ctx.submitNodeCollector(), types, light, joints);
+			if (gpu) instances.get(i).submit(stack.last().pose(), light, false, joints);
+			else cpus.get(i).submit(stack, ctx.submitNodeCollector(), types, light, false, joints);
 			stack.popPose();
 			poseNanos += t1 - t0;
 			submitNanos += System.nanoTime() - t1;

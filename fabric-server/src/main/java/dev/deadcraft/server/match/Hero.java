@@ -18,6 +18,11 @@ public enum Hero {
 		this.deadlockName = deadlockName;
 	}
 
+	/** The name the hero's exported files have ("unicorn"). */
+	public String fileName() {
+		return deadlockName.substring("hero_".length());
+	}
+
 	/** The name typed in commands. */
 	public String id() {
 		return name().toLowerCase(Locale.ROOT);

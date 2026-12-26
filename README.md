@@ -2,7 +2,7 @@
 
 Play on a Minecraft Java server as a real Deadlock hero (first target: Celeste). Deadlock's own engine supplies the movement and abilities; Minecraft supplies the world, blocks, mobs, other players and the picture you look at.
 
-> **Status: playable in singleplayer as Celeste, with her model, movement and combat animations, her abilities, and shots traced in Minecraft; next are visual effects, hair physics and sliding on stairs, then multiplayer.** Start with [docs/STATUS.md](docs/STATUS.md). Celeste plays in a Minecraft world: Deadlock moves her, Minecraft draws over Deadlock's window with a Deadlock-style third-person camera, and Minecraft's blocks are live Deadlock colliders.
+> **Status: playable in singleplayer as Celeste, with her model, movement and combat animations, her abilities, and shots traced in Minecraft; next are visual effects, hair physics and sliding on stairs, then multiplayer.** **Playing the v0.1 test with friends (heroes and fists): [docs/PLAYING.md](docs/PLAYING.md).** Working on it: start with [docs/STATUS.md](docs/STATUS.md). Celeste plays in a Minecraft world: Deadlock moves her, Minecraft draws over Deadlock's window with a Deadlock-style third-person camera, and Minecraft's blocks are live Deadlock colliders.
 
 ## How it works
 
@@ -31,8 +31,9 @@ Play on a Minecraft Java server as a real Deadlock hero (first target: Celeste).
 | `deadworks-plugin/` | C# Deadworks plugin: writes hero state and ability casts every tick | M2 |
 | `fabric-client/` | Fabric client mod, Minecraft 26.3: follows the Deadlock hero, vanilla fallback. `gradlew runClient` | M3 |
 | `fabric-server/` | Fabric server mod, Minecraft 26.3: the Hunger Games match (`/dhg`). Not connected to Deadlock yet. `gradlew runServer` | M5 |
+| `fabric-shared/` | The messages between the two mods, compiled into both | M5 |
 | `docs/` | [Plan to 1.0](docs/PLAN.md), feasibility, feel test, collider test | M0+ |
-| `tools/` | `get-deadworks.ps1` (pinned Deadworks), `run-server.ps1` (local server), `compile-map.ps1` (void map), `make-arena-map.ps1` and `arena-map/` (a Minecraft arena → a Deadlock map), `nbt-to-colliders.py` (structure → colliders), `make-shortcuts.ps1` (desktop shortcuts), `hero-export/` (a hero's model and animations from your own Deadlock install to a local .glb) | M1, M6 |
+| `tools/` | `get-deadworks.ps1` (pinned Deadworks), `run-server.ps1` (local server), `compile-map.ps1` (void map), `make-arena-map.ps1` and `arena-map/` (a Minecraft arena → a Deadlock map), `nbt-to-colliders.py` (structure → colliders), `make-shortcuts.ps1` (desktop shortcuts), `setup/` and `make-release.ps1` (the players' installer), `maps/` (where players start on maps we play), `play-together.ps1` (several real clients play a match on one PC), `hero-export/` (a hero's model and animations from your own Deadlock install to a local .glb) | M1, M6 |
 | `maps/` | `deadcraft_void.vmap`, the empty host map | M1 |
 | `courses/` | Structure-block exports for the feel test | M1 |
 | `spikes/collider-test/` | Throwaway plugin: can spawned boxes block the hero? | M4 spike |

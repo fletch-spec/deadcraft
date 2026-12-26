@@ -39,9 +39,9 @@ import net.minecraft.world.level.GameType;
  * <p>Until the Deadlock side is connected, fists and Minecraft's health stand in for the heroes' fighting.
  */
 public final class MatchRunner {
-	/** Blocks across that the border closes to. */
-	private static final double LAST_CIRCLE = 12;
 	private static final double PEDESTAL_LEASH = 0.6;
+	/** Unhurt for this long, a player gets a health point back at each interval. */
+	private static final int HEAL_AFTER = 10 * Match.SECOND, HEAL_EVERY = 3 * Match.SECOND;
 
 	private final MinecraftServer server;
 	private final ArenaWorld arena;
@@ -50,6 +50,8 @@ public final class MatchRunner {
 	private final Map<UUID, Hero> heroes = new HashMap<>();
 	private final Set<UUID> ready = new LinkedHashSet<>();
 	private final Map<UUID, TestArena.Spot> pedestals = new HashMap<>();
+	/** The server tick each player was last hurt on. */
+	private final Map<UUID, Integer> hurt = new HashMap<>();
 	/** Names as the match began, for messages about players who have left. */
 	private final Map<UUID, String> names = new HashMap<>();
 	private final ServerBossEvent bar = new ServerBossEvent(UUID.randomUUID(), Component.empty(), BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.PROGRESS);
@@ -82,6 +84,7 @@ public final class MatchRunner {
 
 	void joined(ServerPlayer player) {
 		bar.addPlayer(player);
+		give(player);
 		if (match.phase() == Phase.LOBBY) {
 			toLobby(player);
 			welcome(player);
@@ -100,8 +103,17 @@ public final class MatchRunner {
 		}
 	}
 
+	/** Their hero; if they haven't picked, one nobody here has, so everyone looks like someone from the start. */
+	private Hero give(ServerPlayer player) {
+		return heroes.computeIfAbsent(player.getUUID(), id -> {
+			var free = new ArrayList<>(List.of(Hero.values()));
+			for (ServerPlayer other : server.getPlayerList().getPlayers()) if (free.size() > 1) free.remove(heroes.get(other.getUUID()));
+			return free.get(random.nextInt(free.size()));
+		});
+	}
+
 	private void welcome(ServerPlayer player) {
-		MutableComponent line = Component.literal("Pick a hero: ");
+		MutableComponent line = Component.literal("You're " + give(player).displayName + ". Change: ");
 		for (Hero hero : Hero.values())
 			line.append(button(hero.displayName, "/dhg hero " + hero.id(), "Play as " + hero.displayName, ChatFormatting.AQUA)).append(" ");
 		player.sendSystemMessage(line);
@@ -139,15 +151,17 @@ public final class MatchRunner {
 
 		ready.clear();
 		pedestals.clear();
+		hurt.clear();
 		names.clear();
 		arena.settle();
+		arena.matchBorder();
 		arena.clearDrops();
 		arena.fillChests(random);
 		var spots = new ArrayList<>(arena.layout().pedestals());
 		Collections.shuffle(spots, random);
 		for (ServerPlayer player : playing) {
 			var spot = spots.removeLast();
-			Hero hero = heroes.computeIfAbsent(player.getUUID(), id -> Hero.values()[random.nextInt(Hero.values().length)]);
+			Hero hero = give(player);
 			names.put(player.getUUID(), player.getScoreboardName());
 			pedestals.put(player.getUUID(), spot);
 			player.setCamera(null);
@@ -179,7 +193,8 @@ public final class MatchRunner {
 
 	private void watch(ServerPlayer player) {
 		player.setGameMode(GameType.SPECTATOR);
-		if (arena.strayed(player, arena.layout().lobbySpot()) > TestArena.HALF) arena.send(player, arena.layout().lobbySpot());
+		// The fallen watch from where they fell; anyone who wasn't in the arena is brought to it.
+		if (!arena.inBorder(player)) arena.send(player, arena.layout().watchSpot());
 	}
 
 	void respawned(ServerPlayer player) {
@@ -192,7 +207,9 @@ public final class MatchRunner {
 	boolean allowDamage(ServerPlayer player, DamageSource source) {
 		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return true;  // /kill
 		if (!match.isAlive(player.getUUID()) || match.phase() != Phase.RUNNING) return false;
-		return match.fighting() || !(source.getEntity() instanceof ServerPlayer);
+		if (!match.fighting() && source.getEntity() instanceof ServerPlayer) return false;
+		hurt.put(player.getUUID(), server.getTickCount());
+		return true;
 	}
 
 	/** A player in the match falls: they drop what they carried and watch the rest, with no death screen. */
@@ -218,6 +235,10 @@ public final class MatchRunner {
 		if (server.getTickCount() % Match.SECOND == 0) {
 			for (ServerPlayer player : server.getPlayerList().getPlayers()) player.getFoodData().setFoodLevel(20);
 		}
+		if (server.getTickCount() % HEAL_EVERY == 0) {
+			for (ServerPlayer player : server.getPlayerList().getPlayers())
+				if (match.isAlive(player.getUUID()) && server.getTickCount() - hurt.getOrDefault(player.getUUID(), -HEAL_AFTER) >= HEAL_AFTER) player.heal(1);
+		}
 		if (server.getTickCount() % 5 == 0) showBar();
 	}
 
@@ -242,7 +263,7 @@ public final class MatchRunner {
 				sound(SoundEvents.CHEST_OPEN, 0.8f);
 			}
 			case Event.ShrinkStarted s -> {
-				arena.closeBorder(LAST_CIRCLE, s.ticks());
+				arena.closeBorder(s.ticks());
 				say(Component.literal("The border is closing in.").withStyle(ChatFormatting.RED));
 			}
 			case Event.Eliminated e -> {

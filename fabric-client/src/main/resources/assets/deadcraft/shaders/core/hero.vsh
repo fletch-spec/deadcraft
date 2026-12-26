@@ -12,7 +12,7 @@
 
 layout(std140) uniform HeroPose {
     mat4 ModelToCamera;
-    ivec4 Light;  // Minecraft's block and sky light in x and y
+    ivec4 Light;  // Minecraft's block and sky light in x and y, the row of its overlay texture (red when hurt) in z
 };
 uniform samplerBuffer Joints;  // 3x4 matrices, a row each
 
@@ -57,6 +57,6 @@ void main() {
     vertexPerFaceColorBack = minecraft_mix_light_separate(-light, Color);
     vertexPerFaceColorFront = minecraft_mix_light_separate(light, Color);
     lightMapColor = sample_lightmap(Sampler2, Light.xy);
-    overlayColor = texelFetch(Sampler1, ivec2(0, 10), 0);  // no overlay: a hero doesn't flash red
+    overlayColor = texelFetch(Sampler1, ivec2(0, Light.z), 0);
     texCoord0 = UV0;
 }

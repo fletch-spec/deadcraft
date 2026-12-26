@@ -2,7 +2,7 @@
 
 Last updated 2026-10-19 (security review: trust boundaries and CI, under the hard-won rules; before that, 2026-10-11, visual effects: 4 test rounds; the user has more feedback to give, not yet typed). Read this first when picking the project back up.
 
-**Since 2026-12-26 the goal is Deadcraft Hunger Games:** [PLAN.md](PLAN.md) has the decisions, the stages and what is built. It replaces the multiplayer steps below (one shared Deadlock server, not one each).
+**Since 2026-12-26 the goal is Deadcraft Hunger Games:** [PLAN.md](PLAN.md) has the decisions, the stages and what is built, starting with v0.1 (heroes and fists, no Deadworks needed). It replaces the multiplayer steps below (one shared Deadlock server, not one each).
 
 ## Where it stands
 

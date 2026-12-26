@@ -9,7 +9,7 @@ Written 2026-12-26. Goal: a v1.0 release on GitHub to share with friends. A trad
 - **Players:** 1 to 6 per match. A match must also start with one player, for testing.
 - **Heroes:** Celeste, Haze, Infernus, Abrams, Seven, Wraith.
 - **Chests:** Deadlock items only.
-- **Arena:** a plain test arena for now. Nobody breaks or places blocks.
+- **Arena:** Golden Gorge by DoctorChosen for playing with friends (2026-12-26; all rights reserved, so each host downloads it and it is never in the repo or a release), and the plain test arena. Nobody breaks or places blocks.
 - **Ping:** friends live in the same area; assume 20 to 50 ms to the host.
 - **Repo:** stays public.
 - **Deadworks:** install the first release that supports the installed Deadlock build (approved 2026-12-26).
@@ -46,6 +46,17 @@ Written 2026-12-26. Goal: a v1.0 release on GitHub to share with friends. A trad
 ## Stages
 
 Each stage ends in something playable.
+
+### v0.1, before Deadworks: heroes and fists
+Added 2026-12-26 while Deadworks catches up: friends connect, see each other as heroes and play a match with their fists. [PLAYING.md](PLAYING.md) is what they read.
+
+- **Drawing:** the server tells every client who plays which hero (`fabric-shared/`, `HeroNews`); the client draws them all (`PlayerHeroes`), animated from how they move in Minecraft (`PlayerMotion`: run, jump, crouch, fall, punches). A hero whose files are missing stays a Minecraft player.
+- **Any map:** a small file in the world's folder names start spots, chests, border and lobby (`Layout`, `tools/maps/`).
+- **Hosting:** `/dhg host <names>` opens a single-player world on port 25565 to those names only. No separate server.
+- **Install:** `Deadcraft-Setup.exe` (`tools/setup`, built by `tools/make-release.ps1`): Fabric, Fabric API and the mod in a launcher installation of its own, then the hero files from the player's own Deadlock. A map's `.zip` dropped on it sets up a host.
+- **Test:** `tools/play-together.ps1` starts real clients on one PC that join, fight to a knockout, and turn away someone uninvited.
+
+**Done when:** three people on three PCs have played it.
 
 ### 1. Running again, and the feel test
 - Move to the first Deadworks release that supports the installed Deadlock build. v0.5.6 refuses build 6965. In a static scan v0.6.9 lacks `CreateAndRegisterAbility` and matches `GetAbilityBySlot` twice.

@@ -27,8 +27,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Deadcraft Hunger Games on a Minecraft server. Does nothing until {@code /dhg arena build} is run in a world:
- * from then on that world is for matches (everyone who joins goes to the lobby, and starting a match empties
+ * Deadcraft Hunger Games on a Minecraft server. Does nothing until {@code /dhg arena build} is run in a world, or
+ * the world has a map's file ({@link dev.deadcraft.server.match.Layout#FILE}): from then on that world is for matches (everyone who joins goes to the lobby, and starting a match empties
  * their inventory).
  */
 public final class DhgServer implements ModInitializer {
@@ -45,6 +45,8 @@ public final class DhgServer implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		HeroNews.register();
+		Hosting.register();
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			var arena = ArenaWorld.load(server);
 			if (arena != null) use(server, arena, Match.Rules.DEFAULT);
@@ -52,12 +54,15 @@ public final class DhgServer implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> runner = null);
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (runner != null) runner.tick();
+			HeroNews.tick(server);
 		});
 		ServerPlayerEvents.JOIN.register(player -> {
 			if (runner != null) runner.joined(player);
+			HeroNews.joined(player);
 		});
 		ServerPlayerEvents.LEAVE.register(player -> {
 			if (runner != null) runner.left(player);
+			HeroNews.left(player);
 		});
 		ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) -> {
 			if (runner != null) runner.respawned(player);
@@ -84,6 +89,11 @@ public final class DhgServer implements ModInitializer {
 				var player = c.getSource().getPlayerOrException();
 				return act(c.getSource(), r -> r.ready(player), null);
 			}))
+			// Opens this world to friends, by name.
+			.then(Commands.literal("host").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.executes(c -> host(c.getSource(), List.of()))
+				.then(Commands.argument("names", StringArgumentType.greedyString())
+					.executes(c -> host(c.getSource(), List.of(StringArgumentType.getString(c, "names").strip().split("[ ,]+"))))))
 			.then(Commands.literal("start").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.executes(c -> act(c.getSource(), MatchRunner::start, "Match starting.")))
 			.then(Commands.literal("stop").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
@@ -112,7 +122,7 @@ public final class DhgServer implements ModInitializer {
 		arena.settle();
 		arena.emptyChests();
 		server.getPlayerList().getPlayers().forEach(runner::joined);
-		LOG.info("Deadcraft: arena at {}", arena.origin().toShortString());
+		LOG.info("Deadcraft: {} at {}", arena.layout().name(), arena.origin().toShortString());
 		return runner;
 	}
 
@@ -128,6 +138,7 @@ public final class DhgServer implements ModInitializer {
 
 	private static int export(CommandSourceStack source) {
 		if (runner == null) return fail(source, "No arena in this world. /dhg arena build makes one, or give two corners and a name.");
+		if (!runner.arena().isTestArena()) return fail(source, "This is " + runner.arena().layout().name() + ", not the test arena: give two corners and a name.");
 		try {
 			return exported(source, ArenaExport.write(runner.arena(), ArenaExport.directory().resolve("dhg_test_arena.json")));
 		} catch (IOException e) {
@@ -154,6 +165,14 @@ public final class DhgServer implements ModInitializer {
 
 	private static int exported(CommandSourceStack source, ArenaExport.Result r) {
 		return reply(source, r.solid() + " solid blocks, " + r.shapes() + " shapes: " + r.file() + ". Next, tools/arena-map makes the Deadlock map.");
+	}
+
+	private static int host(CommandSourceStack source, List<String> names) {
+		try {
+			return reply(source, Hosting.host(source.getServer(), names));
+		} catch (IOException e) {
+			return fail(source, "Not open: " + e.getMessage() + ".");
+		}
 	}
 
 	private static int act(CommandSourceStack source, Function<MatchRunner, String> action, String done) {

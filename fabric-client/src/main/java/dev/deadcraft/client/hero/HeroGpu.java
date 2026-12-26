@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
 import org.joml.Matrix4f;
@@ -132,12 +133,14 @@ final class HeroGpu {
 		}
 
 		/**
-		 * Draws the hero this frame, posed by {@code joints} ({@link HeroModel#skin}'s matrices). Call while the
+		 * Draws the hero this frame, posed by {@code joints} ({@link HeroModel#skin}'s matrices), tinted red
+		 * if {@code red} (just hurt). Call while the
 		 * level collects what to draw, before its render pass opens: uploads aren't allowed inside one.
 		 */
-		void submit(Matrix4f modelToCamera, int light, float[] matrices) {
+		void submit(Matrix4f modelToCamera, int light, boolean red, float[] matrices) {
 			modelToCamera.get(0, poseBytes);
-			poseBytes.putInt(64, LightCoordsUtil.smoothBlock(light)).putInt(68, LightCoordsUtil.smoothSky(light));
+			poseBytes.putInt(64, LightCoordsUtil.smoothBlock(light)).putInt(68, LightCoordsUtil.smoothSky(light))
+				.putInt(72, OverlayTexture.v(red));
 			jointBytes.asFloatBuffer().put(matrices, 0, jointBytes.capacity() / 4);
 			var encoder = RenderSystem.getDevice().createCommandEncoder();
 			encoder.writeToBuffer(pose.slice(), poseBytes.clear());

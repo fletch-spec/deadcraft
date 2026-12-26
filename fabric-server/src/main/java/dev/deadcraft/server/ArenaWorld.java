@@ -1,5 +1,6 @@
 package dev.deadcraft.server;
 
+import dev.deadcraft.server.match.Layout;
 import dev.deadcraft.server.match.Loot;
 import dev.deadcraft.server.match.TestArena;
 import java.io.IOException;
@@ -18,31 +19,39 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
 
 /**
- * The arena as it stands in the overworld. A small file in the world folder says it was built here and where;
- * without that file this mod leaves the world and its players alone.
+ * The arena as it stands in the overworld: the test arena, where a small file in the world folder says it was built,
+ * or the map the world is ({@link Layout#FILE} in its folder). Without either file this mod leaves the world and its
+ * players alone.
  */
 public final class ArenaWorld {
 	private static final String FILE = "deadcraft-arena.properties";
 
 	private final ServerLevel level;
 	private final BlockPos origin;
-	private final TestArena arena;
+	private final Layout arena;
+	private final boolean built;
 
-	private ArenaWorld(ServerLevel level, BlockPos origin, TestArena arena) {
+	private ArenaWorld(ServerLevel level, BlockPos origin, Layout arena, boolean built) {
+		this.built = built;
 		this.level = level;
 		this.origin = origin;
 		this.arena = arena;
 	}
 
-	public TestArena layout() {
+	public Layout layout() {
 		return arena;
+	}
+
+	/** Our own test arena, not a map. */
+	boolean isTestArena() {
+		return built;
 	}
 
 	public ServerLevel level() {
@@ -57,15 +66,24 @@ public final class ArenaWorld {
 		return server.getWorldPath(LevelResource.ROOT).resolve(FILE);
 	}
 
-	/** The arena built in this world earlier, or null. */
+	/** This world's map, or the arena built in it earlier, or null. */
 	static ArenaWorld load(MinecraftServer server) {
+		Path map = server.getWorldPath(LevelResource.ROOT).resolve(Layout.FILE);
+		if (Files.exists(map)) {
+			try {
+				return new ArenaWorld(server.overworld(), BlockPos.ZERO, Layout.read(Files.readString(map)), false);
+			} catch (IOException | IllegalArgumentException e) {
+				DhgServer.LOG.error("Deadcraft: can't use {}: {}", map, e.getMessage());
+				return null;
+			}
+		}
 		Path file = file(server);
 		if (!Files.exists(file)) return null;
 		var p = new Properties();
 		try (var in = Files.newBufferedReader(file)) {
 			p.load(in);
 			var origin = new BlockPos(Integer.parseInt(p.getProperty("x")), Integer.parseInt(p.getProperty("y")), Integer.parseInt(p.getProperty("z")));
-			return new ArenaWorld(server.overworld(), origin, new TestArena());
+			return new ArenaWorld(server.overworld(), origin, new TestArena().layout(), true);
 		} catch (IOException | NumberFormatException e) {
 			DhgServer.LOG.error("Deadcraft: can't read {}; build the arena again", file, e);
 			return null;
@@ -81,10 +99,12 @@ public final class ArenaWorld {
 
 	/** Builds the arena round {@code origin}. Won't replace blocks that are already there unless {@code force}. */
 	static ArenaWorld build(MinecraftServer server, BlockPos origin, boolean force) throws CantBuild {
+		if (Files.exists(server.getWorldPath(LevelResource.ROOT).resolve(Layout.FILE))) throw new CantBuild("This world has a map to play on already.");
 		ServerLevel level = server.overworld();
 		if (origin.getY() + TestArena.BOTTOM < level.getMinY() || origin.getY() + TestArena.TOP > level.getMaxY())
 			throw new CantBuild("The arena doesn't fit at that height.");
-		var world = new ArenaWorld(level, origin, new TestArena());
+		var plan = new TestArena();
+		var world = new ArenaWorld(level, origin, plan.layout(), true);
 		var at = new BlockPos.MutableBlockPos();
 		if (!force) {
 			for (int x = -TestArena.HALF; x < TestArena.HALF; x++) for (int z = -TestArena.HALF; z < TestArena.HALF; z++)
@@ -95,7 +115,7 @@ public final class ArenaWorld {
 		var air = Blocks.AIR.defaultBlockState();
 		for (int x = -TestArena.HALF; x < TestArena.HALF; x++) for (int z = -TestArena.HALF; z < TestArena.HALF; z++)
 			for (int y = TestArena.BOTTOM; y < TestArena.TOP; y++) {
-				var kind = world.arena.blocks().get(new TestArena.Pos(x, y, z));
+				var kind = plan.blocks().get(new TestArena.Pos(x, y, z));
 				var state = kind == null ? air : state(kind);
 				at.setWithOffset(origin, x, y, z);
 				if (level.getBlockState(at) != state) level.setBlock(at, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
@@ -137,29 +157,40 @@ public final class ArenaWorld {
 		rules.set(GameRules.SPAWN_MOBS, false, server);
 		rules.set(GameRules.ADVANCE_TIME, false, server);
 		rules.set(GameRules.ADVANCE_WEATHER, false, server);  // rain costs the overlay a lot of frames
-		openBorder();
+		// Maps have their own machinery (Golden Gorge: command blocks that send players about, and monster spawners).
+		rules.set(GameRules.COMMAND_BLOCKS_WORK, false, server);
+		rules.set(GameRules.SPAWNER_BLOCKS_WORK, false, server);
+		// Minecraft heals as fast as fists hurt; MatchRunner heals slowly instead.
+		rules.set(GameRules.NATURAL_HEALTH_REGENERATION, false, server);
+		rules.set(GameRules.LOCATOR_BAR, false, server);  // it shows everyone where everyone is
+		setBorder(arena.openSize());
 	}
 
-	private void openBorder() {
+	/** The border round where the match is played, from its start. */
+	void matchBorder() {
+		setBorder(arena.borderSize());
+	}
+
+	private void setBorder(double size) {
 		var border = level.getWorldBorder();
-		border.setCenter(origin.getX(), origin.getZ());
-		border.setSize(TestArena.HALF * 2 + 16);
+		border.setCenter(origin.getX() + arena.borderX(), origin.getZ() + arena.borderZ());
+		border.setSize(size);
 		border.setWarningBlocks(0);
 	}
 
-	/** Closes the border to {@code size} blocks across over {@code ticks}, hurting whoever it passes. */
-	void closeBorder(double size, int ticks) {
+	/** Closes the border to the last circle over {@code ticks}, hurting whoever it passes. */
+	void closeBorder(int ticks) {
 		var border = level.getWorldBorder();
 		border.setSafeZone(0);
 		border.setDamagePerBlock(1);
 		border.setWarningBlocks(5);
-		border.lerpSizeBetween(TestArena.HALF * 2, size, ticks, level.getGameTime());
+		border.lerpSizeBetween(arena.borderSize(), arena.lastCircle(), ticks, level.getGameTime());
 	}
 
 	/** Fresh loot in every chest, in random slots; what was left is replaced. */
 	void fillChests(Random random) {
 		for (var chest : arena.chests()) {
-			if (!(level.getBlockEntity(at(chest.pos())) instanceof ChestBlockEntity box)) {
+			if (!(level.getBlockEntity(at(chest.pos())) instanceof BaseContainerBlockEntity box)) {
 				DhgServer.LOG.warn("Deadcraft: no chest at {}", at(chest.pos()).toShortString());
 				continue;
 			}
@@ -173,7 +204,7 @@ public final class ArenaWorld {
 	}
 
 	void emptyChests() {
-		for (var chest : arena.chests()) if (level.getBlockEntity(at(chest.pos())) instanceof ChestBlockEntity box) box.clearContent();
+		for (var chest : arena.chests()) if (level.getBlockEntity(at(chest.pos())) instanceof BaseContainerBlockEntity box) box.clearContent();
 	}
 
 	void clearDrops() {
@@ -185,8 +216,9 @@ public final class ArenaWorld {
 	}
 
 	private AABB bounds() {
-		return new AABB(origin.getX() - TestArena.HALF, origin.getY() + TestArena.BOTTOM, origin.getZ() - TestArena.HALF,
-			origin.getX() + TestArena.HALF, origin.getY() + TestArena.TOP, origin.getZ() + TestArena.HALF);
+		var from = at(arena.from());
+		var to = at(arena.to());
+		return new AABB(from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ());
 	}
 
 	boolean contains(net.minecraft.world.level.Level in, BlockPos pos) {
@@ -197,6 +229,12 @@ public final class ArenaWorld {
 		player.teleportTo(level, origin.getX() + spot.x() + 0.5, origin.getY() + spot.y(), origin.getZ() + spot.z() + 0.5, Set.of(), spot.yaw(), 0, true);
 		player.setDeltaMovement(0, 0, 0);
 		player.resetFallDistance();
+	}
+
+	/** Whether the player is where the match is played (the lobby may not be). */
+	boolean inBorder(ServerPlayer player) {
+		double half = arena.borderSize() / 2;
+		return player.level() == level && Math.abs(player.getX() - origin.getX() - arena.borderX()) <= half && Math.abs(player.getZ() - origin.getZ() - arena.borderZ()) <= half;
 	}
 
 	/** Blocks (flat) between the player and a spot. */

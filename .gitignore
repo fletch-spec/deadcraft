@@ -53,3 +53,6 @@ protocol/java/build/
 
 # Logs written by the client tests (fabric-client/logs) and runs
 logs/
+
+# What tools/make-release.ps1 builds
+dist/

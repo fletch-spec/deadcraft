@@ -4,6 +4,6 @@
   "version": "1.0.0",
   "name": "Deadcraft client tests",
   "environment": "client",
-  "entrypoints": { "fabric-client-gametest": ["dev.deadcraft.client.hero.HeroDrawGameTest"] },
+  "entrypoints": { "fabric-client-gametest": ["dev.deadcraft.client.hero.HeroDrawGameTest"], "client": ["dev.deadcraft.client.PlayTogether"] },
   "depends": { "deadcraft": "*" }
 }

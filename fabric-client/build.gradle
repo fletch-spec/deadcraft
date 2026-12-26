@@ -25,7 +25,8 @@ loom {
 
 sourceSets {
 	// The Java protocol binding is compiled into the mod, so the jar has no extra dependency.
-	main { java { srcDir '../protocol/java/src/main/java'; exclude 'dev/deadcraft/protocol/cli/**' } }
+	// So are the messages it shares with the server mod.
+	main { java { srcDir '../protocol/java/src/main/java'; srcDir '../fabric-shared/src/main/java'; exclude 'dev/deadcraft/protocol/cli/**' } }
 }
 
 fabricApi {
@@ -70,3 +71,18 @@ java {
 }
 
 jar { from('../LICENSE') { rename { "${it}_deadcraft" } } }
+
+// For tools/play-together.ps1: what to start several test clients with.
+tasks.register('playTogetherArgs') {
+	dependsOn 'gametestClasses', 'classes'
+	def run = tasks.named('runClientGameTest')
+	def out = layout.buildDirectory.dir('play-together')
+	doLast {
+		def dir = out.get().asFile
+		dir.mkdirs()
+		def quote = { '"' + it.toString().replace('\\', '\\\\') + '"' }
+		def jvm = run.get().allJvmArgs.findAll { !it.startsWith('-Dfabric.client.gametest') && !it.startsWith('@') && !it.startsWith('-Xmx') }
+		new File(dir, 'client.args').text = (jvm + ['-cp', run.get().classpath.asPath, run.get().mainClass.get()]).collect(quote).join('\n')
+		new File(dir, 'java.txt').text = run.get().javaLauncher.get().executablePath.asFile.path
+	}
+}
