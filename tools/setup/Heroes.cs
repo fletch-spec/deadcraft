@@ -12,12 +12,12 @@ public static partial class Heroes
 		["unicorn"] = "Celeste", ["haze"] = "Haze", ["inferno"] = "Infernus", ["atlas"] = "Abrams", ["gigawatt"] = "Seven", ["wraith"] = "Wraith",
 	};
 
-	/// <summary>Makes those that are missing, or <paramref name="all"/>. True if every hero is there afterwards.</summary>
+	/// <summary>Makes those that are missing or from an older version, or <paramref name="all"/>. True if every hero is there afterwards.</summary>
 	public static bool Make(string? deadlock, bool all)
 	{
 		string folder = Exporter.DefaultFolder;
 		// The .dcfx is written last: with it, the hero is complete.
-		var toMake = HeroData.Heroes.Where(h => all || !File.Exists(Path.Combine(folder, h + ".dchero")) || !File.Exists(Path.Combine(folder, h + ".dcfx"))).ToList();
+		var toMake = HeroData.Heroes.Where(h => all || !HeroPack.IsCurrent(Path.Combine(folder, h + ".dchero")) || !File.Exists(Path.Combine(folder, h + ".dcfx"))).ToList();
 		if (toMake.Count == 0)
 		{
 			Console.WriteLine("Hero files: all there.");

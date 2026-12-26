@@ -1,4 +1,4 @@
-# Playing Deadcraft with friends (v0.1)
+# Playing Deadcraft with friends (v0.1.1)
 
 A test version: a Hunger Games match in Minecraft where everyone is a Deadlock hero. For now you fight with your fists, and the Deadlock items in chests do nothing yet.
 
@@ -15,7 +15,7 @@ Everyone needs:
 
 Your other Minecraft installations, worlds and mods stay as they are: Deadcraft has a folder of its own, `Deadcraft` in your user folder.
 
-To update, run the new `Deadcraft-Setup.exe` the same way. Everyone needs the same version.
+To update, run the new `Deadcraft-Setup.exe` the same way. Everyone needs the same version. If the heroes' files have changed too, it makes them again (three or four minutes).
 
 ## Join a game
 
@@ -31,13 +31,15 @@ In chat, click a hero (or type `/dhg hero haze`), then **I'm ready**. The match 
 4. Type `/dhg host` and your friends' Minecraft names, such as `/dhg host Alice Bob`. Only they can join. Do this each time you open the world; after the first time, just `/dhg host`.
 5. Give them your address (below).
 
+On a laptop: plug it in, and keep it from sleeping with the lid open. If it also runs another Minecraft server, stop that one first: both use port 25565.
+
 `/dhg start` starts without waiting for everyone; `/dhg stop` ends a match. Closing the world ends the game for everyone.
 
 ### Your address
 
 Friends outside your home need a way in. Either:
 
-- **Port forwarding**: in your router's settings, forward TCP port `25565` to your computer. The address is your public IP address (search the web for "what is my IP"). Friends install nothing more, but anyone who has the address can knock; the list in step 4 keeps them out. Remove the rule when you're done testing.
+- **Port forwarding**: in your router's settings, forward TCP port `25565` to the computer you host on (its own address in your home, such as `192.168.1.20`: `ipconfig` shows it). The address is your public IP address (search the web for "what is my IP"). Friends install nothing more, but anyone who has the address can knock; the list in step 4 keeps them out. Remove the rule when you're done testing.
 - **[Tailscale](https://tailscale.com)**: a private network between your computers. You and each friend install it, and you share your computer with them. The address is your computer's Tailscale address (`100.…`). Nothing is opened to the internet.
 
 If Windows asks whether Java may use the network, allow it.
@@ -48,5 +50,5 @@ If Windows asks whether Java may use the network, allow it.
 |---|---|
 | Someone looks like a Minecraft player | Run Setup again, with Deadlock installed. After a Deadlock update: `Deadcraft-Setup.exe --heroes` |
 | "You're not on this game's list" | The host types `/dhg host` and your name |
-| Can't connect | Check the address, and that the host typed `/dhg host` since opening the world |
+| Can't connect | Check the address, and that the host typed `/dhg host` since opening the world. The host's router may have given the computer a new address since the port was forwarded |
 | Anything else | Send the host `Deadcraft\minecraft\logs\latest.log` from your user folder |

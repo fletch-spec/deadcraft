@@ -5,7 +5,7 @@
 param([Parameter(Mandatory)] [string] $World, [int] $Players = 4, [int] $Minutes = 4)
 $ErrorActionPreference = 'Stop'
 $client = Join-Path $PSScriptRoot '..\fabric-client' | Resolve-Path
-$server = Get-ChildItem (Join-Path $PSScriptRoot '..\fabric-server\build\libs\deadcraft-server-*.jar') -Exclude '*-sources.jar' | Select-Object -First 1
+$server = Get-ChildItem (Join-Path $PSScriptRoot '..\fabric-server\build\libs\deadcraft-server-*.jar') -Exclude '*-sources.jar' | Sort-Object LastWriteTime | Select-Object -Last 1
 if (-not $server) { throw 'Build fabric-server first.' }
 $out = Join-Path $client 'build\play-together'
 Push-Location $client

@@ -15,8 +15,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,7 +33,6 @@ public final class HeroDrawGameTest implements FabricClientGameTest {
 	private volatile Mode mode = Mode.NONE;
 	private String hero;
 	private RenderType[] types;
-	private Identifier[] textures;
 	private float[] posed;
 	private final List<HeroAnimator> animators = new ArrayList<>();
 	private final List<HeroGpu.Instance> instances = new ArrayList<>();
@@ -45,6 +42,7 @@ public final class HeroDrawGameTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
+		if (HeroPortraits.wanted()) return;
 		hero = System.getProperty("deadcraft.hero", "unicorn");
 		if (!Files.exists(HeroRenderer.heroFile(hero + ".dchero"))) {
 			LOG.warn("No export of {} here: nothing to draw", hero);
@@ -79,6 +77,7 @@ public final class HeroDrawGameTest implements FabricClientGameTest {
 
 			// As the game draws the player's own hero, through HeroRenderer.
 			context.runOnClient(mc -> HeroRenderer.stats());
+			context.runOnClient(mc -> HeroGpu.drawPlain(false));
 			BufferedImage inGame = shoot(context, out, Mode.IN_GAME);
 			int seen = 0;
 			for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (far(none, inGame, x, y) > 12) seen++;
@@ -109,14 +108,9 @@ public final class HeroDrawGameTest implements FabricClientGameTest {
 		HeroRenderer.command(hero);
 		check(HeroRenderer.ready(), "the hero loads");
 		HeroModel model = HeroRenderer.model();
-		int n = model.materials.size();
-		types = new RenderType[n];
-		textures = new Identifier[n];
-		for (int i = 0; i < n; i++) {
-			textures[i] = Identifier.fromNamespaceAndPath("deadcraft", "hero/" + hero + "/" + i);
-			types[i] = RenderTypes.entityCutout(textures[i]);
-		}
-		var mesh = new HeroGpu.Mesh(model, textures);
+		var mesh = HeroAssets.get(hero).mesh;
+		types = HeroAssets.get(hero).renderTypes;
+		HeroGpu.drawPlain(true);
 		for (int i = 0; i < HEROES; i++) {
 			animators.add(new HeroAnimator(model, HeroRenderer.data()));
 			instances.add(new HeroGpu.Instance(mesh));

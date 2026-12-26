@@ -48,8 +48,10 @@ public static class Launcher
 
 		string mods = Path.Combine(game, "mods");
 		Directory.CreateDirectory(mods);
+		// Who has hosted before keeps hosting, on the same version as the rest.
+		host |= Directory.GetFiles(mods, "deadcraft-server-*.jar").Length > 0;
 		// Earlier versions of what we put here; mods the player added stay.
-		foreach (string old in Directory.GetFiles(mods, "*.jar").Where(f => Path.GetFileName(f) is var n && (n.StartsWith("deadcraft-client") || n.StartsWith("deadcraft-server") && host)))
+		foreach (string old in Directory.GetFiles(mods, "*.jar").Where(f => Path.GetFileName(f) is var n && (n.StartsWith("deadcraft-client") || n.StartsWith("deadcraft-server"))))
 		{
 			try { File.Delete(old); }
 			catch (IOException) { throw new SetupException("Close Minecraft, then run this again."); }

@@ -112,7 +112,7 @@ class HeroDataTest {
 		HeroData d = HeroData.load(HeroRenderer.heroFile(hero + ".json"), hero);
 		HeroAnimator anim = new HeroAnimator(m, d);
 		boolean[] props = m.subtree(HeroAnimator.ROOT_PROPS), body = new boolean[m.nodeCount()];
-		for (int v = 0; v < m.vertexCount(); v++) body[m.skinNodes[m.joints[v * 4]]] = true;
+		for (int v = 0; v < m.vertexCount(); v++) body[m.skinNodes[m.joints[v * HeroModel.INFLUENCES]]] = true;
 		for (int n = 0; n < body.length; n++) body[n] &= !props[n];
 		int pelvis = m.node("pelvis");
 		float dt = 1 / 60f;

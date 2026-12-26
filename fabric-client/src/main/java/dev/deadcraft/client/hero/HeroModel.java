@@ -21,10 +21,18 @@ import java.util.Map;
  * skeleton and the skinning matrices, with an optional turn of the upper body (to the camera).
  */
 public final class HeroModel {
-	public static final int VERSION = 4;
+	public static final int VERSION = 5;
+	/** Bones that can move a vertex. */
+	static final int INFLUENCES = 8;
 	static final int TRS = 10;
 
-	public record Material(String name, String texture, int[] indices) {}
+	/**
+	 * Files beside the pack, or "". {@code additive}: shines through instead of covering. {@code anglePower}: fades what
+	 * faces the camera, or below 0 the reverse. {@code rim}: how strong the light on its edges is.
+	 * {@code scrollU, scrollV}: how the texture moves, a second.
+	 */
+	public record Material(String name, String texture, String relief, String glow, boolean additive, float cutoff, float anglePower, float rim,
+		float scrollU, float scrollV, int[] indices) {}
 
 	/**
 	 * {@code additive}: the frames are changes from the bind pose, to layer with {@link Pose#addLayer}.
@@ -39,9 +47,9 @@ public final class HeroModel {
 	}
 
 	public final List<Material> materials;
-	public final float[] positions, normals, uvs, weights;  // 3, 3, 2, 4 per vertex
+	public final float[] positions, normals, uvs, weights;  // 3, 3, 2, INFLUENCES per vertex
 	public final int[] colours;  // RGBA8
-	public final int[] joints;   // 4 per vertex, into the skinned joints
+	public final int[] joints;   // INFLUENCES per vertex, into the skinned joints
 	public final String[] nodeNames;
 	public final int[] parents;
 	public final float[] rest;   // TRS per node
@@ -110,28 +118,28 @@ public final class HeroModel {
 		int version = b.getInt();
 		if (version != VERSION) throw new IOException("hero pack version " + version + ", expected " + VERSION + ": rerun hero-export");
 		int nm = b.getInt();
-		String[] names = new String[nm], textures = new String[nm];
+		Material[] looks = new Material[nm];
 		for (int i = 0; i < nm; i++) {
-			names[i] = string(b);
-			textures[i] = string(b);
+			looks[i] = new Material(string(b), string(b), string(b), string(b), b.get() != 0, b.getFloat(), b.getFloat(), b.getFloat(), b.getFloat(), b.getFloat(), null);
 		}
 		int nv = b.getInt();
-		float[] p = new float[nv * 3], n = new float[nv * 3], uv = new float[nv * 2], w = new float[nv * 4];
-		int[] c = new int[nv], j = new int[nv * 4];
+		float[] p = new float[nv * 3], n = new float[nv * 3], uv = new float[nv * 2], w = new float[nv * INFLUENCES];
+		int[] c = new int[nv], j = new int[nv * INFLUENCES];
 		for (int v = 0; v < nv; v++) {
 			for (int k = 0; k < 3; k++) p[v * 3 + k] = b.getFloat();
 			for (int k = 0; k < 3; k++) n[v * 3 + k] = b.getFloat();
 			uv[v * 2] = b.getFloat();
 			uv[v * 2 + 1] = b.getFloat();
 			c[v] = b.getInt();
-			for (int k = 0; k < 4; k++) j[v * 4 + k] = Short.toUnsignedInt(b.getShort());
-			for (int k = 0; k < 4; k++) w[v * 4 + k] = b.getFloat();
+			for (int k = 0; k < INFLUENCES; k++) j[v * INFLUENCES + k] = Short.toUnsignedInt(b.getShort());
+			for (int k = 0; k < INFLUENCES; k++) w[v * INFLUENCES + k] = b.getFloat();
 		}
 		List<Material> materials = new ArrayList<>(nm);
 		for (int i = 0; i < nm; i++) {
 			int[] idx = new int[b.getInt() * 3];
 			for (int k = 0; k < idx.length; k++) idx[k] = b.getInt();
-			materials.add(new Material(names[i], textures[i], idx));
+			Material m = looks[i];
+			materials.add(new Material(m.name, m.texture, m.relief, m.glow, m.additive, m.cutoff, m.anglePower, m.rim, m.scrollU, m.scrollV, idx));
 		}
 		int nodes = b.getInt();
 		String[] nodeNames = new String[nodes];

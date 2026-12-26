@@ -4,6 +4,7 @@ using SharpGLTF.Runtime;
 using SharpGLTF.Schema2;
 using SharpGLTF.Transforms;
 using SkiaSharp;
+using ValveResourceFormat.IO;
 using ValveResourceFormat.ResourceTypes;
 using Model = ValveResourceFormat.ResourceTypes.Model;
 
@@ -16,10 +17,13 @@ namespace Deadcraft.HeroExport;
 /// such as the upper body turning to the camera), and one downscaled texture per material beside it.
 ///
 /// <code>
-/// "DCHM" int32 version=4
-/// int32 materials; per material: string name, string texture file (beside the pack, or "")
+/// "DCHM" int32 version=5
+/// int32 materials; per material: string name, string texture file, string normal map file, string glow file (beside
+///                 the pack, or ""), byte additive (shines through instead of covering), float alpha cutoff,
+///                 float alpha angle power (fades what faces the camera, or below 0 the reverse), float edge light, float2 texture
+///                 scroll (per second); see HeroMaterial
 /// int32 vertices; per vertex: float3 position (metres, glTF axes), float3 normal, float2 uv,
-///                 uint32 colour (RGBA8), uint16x4 joints (skinned joint index), float4 weights
+///                 uint32 colour (RGBA8), uint16x8 joints (skinned joint index), float8 weights (adding up to 1)
 /// per material: int32 triangles, int32x3 indices each
 /// int32 nodes; per node, parents first: string name, int32 parent (-1 for none),
 ///                 rest pose float10 (translation xyz, rotation quaternion xyzw, scale xyz)
@@ -34,9 +38,13 @@ namespace Deadcraft.HeroExport;
 /// </summary>
 internal static class HeroPack
 {
-	public const int Version = 4;
+	public const int Version = 5;
 	private const float Fps = 30f;
-	private const int TextureMax = 1024;
+	/// <summary>Bones that can move a vertex: Abrams's face and coat need all eight Deadlock allows.</summary>
+	private const int Influences = 8;
+	/// <summary>Where people look, these keep this many times more of their triangles than the rest.</summary>
+	private const double HeadDetail = 2.5;
+	private static readonly string[] HeadMaterials = ["head", "hair", "eye", "teeth", "face"];
 
 	/// <summary>Short clip names to keep, and whether each loops.</summary>
 	private static readonly (string Name, bool Loop)[] Clips =
@@ -76,6 +84,14 @@ internal static class HeroPack
 		("cast_start", false), ("cast_loop", true), ("cast_end", false), ("throw", false),
 	];
 
+	/// <summary>Whether there is a pack that the client of this version can read.</summary>
+	public static bool IsCurrent(string path)
+	{
+		if (!File.Exists(path)) return false;
+		using var r = new BinaryReader(File.OpenRead(path));
+		return r.BaseStream.Length > 8 && Encoding.ASCII.GetString(r.ReadBytes(4)) == "DCHM" && r.ReadInt32() == Version;
+	}
+
 	/// <summary>
 	/// The model's parts that aren't drawn by default (the flasks in Infernus's hands, Seven without his suit), by
 	/// name: the exported .glb has every part.
@@ -89,7 +105,7 @@ internal static class HeroPack
 	}
 
 	/// <summary>Writes the pack, without the <paramref name="hidden"/> parts; returns the names of the clips in it.</summary>
-	public static IReadOnlySet<string> Write(string glbPath, string outPath, int targetTriangles, IReadOnlySet<string> hidden)
+	public static IReadOnlySet<string> Write(string glbPath, string outPath, int targetTriangles, IReadOnlySet<string> hidden, GameFileLoader loader)
 	{
 		var model = ModelRoot.Load(glbPath);
 		var template = SceneTemplate.Create(model.DefaultScene, new RuntimeOptions());
@@ -101,8 +117,8 @@ internal static class HeroPack
 		var normals = new List<Vector3>();
 		var uvs = new List<Vector2>();
 		var colours = new List<uint>();
-		var joints = new List<(int, int, int, int)>();
-		var weights = new List<Vector4>();
+		var joints = new List<int>();  // Influences per vertex
+		var weights = new List<float>();
 		var materials = new List<string>();
 		var materialTris = new List<List<int>>();
 		var jointIds = new Dictionary<(int Drawable, int Joint), int>();  // packed joint numbering
@@ -111,8 +127,18 @@ internal static class HeroPack
 		bool Shown(DrawableInstance x) => !hidden.Contains(x.Template.NodeName[(x.Template.NodeName.LastIndexOf('.') + 1)..]);
 		var drawables = instance.Where(Shown).ToArray();
 		if (hidden.Count > 0) Console.WriteLine($"pack: left out (not shown by default): {string.Join(", ", hidden)}");
-		int sourceTris = drawables.Sum(x => model.LogicalMeshes[x.Template.LogicalMeshIndex].Primitives.Sum(p => p.GetIndices().Count / 3));
-		double keep = Math.Min(1.0, (double)targetTriangles / sourceTris);
+		var parts = drawables.SelectMany(x => model.LogicalMeshes[x.Template.LogicalMeshIndex].Primitives)
+			.Select(p => (Triangles: p.GetIndices().Count / 3, Detail: Detail(p))).ToArray();
+		int sourceTris = parts.Sum(p => p.Triangles);
+		// The share of an ordinary part's triangles that brings the whole to the target.
+		double keep = 1, least = 0;
+		for (int i = 0; i < 30 && sourceTris > targetTriangles; i++)
+		{
+			double middle = (keep + least) / 2;
+			if (parts.Sum(p => p.Triangles * Math.Min(1, middle * p.Detail)) > targetTriangles) keep = middle;
+			else least = middle;
+		}
+		static double Detail(MeshPrimitive p) => HeadMaterials.Any(m => p.Material?.Name?.Contains(m, StringComparison.Ordinal) == true) ? HeadDetail : 1;
 		for (int d = 0; d < drawables.Length; d++)
 		{
 			var drawable = drawables[d];
@@ -123,11 +149,12 @@ internal static class HeroPack
 				var nrm = prim.GetVertexAccessor("NORMAL")?.AsVector3Array();
 				var uv = prim.GetVertexAccessor("TEXCOORD_0")?.AsVector2Array();
 				var col = prim.GetVertexAccessor("COLOR_0")?.AsColorArray();
-				var jnt = prim.GetVertexAccessor("JOINTS_0")?.AsVector4Array();
-				var wgt = prim.GetVertexAccessor("WEIGHTS_0")?.AsVector4Array();
+				// In fours: _0 always, _1 where some vertex has more than four bones.
+				var jnt = new[] { "JOINTS_0", "JOINTS_1" }.Select(a => prim.GetVertexAccessor(a)?.AsVector4Array()).ToArray();
+				var wgt = new[] { "WEIGHTS_0", "WEIGHTS_1" }.Select(a => prim.GetVertexAccessor(a)?.AsVector4Array()).ToArray();
 				var indices = prim.GetIndices().Select(i => (int)i).ToArray();
 				var pa = pos.ToArray();
-				var kept = Simplifier.Simplify(pa, indices, Math.Max(16, (int)(indices.Length / 3 * keep)));
+				var kept = Simplifier.Simplify(pa, indices, Math.Max(16, (int)(indices.Length / 3 * Math.Min(1, keep * Detail(prim)))));
 				Console.WriteLine($"pack:   {prim.Material?.Name}: {indices.Length / 3} -> {kept.Length / 3} triangles");
 
 				// Only vertices the kept triangles use.
@@ -150,10 +177,14 @@ internal static class HeroPack
 						normals.Add(nrm != null ? nrm[i] : Vector3.UnitY);
 						uvs.Add(uv != null ? uv[i] : Vector2.Zero);
 						colours.Add(col != null ? Rgba(col[i]) : 0xFFFFFFFFu);
-						var j = jnt != null ? jnt[i] : Vector4.Zero;
-						var wt = wgt != null ? wgt[i] : new Vector4(1, 0, 0, 0);
-						joints.Add((Joint(d, (int)j.X, wt.X), Joint(d, (int)j.Y, wt.Y), Joint(d, (int)j.Z, wt.Z), Joint(d, (int)j.W, wt.W)));
-						weights.Add(wt);
+						float total = Enumerable.Range(0, Influences).Sum(k => wgt[k / 4]?[i][k % 4] ?? 0);
+						for (int k = 0; k < Influences; k++)
+						{
+							// A part no skin moves hangs from its first joint.
+							float wt = total <= 0 ? k == 0 ? 1 : 0 : (wgt[k / 4]?[i][k % 4] ?? 0) / total;
+							joints.Add(Joint(d, (int)(jnt[k / 4]?[i][k % 4] ?? 0), wt));
+							weights.Add(wt);
+						}
 					}
 					materialTris[mi].Add(ni);
 				}
@@ -168,27 +199,8 @@ internal static class HeroPack
 		int keptTris = materialTris.Sum(t => t.Count) / 3;
 		Console.WriteLine($"pack: {sourceTris} -> {keptTris} triangles, {positions.Count} vertices, {jointIds.Count} joints, {materials.Count} materials");
 
-		// ---- textures: base colour per material, at most TextureMax square ----
-		var textureFiles = new List<string>();
-		foreach (var name in materials)
-		{
-			var mat = model.LogicalMaterials.FirstOrDefault(m => m.Name == name);
-			var image = mat?.FindChannel("BaseColor")?.Texture?.PrimaryImage;
-			string file = "";
-			if (image != null)
-			{
-				using var bitmap = SKBitmap.Decode(image.Content.Content.ToArray());
-				if (bitmap != null)
-				{
-					float s = Math.Min(1f, (float)TextureMax / Math.Max(bitmap.Width, bitmap.Height));
-					using var scaled = s < 1f ? bitmap.Resize(new SKImageInfo((int)(bitmap.Width * s), (int)(bitmap.Height * s)), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)) : bitmap.Copy();
-					file = $"{stem}_{name}.png";
-					using var png = scaled.Encode(SKEncodedImageFormat.Png, 100);
-					File.WriteAllBytes(Path.Combine(dir, file), png.ToArray());
-				}
-			}
-			textureFiles.Add(file);
-		}
+		// ---- materials and their textures ----
+		var made = materials.Select(m => HeroMaterial.Make(model.LogicalMaterials.FirstOrDefault(x => x.Name == m), m, dir, stem, loader)).ToList();
 
 		// ---- skeleton: every joint the skins use and their ancestors, parents before children ----
 		var armature = instance.Armature;
@@ -318,8 +330,17 @@ internal static class HeroPack
 		w.Write(materials.Count);
 		for (int i = 0; i < materials.Count; i++)
 		{
-			Str(materials[i]);
-			Str(textureFiles[i]);
+			var m = made[i];
+			Str(m.Name);
+			Str(m.Texture);
+			Str(m.Normal);
+			Str(m.Glow);
+			w.Write((byte)(m.Additive ? 1 : 0));
+			w.Write(m.Cutoff);
+			w.Write(m.AnglePower);
+			w.Write(m.Rim);
+			w.Write(m.Scroll.X);
+			w.Write(m.Scroll.Y);
 		}
 		w.Write(positions.Count);
 		for (int i = 0; i < positions.Count; i++)
@@ -328,9 +349,8 @@ internal static class HeroPack
 			w.Write(normals[i].X); w.Write(normals[i].Y); w.Write(normals[i].Z);
 			w.Write(uvs[i].X); w.Write(uvs[i].Y);
 			w.Write(colours[i]);
-			var (a, b, c, e) = joints[i];
-			w.Write((ushort)a); w.Write((ushort)b); w.Write((ushort)c); w.Write((ushort)e);
-			w.Write(weights[i].X); w.Write(weights[i].Y); w.Write(weights[i].Z); w.Write(weights[i].W);
+			for (int k = 0; k < Influences; k++) w.Write((ushort)joints[i * Influences + k]);
+			for (int k = 0; k < Influences; k++) w.Write(weights[i * Influences + k]);
 		}
 		foreach (var tris in materialTris)
 		{

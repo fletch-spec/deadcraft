@@ -1,6 +1,7 @@
 // Deadcraft Fabric client: follows the Deadlock hero over the shared-memory bridge.
 //   gradlew build       mod jar in build/libs (runs the tests)
 //   gradlew runClientGameTest   draws a hero from your export both ways, in a real window, and compares
+//   gradlew runClientGameTest -Pportraits=all   pictures of the heroes to judge by eye, in build/portraits
 //   gradlew runClient   dev client (offline account) for testing in singleplayer
 plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
@@ -40,6 +41,7 @@ fabricApi {
 
 loom.runs.named('clientGameTest') {
 	vmArgs '--enable-native-access=ALL-UNNAMED', "-Ddeadcraft.pictures=${layout.buildDirectory.dir('hero-draw').get().asFile}"
+	if (project.hasProperty('portraits')) vmArgs "-Ddeadcraft.portraits=${project.property('portraits')}"
 	if (project.hasProperty('hero')) vmArgs "-Ddeadcraft.hero=${project.property('hero')}"
 }
 

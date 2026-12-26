@@ -9,7 +9,7 @@ namespace Deadcraft.HeroExport;
 /// <summary>Exports heroes out of one Deadlock install; used by this tool and by Deadcraft Setup.</summary>
 public sealed class Exporter : IDisposable
 {
-	public const int Triangles = 25000;
+	public const int Triangles = 70000;
 	private readonly Package package = new();
 	private readonly GameFileLoader loader;
 	private readonly KVObject heroes, abilities;
@@ -84,7 +84,7 @@ public sealed class Exporter : IDisposable
 			Console.WriteLine($"wrote {glbPath} ({new FileInfo(glbPath).Length / 1024} KiB) in {watch.Elapsed.TotalSeconds:F1} s");
 		}
 		var clips = HeroPack.Write(glbPath, Path.Combine(outDir, name + ".dchero"), triangles,
-			HeroPack.HiddenParts((Model)resource.DataBlock!));
+			HeroPack.HiddenParts((Model)resource.DataBlock!), loader);
 		HeroData.Write(heroes, abilities, name, clips, Path.Combine(outDir, name + ".json"));
 		if (!packOnly) FxPack.Write(package, loader, name, modelPath, fxPath);
 		return true;

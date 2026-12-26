@@ -10,7 +10,8 @@ import org.joml.Matrix4f;
 
 /**
  * A hero skinned on the CPU and handed to Minecraft as ordinary entity triangles: about 1 ms a frame each. Used
- * where {@link HeroGpu} can't draw: in the inventory screen's preview, and if the graphics card path fails.
+ * where {@link HeroGpu} can't draw: in the inventory screen's preview, and if the graphics card path fails. Without the
+ * relief and glow that one has.
  */
 final class HeroCpu {
 	private final HeroModel model;
@@ -38,10 +39,10 @@ final class HeroCpu {
 			float x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2];
 			float nx = n[v * 3], ny = n[v * 3 + 1], nz = n[v * 3 + 2];
 			float px = 0, py = 0, pz = 0, qx = 0, qy = 0, qz = 0;
-			for (int k = 0; k < 4; k++) {
-				float wt = w[v * 4 + k];
+			for (int k = 0; k < HeroModel.INFLUENCES; k++) {
+				float wt = w[v * HeroModel.INFLUENCES + k];
 				if (wt <= 0) continue;
-				int b = j[v * 4 + k] * 12;
+				int b = j[v * HeroModel.INFLUENCES + k] * 12;
 				px += wt * (m[b] * x + m[b + 1] * y + m[b + 2] * z + m[b + 3]);
 				py += wt * (m[b + 4] * x + m[b + 5] * y + m[b + 6] * z + m[b + 7]);
 				pz += wt * (m[b + 8] * x + m[b + 9] * y + m[b + 10] * z + m[b + 11]);

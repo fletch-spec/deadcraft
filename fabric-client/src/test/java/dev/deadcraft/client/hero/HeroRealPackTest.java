@@ -151,13 +151,13 @@ class HeroRealPackTest {
 	private static double reach(HeroModel m, float[] skin, boolean[] part, boolean inPart) {
 		double far = 0;
 		for (int v = 0, nv = m.vertexCount(); v < nv; v++) {
-			if (part != null && part[m.skinNodes[m.joints[v * 4]]] != inPart) continue;
+			if (part != null && part[m.skinNodes[m.joints[v * HeroModel.INFLUENCES]]] != inPart) continue;
 			float x = m.positions[v * 3], y = m.positions[v * 3 + 1], z = m.positions[v * 3 + 2];
 			double px = 0, py = 0, pz = 0;
-			for (int k = 0; k < 4; k++) {
-				float w = m.weights[v * 4 + k];
+			for (int k = 0; k < HeroModel.INFLUENCES; k++) {
+				float w = m.weights[v * HeroModel.INFLUENCES + k];
 				if (w <= 0) continue;
-				int b = m.joints[v * 4 + k] * 12;
+				int b = m.joints[v * HeroModel.INFLUENCES + k] * 12;
 				px += w * (skin[b] * x + skin[b + 1] * y + skin[b + 2] * z + skin[b + 3]);
 				py += w * (skin[b + 4] * x + skin[b + 5] * y + skin[b + 6] * z + skin[b + 7]);
 				pz += w * (skin[b + 8] * x + skin[b + 9] * y + skin[b + 10] * z + skin[b + 11]);
@@ -750,14 +750,14 @@ class HeroRealPackTest {
 		double hx = world[pelvis * 12 + 3], hy = world[pelvis * 12 + 7], hz = world[pelvis * 12 + 11], far = 0;
 		for (int v = 0, nv = m.vertexCount(); v < nv; v++) {
 			int main = 0;
-			for (int k = 1; k < 4; k++) if (m.weights[v * 4 + k] > m.weights[v * 4 + main]) main = k;
-			if (!m.nodeNames[m.skinNodes[m.joints[v * 4 + main]]].startsWith("$cloth")) continue;
+			for (int k = 1; k < HeroModel.INFLUENCES; k++) if (m.weights[v * HeroModel.INFLUENCES + k] > m.weights[v * HeroModel.INFLUENCES + main]) main = k;
+			if (!m.nodeNames[m.skinNodes[m.joints[v * HeroModel.INFLUENCES + main]]].startsWith("$cloth")) continue;
 			float x = m.positions[v * 3], y = m.positions[v * 3 + 1], z = m.positions[v * 3 + 2];
 			double px = 0, py = 0, pz = 0;
-			for (int k = 0; k < 4; k++) {
-				float w = m.weights[v * 4 + k];
+			for (int k = 0; k < HeroModel.INFLUENCES; k++) {
+				float w = m.weights[v * HeroModel.INFLUENCES + k];
 				if (w <= 0) continue;
-				int b = m.joints[v * 4 + k] * 12;
+				int b = m.joints[v * HeroModel.INFLUENCES + k] * 12;
 				px += w * (skin[b] * x + skin[b + 1] * y + skin[b + 2] * z + skin[b + 3]);
 				py += w * (skin[b + 4] * x + skin[b + 5] * y + skin[b + 6] * z + skin[b + 7]);
 				pz += w * (skin[b + 8] * x + skin[b + 9] * y + skin[b + 10] * z + skin[b + 11]);
