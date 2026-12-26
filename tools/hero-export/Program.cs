@@ -5,7 +5,7 @@
 //   dotnet run --project tools/hero-export <hero> [--deadlock <install dir>] [--out <dir>] [--triangles <n>] [--pack-only] [--fx]
 //
 // <hero> is Deadlock's internal name (Celeste is "unicorn"; see citadel_gc_hero_names_english.txt), or "all" for the
-// first release's six (HeroData.Heroes).
+// first release's six (HeroData.Heroes) and "arena", or "arena": the machine, statue and item roll of a match (see ArenaPack).
 // Output in %USERPROFILE%\Deadcraft\heroes (or %DEADCRAFT_HOME%\heroes) unless --out is given: <hero>.glb (the full export) and
 // <hero>.dchero + <hero>_<material>.png + <hero>.json (what Minecraft loads; see HeroPack and HeroData).
 // --pack-only repacks an existing .glb. --fx writes only
@@ -43,6 +43,8 @@ if (!Exporter.IsDeadlock(deadlock))
 	return 1;
 }
 using var exporter = new Exporter(deadlock);
+if (hero is "arena" or "all") exporter.ExportArena(outDir, outDir);
+if (hero == "arena") return 0;
 foreach (string name in hero == "all" ? HeroData.Heroes : [hero])
 {
 	if (!exporter.Export(name, outDir, outDir, triangles, packOnly, fxOnly)) return 1;

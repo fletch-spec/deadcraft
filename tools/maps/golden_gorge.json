@@ -3,6 +3,21 @@
  "by": "DoctorChosen",
  "from": "https://www.curseforge.com/minecraft/worlds/golden-gorge",
  "lobby": [48, 180, -173, 180],
+ "practice": [
+  { "at": [38, 180, -176], "turn": -90, "machine": false },
+  { "at": [39, 180, -172], "turn": -90, "machine": true }
+ ],
+ "clear": [[38, 181, -176], [38, 180, -176], [38, 180, -177]],
+ "signs": [
+  { "at": [41, 180, -176], "text": ["Practise here!", "Golden statue:", "one full punch,", "then pick 1 2 3"] },
+  { "at": [42, 180, -172], "turn": 12, "text": ["Machine: four", "full punches,", "the last one", "in the light"] },
+  { "at": [48, 182, -201], "text": ["To start:", "click I'm ready", "in the chat", ""] },
+  { "at": [59, 181, -182], "text": ["Press H for", "How to play", "", ""] },
+  { "at": [59, 182, -182], "text": ["1-6 players", "", "", ""] },
+  { "at": [59, 183, -190], "text": ["Difficulty:", "not used in", "Deadcraft", ""] },
+  { "at": [59, 183, -196], "text": ["Time of day:", "not used in", "Deadcraft", ""] },
+  { "at": [59, 180, -181], "text": ["Feedback? F6.", "With a picture:", "F7", ""] }
+ ],
  "starts": [
   [94, 122, 19, 0],
   [84, 122, 24, -45],

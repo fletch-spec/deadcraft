@@ -40,6 +40,11 @@ import net.minecraft.world.level.GameType;
  */
 public final class MatchRunner {
 	private static final double PEDESTAL_LEASH = 0.6;
+	/** Blocks a tick: some 40 blocks up, enough to glide from. */
+	private static final double LAUNCH = 3.2, LAUNCH_HEIGHT = 44;
+	/** Things up to this far overhead are started from above. */
+	private static final int CLEARABLE = 30;
+	private static final int LANDING = 40 * Match.SECOND, STOOD = 10;
 	/** Unhurt for this long, a player gets a health point back at each interval. */
 	private static final int HEAL_AFTER = 10 * Match.SECOND, HEAL_EVERY = 3 * Match.SECOND;
 
@@ -52,6 +57,15 @@ public final class MatchRunner {
 	private final Map<UUID, TestArena.Spot> pedestals = new HashMap<>();
 	/** The server tick each player was last hurt on. */
 	private final Map<UUID, Integer> hurt = new HashMap<>();
+	/** Who still can't be hurt by landing, until time is up or they've stood a moment, and for how many ticks they have. */
+	private final Map<UUID, Integer> landing = new HashMap<>();
+	/** Who was given wings, and so is thrown into the air at the start. */
+	private final Set<UUID> flying = new HashSet<>();
+	private final Props props;
+	private final Rolls rolls;
+	/** Heroes and chests of Deadlock items; or ordinary Minecraft, with machines and statues. */
+	private boolean heroesOn;
+	private int started;
 	/** Names as the match began, for messages about players who have left. */
 	private final Map<UUID, String> names = new HashMap<>();
 	private final ServerBossEvent bar = new ServerBossEvent(UUID.randomUUID(), Component.empty(), BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.PROGRESS);
@@ -61,6 +75,51 @@ public final class MatchRunner {
 		this.arena = arena;
 		this.match = new Match(rules);
 		bar.setVisible(false);
+		props = new Props(arena, random);
+		rolls = new Rolls(random);
+		props.practice();
+	}
+
+	boolean heroesOn() {
+		return heroesOn;
+	}
+
+	/** Returns why not, or null. */
+	String play(boolean heroes) {
+		if (match.phase() != Phase.LOBBY) return "Stop the match first.";
+		heroesOn = heroes;
+		return null;
+	}
+
+	Props props() {
+		return props;
+	}
+
+	Rolls rolls() {
+		return rolls;
+	}
+
+	/** Their client has just said it can hear us. */
+	void listening(ServerPlayer player) {
+		props.tell(player, server.getTickCount());
+	}
+
+	String take(ServerPlayer player, int id, int index) {
+		return match.isAlive(player.getUUID()) || match.phase() == Phase.LOBBY ? rolls.pick(player, id, index) : "You're not in the match.";
+	}
+
+	/** Someone punched a machine or a statue. */
+	void punched(ServerPlayer player, net.minecraft.world.entity.Entity box) {
+		boolean practice = Props.isPractice(box);
+		if (practice ? match.phase() != Phase.LOBBY : match.phase() != Phase.RUNNING || !match.isAlive(player.getUUID())) return;
+		var broken = props.hit(player, box, server.getTickCount());
+		if (broken == null) return;
+		if (practice) {
+			rolls.practice(player, broken.well() ? "Practice, perfect timing" : "Practice", Gear.roll(broken.machine(), broken.well(), random, server.registryAccess()));
+			return;
+		}
+		rolls.offer(player, broken.well() ? "Perfect timing: enhanced" : broken.machine() ? "Sinner's Sacrifice" : "Golden statue", broken.machine() ? "machine" : "statue",
+			Gear.roll(broken.machine(), broken.well(), random, server.registryAccess()));
 	}
 
 	public Match match() {
@@ -77,6 +136,7 @@ public final class MatchRunner {
 
 	/** Drops the match and everything on screen; for a new arena or the server stopping. */
 	void close() {
+		props.close();
 		bar.removeAllPlayers();
 	}
 
@@ -98,6 +158,7 @@ public final class MatchRunner {
 		bar.removePlayer(player);
 		ready.remove(player.getUUID());
 		if (match.isAlive(player.getUUID())) {
+			rolls.drop(player);
 			player.getInventory().dropAll();
 			match.eliminate(player.getUUID(), null);
 		}
@@ -113,11 +174,16 @@ public final class MatchRunner {
 	}
 
 	private void welcome(ServerPlayer player) {
+		if (heroesOn) heroes(player);
+		else player.sendSystemMessage(Component.literal("Punch golden statues and Sinner's Sacrifice machines for items. Machines take four full-strength hits: land the last one in the bright window for an enhanced item. Try both here first. F6 sends feedback, F7 adds a picture.").withStyle(ChatFormatting.GRAY));
+		player.sendSystemMessage(Component.literal(heroesOn ? "Then: " : "When you're set: ").append(button("I'm ready", "/dhg ready", "The match starts when everyone is ready", ChatFormatting.GREEN)));
+	}
+
+	private void heroes(ServerPlayer player) {
 		MutableComponent line = Component.literal("You're " + give(player).displayName + ". Change: ");
 		for (Hero hero : Hero.values())
 			line.append(button(hero.displayName, "/dhg hero " + hero.id(), "Play as " + hero.displayName, ChatFormatting.AQUA)).append(" ");
 		player.sendSystemMessage(line);
-		player.sendSystemMessage(Component.literal("Then: ").append(button("I'm ready", "/dhg ready", "The match starts when everyone is ready", ChatFormatting.GREEN)));
 	}
 
 	private static Component button(String text, String command, String hint, ChatFormatting colour) {
@@ -150,13 +216,17 @@ public final class MatchRunner {
 		if (problem != null) return problem;
 
 		ready.clear();
+		rolls.clear(players);
 		pedestals.clear();
 		hurt.clear();
 		names.clear();
 		arena.settle();
 		arena.matchBorder();
 		arena.clearDrops();
-		arena.fillChests(random);
+		landing.clear();
+		flying.clear();
+		if (heroesOn) arena.fillChests(random);
+		else props.place();
 		var spots = new ArrayList<>(arena.layout().pedestals());
 		Collections.shuffle(spots, random);
 		for (ServerPlayer player : playing) {
@@ -168,11 +238,42 @@ public final class MatchRunner {
 			player.setGameMode(GameType.ADVENTURE);
 			refresh(player);
 			arena.send(player, spot);
-			player.sendSystemMessage(Component.literal("You are " + hero.displayName + ".").withStyle(ChatFormatting.AQUA));
+			if (heroesOn) player.sendSystemMessage(Component.literal("You are " + hero.displayName + ".").withStyle(ChatFormatting.AQUA));
+			else if (flies(spot)) {
+				flying.add(player.getUUID());
+				player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, Gear.wings());
+				player.sendSystemMessage(Component.literal("You'll be thrown into the air: press jump up there to open your wings.").withStyle(ChatFormatting.AQUA));
+			}
 		}
 		for (ServerPlayer player : players.subList(playing.size(), players.size())) watch(player);
 		DhgServer.LOG.info("Deadcraft: match starting with {}", names.values());
 		return null;
+	}
+
+	/** Whether players start by flying: not in the small test arena, nor from deep under something. */
+	private boolean flies(TestArena.Spot spot) {
+		return !heroesOn && !arena.isTestArena() && overhead(spot) <= CLEARABLE;
+	}
+
+	/** How far up the top of whatever is above a start spot is; 0 under open sky. */
+	private int overhead(TestArena.Spot spot) {
+		var at = arena.origin().offset(spot.x(), spot.y() + 1, spot.z());
+		// Loaded first: right after a start it often isn't, and then nothing can be told.
+		arena.level().getChunk(at);
+		return Math.max(0, arena.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, at.getX(), at.getZ()) - at.getY());
+	}
+
+	private void launch() {
+		pedestals.forEach((id, spot) -> {
+			var player = server.getPlayerList().getPlayer(id);
+			if (player == null || !match.isAlive(id) || !flying.contains(id)) return;
+			landing.put(id, 0);
+			// Under a crane, say: from just above it, with less of a push, so everyone comes about as high.
+			int lift = overhead(spot);
+			if (lift > 0) player.connection.teleport(player.getX(), player.getY() + lift + 1, player.getZ(), player.getYRot(), player.getXRot());
+			player.setDeltaMovement(0, LAUNCH * Math.sqrt(1 - lift / LAUNCH_HEIGHT), 0);
+			player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(player));
+		});
 	}
 
 	/** Empty hands, full health: for the start of a match and the return to the lobby. */
@@ -208,7 +309,9 @@ public final class MatchRunner {
 		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return true;  // /kill
 		if (!match.isAlive(player.getUUID()) || match.phase() != Phase.RUNNING) return false;
 		if (!match.fighting() && source.getEntity() instanceof ServerPlayer) return false;
+		if (landing.containsKey(player.getUUID()) && (source.is(DamageTypeTags.IS_FALL) || source.is(net.minecraft.world.damagesource.DamageTypes.FLY_INTO_WALL))) return false;
 		hurt.put(player.getUUID(), server.getTickCount());
+		if (source.getEntity() instanceof ServerPlayer other && other != player) rolls.attacked(player);
 		return true;
 	}
 
@@ -216,9 +319,17 @@ public final class MatchRunner {
 	boolean allowDeath(ServerPlayer player, DamageSource source) {
 		UUID id = player.getUUID();
 		if (!match.isAlive(id)) return true;
-		UUID killer = source.getEntity() instanceof ServerPlayer other && other != player ? other.getUUID() : null;
-		player.getInventory().dropAll();
-		match.eliminate(id, killer);
+		// Knocked off a cliff counts for whoever did it.
+		ServerPlayer by = source.getEntity() instanceof ServerPlayer other ? other : player.getKillCredit() instanceof ServerPlayer other ? other : null;
+		if (by == player || by != null && !match.isAlive(by.getUUID())) by = null;
+		rolls.drop(player);
+		if (!heroesOn) {
+			MatchLog.add("out", "player", player.getScoreboardName(), "by", by == null ? "" : by.getScoreboardName(), "how", source.getMsgId(),
+				"with", by == null ? "" : by.getMainHandItem().getItem().toString(), "seconds", (server.getTickCount() - started) / Match.SECOND, "ping", player.connection.latency());
+			if (by != null) rolls.offer(by, "Taken from " + player.getScoreboardName(), "player", Gear.of(player, random));
+			else player.getInventory().dropAll();
+		} else player.getInventory().dropAll();
+		match.eliminate(id, by == null ? null : by.getUUID());
 		refresh(player);
 		watch(player);
 		return false;
@@ -239,7 +350,18 @@ public final class MatchRunner {
 			for (ServerPlayer player : server.getPlayerList().getPlayers())
 				if (match.isAlive(player.getUUID()) && server.getTickCount() - hurt.getOrDefault(player.getUUID(), -HEAL_AFTER) >= HEAL_AFTER) player.heal(1);
 		}
-		if (server.getTickCount() % 5 == 0) showBar();
+		var online = server.getPlayerList().getPlayers();
+		int now = server.getTickCount();
+		props.tick(online, now, match.phase() == Phase.LOBBY);
+		rolls.tick(online, now);
+		landing.entrySet().removeIf(e -> {
+			var player = server.getPlayerList().getPlayer(e.getKey());
+			if (player == null || now - started > LANDING) return true;
+			// The first moments are still on the pedestal, and the fall is only counted the tick after touching down.
+			e.setValue(now - started > Match.SECOND && player.onGround() ? e.getValue() + 1 : 0);
+			return e.getValue() > STOOD;
+		});
+		if (now % 5 == 0) showBar();
 	}
 
 	private void on(Event event) {
@@ -253,13 +375,21 @@ public final class MatchRunner {
 			case Event.Started s -> {
 				title(Component.literal("Go!").withStyle(ChatFormatting.GREEN));
 				sound(SoundEvents.NOTE_BLOCK_PLING.value(), 2);
+				started = server.getTickCount();
+				launch();
+				if (!heroesOn) MatchLog.add("start", "players", names.size(), "map", arena.layout().name());
 				int grace = match.rules().grace() / Match.SECOND;
 				if (grace > 0) say(Component.literal("Nobody can be hurt by another player for " + grace + " seconds.").withStyle(ChatFormatting.GRAY));
 			}
 			case Event.GraceOver g -> say(Component.literal("The fight is on.").withStyle(ChatFormatting.RED));
 			case Event.Refill r -> {
-				arena.fillChests(random);
-				say(Component.literal("The chests have been refilled.").withStyle(ChatFormatting.GOLD));
+				if (heroesOn) {
+					arena.fillChests(random);
+					say(Component.literal("The chests have been refilled.").withStyle(ChatFormatting.GOLD));
+				} else {
+					int back = props.comeBack();
+					if (back > 0) say(Component.literal(back + (back == 1 ? " statue or machine is back." : " statues and machines are back.")).withStyle(ChatFormatting.GOLD));
+				}
 				sound(SoundEvents.CHEST_OPEN, 0.8f);
 			}
 			case Event.ShrinkStarted s -> {
@@ -278,6 +408,8 @@ public final class MatchRunner {
 				title(Component.literal(result).withStyle(ChatFormatting.GOLD));
 				say(Component.literal(result).withStyle(ChatFormatting.GOLD));
 				DhgServer.LOG.info("Deadcraft: {}", result);
+				if (!heroesOn) MatchLog.add("end", "result", result, "seconds", (server.getTickCount() - started) / Match.SECOND);
+				rolls.clear(server.getPlayerList().getPlayers());
 				var border = arena.level().getWorldBorder();
 				border.setSize(border.getSize());  // stop it where it is
 			}
@@ -288,6 +420,8 @@ public final class MatchRunner {
 
 	private void reset() {
 		pedestals.clear();
+		rolls.clear(server.getPlayerList().getPlayers());
+		props.clear();
 		arena.settle();
 		arena.emptyChests();
 		arena.clearDrops();
@@ -332,6 +466,16 @@ public final class MatchRunner {
 		var rules = match.rules();
 		float span = match.shrinking() ? rules.shrinkEnd() - rules.shrinkStart() : rules.shrinkStart();
 		bar.setProgress(Math.clamp(left * Match.SECOND / span, 0f, 1f));
+	}
+
+	/** What was going on, for a player's feedback. */
+	void describe(ServerPlayer player, com.google.gson.JsonObject o) {
+		o.addProperty("map", arena.layout().name());
+		o.addProperty("phase", match.phase().name().toLowerCase(java.util.Locale.ROOT));
+		if (match.phase() != Phase.RUNNING) return;
+		o.addProperty("match_seconds", (server.getTickCount() - started) / Match.SECOND);
+		o.addProperty("alive", match.isAlive(player.getUUID()));
+		o.addProperty("players_left", match.alive().size());
 	}
 
 	String status() {

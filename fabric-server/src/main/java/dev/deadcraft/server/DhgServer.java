@@ -1,5 +1,6 @@
 package dev.deadcraft.server;
 
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.deadcraft.server.match.Hero;
 import dev.deadcraft.server.match.Match;
@@ -13,6 +14,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -22,6 +24,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.AABB;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,9 +50,19 @@ public final class DhgServer implements ModInitializer {
 	public void onInitialize() {
 		HeroNews.register();
 		Hosting.register();
+		Feedback.register();
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			var arena = ArenaWorld.load(server);
 			if (arena != null) use(server, arena, Match.Rules.DEFAULT);
+		});
+		// Before the world is saved: the chests go back where machines stand.
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			if (runner != null) runner.close();
+		});
+		AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+			if (!Props.isProp(entity)) return InteractionResult.PASS;
+			if (runner != null && player instanceof ServerPlayer p) runner.punched(p, entity);
+			return InteractionResult.SUCCESS;
 		});
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> runner = null);
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
@@ -62,6 +75,7 @@ public final class DhgServer implements ModInitializer {
 		});
 		ServerPlayerEvents.LEAVE.register(player -> {
 			if (runner != null) runner.left(player);
+			Feedback.left(player);
 			HeroNews.left(player);
 		});
 		ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) -> {
@@ -89,6 +103,14 @@ public final class DhgServer implements ModInitializer {
 				var player = c.getSource().getPlayerOrException();
 				return act(c.getSource(), r -> r.ready(player), null);
 			}))
+			// For players without our client; with it, the roll is on screen.
+			.then(Commands.literal("pick").then(Commands.argument("number", IntegerArgumentType.integer(1, 3)).executes(c -> {
+				var player = c.getSource().getPlayerOrException();
+				return act(c.getSource(), r -> r.take(player, 0, IntegerArgumentType.getInteger(c, "number") - 1), null);
+			})))
+			.then(Commands.literal("play").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.then(Commands.literal("minecraft").executes(c -> act(c.getSource(), r -> r.play(false), "Matches are plain Minecraft, with machines and statues.")))
+				.then(Commands.literal("heroes").executes(c -> act(c.getSource(), r -> r.play(true), "Matches are played as heroes, with chests."))))
 			// Opens this world to friends, by name.
 			.then(Commands.literal("host").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.executes(c -> host(c.getSource(), List.of()))
@@ -118,6 +140,8 @@ public final class DhgServer implements ModInitializer {
 	/** Makes {@code arena} the one matches are played in. */
 	static MatchRunner use(MinecraftServer server, ArenaWorld arena, Match.Rules rules) {
 		if (runner != null) runner.close();
+		Props.repair(arena);
+		arena.dressLobby();
 		runner = new MatchRunner(server, arena, rules);
 		arena.settle();
 		arena.emptyChests();

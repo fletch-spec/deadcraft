@@ -57,7 +57,7 @@ try
 	bool heroes = Heroes.Make(deadlock, again);
 	Console.WriteLine();
 	Console.WriteLine(heroes ? "Done. Open the Minecraft launcher, pick \"Deadcraft\" next to the Play button, and play."
-		: "Minecraft is ready, but some heroes are missing (see above): their players will look like Minecraft players.");
+		: "Minecraft is ready, but some of Deadlock's files are missing (see above): you can play, but may not see machines, statues or heroes.");
 	if (map != null) Console.WriteLine("To host: open the world \"Deadcraft Hunger Games\", then type  /dhg host <your friends' Minecraft names>");
 	return heroes ? 0 : 1;
 }

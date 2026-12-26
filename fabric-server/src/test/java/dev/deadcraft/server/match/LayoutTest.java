@@ -31,6 +31,15 @@ class LayoutTest {
 	}
 
 	@Test
+	void lobbyShowsHowToPlay() throws IOException {
+		var extras = Layout.read(goldenGorge()).extras();
+		assertEquals(1, extras.practice().stream().filter(Layout.Practice::machine).count());
+		assertEquals(2, extras.practice().size());
+		// About what fits on a sign.
+		for (var sign : extras.signs()) for (var line : sign.text()) assertTrue(line.length() <= 16, line);
+	}
+
+	@Test
 	void saysWhatIsWrong() throws IOException {
 		assertThrows(IllegalArgumentException.class, () -> Layout.read("{}"));
 		assertThrows(IllegalArgumentException.class, () -> Layout.read("not a map"));

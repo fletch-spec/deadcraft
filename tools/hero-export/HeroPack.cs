@@ -104,8 +104,9 @@ internal static class HeroPack
 		return model.GetEmbeddedMeshesForLod(0).Where(m => m.Item2 < masks.Length && (masks[m.Item2] & shown) == 0).Select(m => m.Item3).ToHashSet();
 	}
 
-	/// <summary>Writes the pack, without the <paramref name="hidden"/> parts; returns the names of the clips in it.</summary>
-	public static IReadOnlySet<string> Write(string glbPath, string outPath, int targetTriangles, IReadOnlySet<string> hidden, GameFileLoader loader)
+	/// <summary>Writes the pack, without the <paramref name="hidden"/> parts; returns the names of the clips in it: a hero's, unless <paramref name="others"/> are named.</summary>
+	public static IReadOnlySet<string> Write(string glbPath, string outPath, int targetTriangles, IReadOnlySet<string> hidden, GameFileLoader loader,
+		(string Name, bool Loop)[]? others = null)
 	{
 		var model = ModelRoot.Load(glbPath);
 		var template = SceneTemplate.Create(model.DefaultScene, new RuntimeOptions());
@@ -145,6 +146,8 @@ internal static class HeroPack
 			var mesh = model.LogicalMeshes[drawable.Template.LogicalMeshIndex];
 			foreach (var prim in mesh.Primitives)
 			{
+				// Window panes of a machine or statue: drawn solid they'd hide what's inside.
+				if (others != null && prim.Material?.Name?.EndsWith("glass", StringComparison.Ordinal) == true) continue;
 				var pos = prim.GetVertexAccessor("POSITION").AsVector3Array();
 				var nrm = prim.GetVertexAccessor("NORMAL")?.AsVector3Array();
 				var uv = prim.GetVertexAccessor("TEXCOORD_0")?.AsVector2Array();
@@ -204,11 +207,13 @@ internal static class HeroPack
 
 		// ---- skeleton: every joint the skins use and their ancestors, parents before children ----
 		var armature = instance.Armature;
-		var skinOf = drawables.Select(dr => model.LogicalNodes.First(n => n.Name == dr.Template.NodeName).Skin).ToArray();
+		var nodeOf = drawables.Select(dr => model.LogicalNodes.First(n => n.Name == dr.Template.NodeName)).ToArray();
+		// A part without a skin (the golden statue's) hangs from its own node.
+		(Node Joint, Matrix4x4 InverseBind) JointOf(int d, int j) => nodeOf[d].Skin?.GetJoint(j) is { } joint ? (joint.Joint, joint.InverseBindMatrix) : (nodeOf[d], Matrix4x4.Identity);
 		var wanted = new HashSet<int>();
 		foreach (var (d, j) in jointIds.Keys)
 		{
-			for (var n = skinOf[d].GetJoint(j).Joint; n != null; n = n.VisualParent) wanted.Add(n.LogicalIndex);
+			for (var n = JointOf(d, j).Joint; n != null; n = n.VisualParent) wanted.Add(n.LogicalIndex);
 		}
 		// Joints that move no vertex but are needed: the weapon's hand targets (Deadlock pulls the hands onto them at
 		// runtime), and root_motion, which carries the clips' travel (in some heroes it stands beside the pelvis, not
@@ -229,7 +234,7 @@ internal static class HeroPack
 		var skinTable = new (int Node, Matrix4x4 InverseBind)[jointIds.Count];
 		foreach (var ((d, j), id) in jointIds)
 		{
-			var (joint, inverseBind) = skinOf[d].GetJoint(j);
+			var (joint, inverseBind) = JointOf(d, j);
 			skinTable[id] = (nodeIndex[joint.LogicalIndex], inverseBind);
 		}
 		armature.SetPoseTransforms();
@@ -252,10 +257,10 @@ internal static class HeroPack
 			return -1;
 		}
 		// The shared clips, the hero's abilities' own, and what stands in for shared ones it lacks.
-		var wantedClips = new List<(string Name, bool Loop)>(Clips);
-		foreach (var extra in HeroData.AbilityClipNames())
+		var wantedClips = new List<(string Name, bool Loop)>(others ?? Clips);
+		foreach (var extra in others == null ? HeroData.AbilityClipNames() : [])
 			if (Track(extra.Name) >= 0 && wantedClips.All(c => c.Name != extra.Name)) wantedClips.Add(extra);
-		foreach (var (clip, standIns) in HeroData.StandIns)
+		foreach (var (clip, standIns) in others == null ? HeroData.StandIns : [])
 		{
 			if (Track(clip) >= 0) continue;
 			string? found = standIns.FirstOrDefault(c => Track(c) >= 0);

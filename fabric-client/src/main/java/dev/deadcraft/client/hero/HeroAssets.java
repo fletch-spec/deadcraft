@@ -20,6 +20,9 @@ final class HeroAssets {
 	/** {@code problem} is why it can't be drawn (then {@code hero} is null), or empty. */
 	private record Entry(HeroAssets hero, String problem) {}
 
+	/** Machines and statues are packed like heroes, without a gun or abilities. */
+	static final String PROP = "prop_";
+
 	private static final Map<String, Entry> loaded = new HashMap<>();
 
 	final String name;
@@ -53,7 +56,7 @@ final class HeroAssets {
 
 	private static Entry load(String hero) {
 		Path file = HeroRenderer.heroFile(hero + ".dchero");
-		String how = " (run: dotnet run --project tools/hero-export " + hero + ")";
+		String how = " (run: dotnet run --project tools/hero-export " + (hero.startsWith(PROP) ? "arena" : hero) + ")";
 		if (!Files.exists(file)) {
 			String problem = "no " + file + how;
 			HeroRenderer.LOG.warn("Deadcraft: hero model: {}", problem);
@@ -72,7 +75,7 @@ final class HeroAssets {
 		long t0 = System.nanoTime();
 		name = hero;
 		model = HeroModel.load(file);
-		data = HeroData.load(HeroRenderer.heroFile(hero + ".json"), hero);
+		data = hero.startsWith(PROP) ? null : HeroData.load(HeroRenderer.heroFile(hero + ".json"), hero);
 		renderTypes = new RenderType[model.materials.size()];
 		var looks = new HeroGpu.Look[renderTypes.length];
 		for (int i = 0; i < renderTypes.length; i++) {

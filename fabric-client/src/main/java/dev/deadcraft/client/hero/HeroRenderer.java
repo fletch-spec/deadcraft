@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
 public final class HeroRenderer {
 	static final Logger LOG = LoggerFactory.getLogger("deadcraft");
 	/** glTF metres to Minecraft blocks: the export is Source units * 0.0254. */
-	private static final float BLOCKS_PER_METRE = 1f / 0.0254f / Proto.UNITS_PER_BLOCK;
+	static final float BLOCKS_PER_METRE = 1f / 0.0254f / Proto.UNITS_PER_BLOCK;
 	/** Extra size on top of Deadlock's scale (1 = the hero's true size against Minecraft's blocks). */
 	private static float scale = 1.2f;  // chosen by eye 2026-10-10
 

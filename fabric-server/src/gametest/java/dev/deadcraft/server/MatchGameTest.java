@@ -65,6 +65,9 @@ public class MatchGameTest {
 		test.getLevel().getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack(), command);
 	}
 
+	private static final net.minecraft.world.level.block.state.BlockState BARREL = net.minecraft.world.level.block.Blocks.BARREL.defaultBlockState()
+		.setValue(net.minecraft.world.level.block.BarrelBlock.FACING, net.minecraft.core.Direction.UP);
+
 	private int itemsInChests() {
 		int n = 0;
 		for (var chest : runner.arena().layout().chests()) {
@@ -133,7 +136,7 @@ public class MatchGameTest {
 		}
 	}
 
-	@GameTest(maxTicks = 1200)
+	@GameTest(maxTicks = 2400)
 	public void matchesPlayFromLobbyToWinner(GameTestHelper helper) {
 		test = helper;
 		var level = helper.getLevel();
@@ -160,6 +163,9 @@ public class MatchGameTest {
 			var loaded = ArenaWorld.load(server);
 			check(loaded != null && loaded.origin().equals(ORIGIN), "the arena is remembered");
 			runner = DhgServer.use(server, loaded, QUICK);
+			check(!runner.heroesOn(), "plain Minecraft unless told otherwise");
+			server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "dhg play heroes");
+			check(runner.heroesOn(), "an operator can turn heroes on");
 			check(itemsInChests() == 0, "chests are empty in the lobby");
 			exportsItsShape(loaded);
 
@@ -236,6 +242,66 @@ public class MatchGameTest {
 			p[2].teleportTo(ORIGIN.getX() + 40, ORIGIN.getY(), ORIGIN.getZ());
 		}).thenWaitUntil(() -> check(runner.match().phase() == Phase.ENDED, "the border takes out whoever it leaves behind"))
 			.thenWaitUntil(() -> check(runner.match().phase() == Phase.LOBBY, "back to the lobby"))
-			.thenExecute(() -> leave(p[2])).thenSucceed();
+			.thenExecute(() -> {
+				leave(p[2]);
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "dhg play minecraft");
+				level.setBlockAndUpdate(runner.arena().at(runner.arena().layout().chests().getFirst().pos()), BARREL);
+				p[0] = join();
+				p[1] = join();
+				check(runner.start() == null, "a plain match starts");
+				check(java.nio.file.Files.exists(runner.arena().folder().resolve("deadcraft-swapped.json")), "what to put back is noted");
+				int chests = 0;
+				for (var chest : runner.arena().layout().chests()) if (level.getBlockEntity(runner.arena().at(chest.pos())) != null) chests++;
+				check(chests == 0 && runner.props().standing() > 8, chests + " chests left, " + runner.props().standing() + " machines and statues");
+			}).thenWaitUntil(() -> check(runner.match().fighting(), "fighting")).thenExecute(() -> {
+				p[0].teleportTo(ORIGIN.getX(), ORIGIN.getY() + 1, ORIGIN.getZ() + 4);
+				p[1].teleportTo(ORIGIN.getX() + 20, ORIGIN.getY(), ORIGIN.getZ() + 20);
+			}).thenWaitUntil(() -> check(runner.props().box(false) != null && runner.props().box(true) != null, "something to punch near players")).thenIdle(20).thenExecute(() -> {
+				int standing = runner.props().standing();
+				p[0].attack(runner.props().box(false));
+				runner.punched(p[0], runner.props().box(false));
+				check(runner.props().standing() == standing - 1, "a statue breaks in one hit");
+				check(runner.rolls().open(p[0].getUUID()) == 1, "and offers a roll");
+				check(p[0].getInventory().isEmpty(), "nothing yet");
+				check(runner.take(p[0], 0, 7) != null, "there is no eighth thing");
+				type(p[0], "dhg pick 2");
+				check(!p[0].getInventory().isEmpty() && runner.rolls().open(p[0].getUUID()) == 0, "picked");
+				check(runner.take(p[0], 0, 0) != null, "only once");
+			}).thenIdle(12).thenExecute(() -> runner.punched(p[0], runner.props().box(true)))
+			.thenIdle(12).thenExecute(() -> runner.punched(p[0], runner.props().box(true)))
+			.thenIdle(12).thenExecute(() -> runner.punched(p[0], runner.props().box(true)))
+			.thenExecute(() -> check(runner.rolls().open(p[0].getUUID()) == 0, "three hits don't break a machine"))
+			.thenIdle(12).thenExecute(() -> {
+				runner.punched(p[0], runner.props().box(true));
+				check(runner.rolls().open(p[0].getUUID()) == 1, "four do");
+				hit(p[0], p[1], 1);
+			}).thenIdle(70).thenExecute(() -> {
+				check(runner.rolls().open(p[0].getUUID()) == 0, "attacked for three seconds: picked for them");
+				p[1].getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND_SWORD));
+				p[1].setHealth(p[1].getMaxHealth());
+				hit(p[1], p[0], 1000);
+				check(level.getEntitiesOfClass(ItemEntity.class, new AABB(p[1].blockPosition()).inflate(4)).isEmpty(), "what a beaten player had goes to the other's roll, not the ground");
+			}).thenWaitUntil(() -> check(runner.match().phase() == Phase.LOBBY, "back to the lobby")).thenExecute(() -> {
+				int chests = 0;
+				for (var chest : runner.arena().layout().chests()) if (level.getBlockEntity(runner.arena().at(chest.pos())) instanceof net.minecraft.world.level.block.entity.BaseContainerBlockEntity) chests++;
+				check(level.getBlockState(runner.arena().at(runner.arena().layout().chests().getFirst().pos())) == BARREL, "the barrel is a barrel, the same way up");
+				var swapped = runner.arena().folder().resolve("deadcraft-swapped.json");
+				check(!java.nio.file.Files.exists(swapped), "nothing left to put back");
+				// As after a crash in the middle of a match.
+				var first = runner.arena().at(runner.arena().layout().chests().getFirst().pos());
+				level.setBlockAndUpdate(first, net.minecraft.world.level.block.Blocks.BARRIER.defaultBlockState());
+				try {
+					java.nio.file.Files.writeString(swapped, "[{\"at\":" + first.asLong() + ",\"block\":" + net.minecraft.world.level.block.state.BlockState.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, BARREL).getOrThrow() + "}]");
+				} catch (java.io.IOException e) {
+					throw new java.io.UncheckedIOException(e);
+				}
+				Props.repair(runner.arena());
+				check(level.getBlockState(first) == BARREL && !java.nio.file.Files.exists(swapped), "a crash loses nothing");
+				check(chests == runner.arena().layout().chests().size(), "the chests are back");
+				check(level.getEntitiesOfClass(net.minecraft.world.entity.Interaction.class, new AABB(ORIGIN).inflate(60)).isEmpty(), "and nothing to punch is left");
+				check(p[0].getInventory().isEmpty(), "empty hands");
+				leave(p[0]);
+				leave(p[1]);
+			}).thenSucceed();
 	}
 }

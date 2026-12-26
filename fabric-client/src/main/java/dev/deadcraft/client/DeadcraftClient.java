@@ -4,6 +4,7 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.deadcraft.client.fx.FxSettings;
+import dev.deadcraft.client.hero.ArenaProps;
 import dev.deadcraft.client.hero.HeroRenderer;
 import dev.deadcraft.client.hero.PlayerHeroes;
 import dev.deadcraft.net.Payloads;
@@ -14,6 +15,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -22,14 +24,33 @@ public final class DeadcraftClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		ClientTickEvents.END_CLIENT_TICK.register(Follow::clientTick);
 		ClientTickEvents.END_CLIENT_TICK.register(PlayerHeroes::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(ArenaProps::tick);
+		ClientTickEvents.START_CLIENT_TICK.register(RollHud::keys);
+		LevelRenderEvents.COLLECT_SUBMITS.register(ArenaProps::render);
 		Payloads.register();
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Heroes.TYPE, (heroes, context) -> PlayerHeroes.set(heroes.heroes()));
-		ClientPlayConnectionEvents.JOIN.register((listener, sender, mc) -> {
-			if (ClientPlayNetworking.canSend(Payloads.Hello.TYPE)) sender.sendPacket(new Payloads.Hello(Payloads.VERSION, HeroRenderer.exported()));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Props.TYPE, (props, context) -> {
+			if (!ArenaProps.any() && props.props().stream().anyMatch(p -> p.id() < Payloads.PRACTICE)) GuideScreen.matchStarting(context.client());
+			ArenaProps.set(props.props());
 		});
-		ClientPlayConnectionEvents.DISCONNECT.register((listener, mc) -> mc.execute(PlayerHeroes::clear));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Offer.TYPE, (offer, context) -> RollHud.open(offer));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Hurry.TYPE, (hurry, context) -> RollHud.hurry(hurry));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Picked.TYPE, (picked, context) -> RollHud.picked(picked));
+		ClientPlayConnectionEvents.JOIN.register((listener, sender, mc) -> {
+			if (!ClientPlayNetworking.canSend(Payloads.Hello.TYPE)) return;
+			sender.sendPacket(new Payloads.Hello(Payloads.VERSION, HeroRenderer.exported()));
+			GuideScreen.joined();
+		});
+		ClientPlayConnectionEvents.DISCONNECT.register((listener, mc) -> mc.execute(() -> {
+			PlayerHeroes.clear();
+			ArenaProps.clear();
+			RollHud.clear();
+		}));
+		GuideScreen.register();
+		FeedbackScreen.register();
 		dev.deadcraft.client.fx.Effects.register();
 		MobDamage.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("deadcraft-combat.properties"));
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "roll"), (graphics, delta) -> RollHud.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "test_hud"), (graphics, delta) -> TestHud.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "crosshair"), (graphics, delta) -> TestHud.crosshair(graphics));
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(

@@ -1,6 +1,6 @@
 # Status and handoff
 
-Last updated 2026-10-19 (security review: trust boundaries and CI, under the hard-won rules; before that, 2026-10-11, visual effects: 4 test rounds; the user has more feedback to give, not yet typed). Read this first when picking the project back up.
+Last updated 2026-10-19 (security review: trust boundaries and CI, under the hard-won rules; before that, 2026-10-11, visual effects: 4 test rounds; the user has more feedback to give, not yet typed). Read this first when picking the Deadlock side back up.
 
 **Since 2026-12-26 the goal is Deadcraft Hunger Games:** [PLAN.md](PLAN.md) has the decisions, the stages and what is built, starting with v0.1 (heroes and fists, no Deadworks needed). It replaces the multiplayer steps below (one shared Deadlock server, not one each).
 
@@ -87,6 +87,8 @@ A slide is hull low with the eye up. Wall proximity comes from Minecraft's own b
 - `HeroRealPackTest` runs on the real export when one exists: client skinning equals the exporter's reference frame; every clip and frame keeps the body within 3 m (the wand 5 m) and the skirt within 0.8 m of the hips; scripted run/dash/turn and jump/land sequences; hand on the wand's grip; ponytail behind when running; aim follows pitch in both stances; reload tosses and catches the wand; a scripted combat run (shots, reloads, melee, every ability, the orb); the landing drops the hips with the feet down. Add a check there for every visible glitch fixed. In game, any vertex over 2 m from the pelvis is logged with the animator's state ("hero spike").
 
 ## Next
+
+**What to do next is in [PLAN.md](PLAN.md#next-steps).** Below is the October plan for singleplayer Celeste, kept for its details; its multiplayer steps are replaced.
 
 The sprint plan (2026-10-10): step 1 (animation foundation) is done; step 2 (aiming, combat, abilities) is done and tested over eleven rounds, with heavy-melee foot placement left as [issue #1](https://github.com/fletch-spec/deadcraft/issues/1). Next:
 

@@ -22,6 +22,8 @@ import org.slf4j.LoggerFactory;
 public final class PlayTogether implements ClientModInitializer {
 	private static final Logger LOG = LoggerFactory.getLogger("deadcraft-play");
 	private static final String ROLE = System.getProperty("deadcraft.play", "");
+	/** Plain Minecraft players, no heroes. */
+	private static final boolean PLAIN = Boolean.getBoolean("deadcraft.plain");
 	private static final int INDEX = Integer.getInteger("deadcraft.index", 0), PLAYERS = Integer.getInteger("deadcraft.players", 4);
 	/** After the countdown (10 s) and grace (15 s) the first two fight, the host watching. */
 	private static final int FIGHT = 300 + 20 * 27, LONGEST_FIGHT = 700;
@@ -35,7 +37,7 @@ public final class PlayTogether implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
-		if (!ROLE.isEmpty()) ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		if (ROLE.equals("host") || ROLE.equals("join")) ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 	}
 
 	private void tick(Minecraft mc) {
@@ -81,7 +83,8 @@ public final class PlayTogether implements ClientModInitializer {
 	private void step(Minecraft mc, int t, boolean host) {
 		String status = PlayerHeroes.status();
 		if (!status.equals(statusBefore) && t % 20 == 0) LOG.info("PLAY t={} {} fps, {}", t, mc.getFps(), statusBefore = status);
-		if (t == 20) say(mc, "dhg hero " + HEROES.get(INDEX));
+		if (t == 5 && host && !PLAIN) say(mc, "dhg play heroes");
+		if (t == 20 && !PLAIN) say(mc, "dhg hero " + HEROES.get(INDEX));
 		if (t == 60 && host) {
 			say(mc, "tp @s 48 180 -183 180 5");
 			for (int i = 1; i < PLAYERS; i++) say(mc, "tp Tester" + i + " " + (45.5 + (i - 1) * 2.2) + " 180 -188 0 0");
@@ -103,6 +106,10 @@ public final class PlayTogether implements ClientModInitializer {
 			mc.options.keyShift.setDown(t >= 195 && t < 220);
 			if (t >= 235 && t < 260 && t % 7 == 0) KeyMapping.click(mc.options.keyAttack.getDefaultKey());
 		}
+		// Over the network, unlike in PlayAlone.
+		if (INDEX == 2 && t == 262) KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD.getOrCreate(com.mojang.blaze3d.platform.InputConstants.KEY_F7));
+		if (INDEX == 2 && t == 280) PlayAlone.type(mc, "From another computer");
+		if (INDEX == 2 && t == 285 && mc.gui.screen() != null) mc.gui.screen().keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN, 0, 0));
 		if (t == 300) say(mc, "dhg ready");
 		if (t == 420 && host) shot(mc, "7-start");
 		if (t == 460 && host) mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
@@ -111,6 +118,7 @@ public final class PlayTogether implements ClientModInitializer {
 			mc.options.setCameraType(CameraType.FIRST_PERSON);
 			say(mc, "tp Tester1 92 122 27 -90 0");
 			say(mc, "tp Tester2 93.4 122 27 90 0");
+			if (PLAIN) for (String item : List.of("bow", "ender_pearl 4", "golden_apple", "iron_helmet", "bread 5")) say(mc, "give Tester2 " + item);
 			say(mc, "tp @s 92.7 122 23.5 0 10");
 		}
 		var loser = mc.level.players().stream().filter(p -> p.getScoreboardName().equals("Tester2")).findFirst().orElse(null);
@@ -139,14 +147,20 @@ public final class PlayTogether implements ClientModInitializer {
 		}
 		if (host && t > FIGHT + 40 && t < FIGHT + 100 && t % 15 == 0) shot(mc, "9-fight-" + (t - FIGHT));
 		if (over < 0) return;
+		if (PLAIN && INDEX == 1) {
+			// The killer picks one of three things the other had.
+			if (t == over + 45) shot(mc, "11-kill-roll");
+			if (t == over + 50) KeyMapping.click(mc.options.keyHotbarSlots[2].getDefaultKey());
+			if (t == over + 75) LOG.info("PLAY the killer has {}", mc.player.getInventory().getNonEquipmentItems().stream().filter(i -> !i.isEmpty()).toList());
+		}
 		if (host && t == over + 10) shot(mc, "10-out");
-		if (host && t == over + 20) say(mc, "dhg stop");
+		if (host && t == over + 90) say(mc, "dhg stop");
 		if (host && t == over + 15) LOG.info("PLAY playing on: {}", mc.getConnection().getOnlinePlayers().stream().map(p -> p.getProfile().name() + " " + p.getGameMode()).toList());
 		if (INDEX == 2 && t == over + 15) LOG.info("PLAY watching from {}", mc.player.position());
-		if (host && t == over + 60) {
+		if (host && t == over + 110) {
 			LOG.info("PLAY done, {} fps", mc.getFps());
 		}
-		if (t == over + (host ? 160 : 100)) mc.stop();
+		if (t == over + (host ? 200 : 140)) mc.stop();
 	}
 
 	private static void say(Minecraft mc, String command) {

@@ -71,7 +71,7 @@ public final class ArenaWorld {
 		Path map = server.getWorldPath(LevelResource.ROOT).resolve(Layout.FILE);
 		if (Files.exists(map)) {
 			try {
-				return new ArenaWorld(server.overworld(), BlockPos.ZERO, Layout.read(Files.readString(map)), false);
+				return new ArenaWorld(server.overworld(), BlockPos.ZERO, newest(Layout.read(Files.readString(map))), false);
 			} catch (IOException | IllegalArgumentException e) {
 				DhgServer.LOG.error("Deadcraft: can't use {}: {}", map, e.getMessage());
 				return null;
@@ -88,6 +88,41 @@ public final class ArenaWorld {
 			DhgServer.LOG.error("Deadcraft: can't read {}; build the arena again", file, e);
 			return null;
 		}
+	}
+
+	/** Our own file for this map, if there is one: the world's may be from an older version. */
+	private static Layout newest(Layout map) throws IOException {
+		String name = "/deadcraft-maps/" + map.name().toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "_") + ".json";
+		try (var in = ArenaWorld.class.getResourceAsStream(name)) {
+			return in == null ? map : Layout.read(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+		}
+	}
+
+	/** Makes the map's lobby say how our game is played. Once each time the world opens; harmless to repeat. */
+	void dressLobby() {
+		int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
+		for (var pos : arena.extras().clear()) {
+			if (level.getBlockEntity(at(pos)) instanceof BaseContainerBlockEntity box) box.clearContent();
+			level.setBlock(at(pos), Blocks.AIR.defaultBlockState(), flags);
+		}
+		for (var sign : arena.extras().signs()) {
+			var at = at(sign.at());
+			if (sign.turn() >= 0 && level.getBlockState(at).isAir())
+				level.setBlock(at, Blocks.OAK_SIGN.defaultBlockState().setValue(net.minecraft.world.level.block.StandingSignBlock.ROTATION, sign.turn()), flags);
+			if (!(level.getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.SignBlockEntity there)) {
+				DhgServer.LOG.warn("Deadcraft: no sign at {}", at.toShortString());
+				continue;
+			}
+			var lines = sign.text().stream().map(t -> (net.minecraft.network.chat.Component) net.minecraft.network.chat.Component.literal(t)).toList();
+			there.setText(new net.minecraft.world.level.block.entity.SignText(lines, lines, net.minecraft.world.item.DyeColor.BLACK, false), net.minecraft.world.level.block.entity.SignTextSlot.FRONT);
+			there.setWaxed(true);
+			there.setChanged();
+			level.sendBlockUpdated(at, level.getBlockState(at), level.getBlockState(at), Block.UPDATE_CLIENTS);
+		}
+	}
+
+	Path folder() {
+		return level.getServer().getWorldPath(LevelResource.ROOT);
 	}
 
 	/** Thrown when the arena can't go there; the message is for the player. */
@@ -163,6 +198,7 @@ public final class ArenaWorld {
 		// Minecraft heals as fast as fists hurt; MatchRunner heals slowly instead.
 		rules.set(GameRules.NATURAL_HEALTH_REGENERATION, false, server);
 		rules.set(GameRules.LOCATOR_BAR, false, server);  // it shows everyone where everyone is
+		rules.set(GameRules.SHOW_ADVANCEMENT_MESSAGES, false, server);
 		setBorder(arena.openSize());
 	}
 

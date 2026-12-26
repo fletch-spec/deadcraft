@@ -48,6 +48,15 @@ public sealed class Exporter : IDisposable
 		package.Dispose();
 	}
 
+	/// <summary>Writes what a match puts in the arena (see <see cref="ArenaPack"/>) to <paramref name="outDir"/>, by way of .glb files in <paramref name="glbDir"/>.</summary>
+	public bool ExportArena(string outDir, string glbDir)
+	{
+		Directory.CreateDirectory(outDir);
+		Directory.CreateDirectory(glbDir);
+		ArenaPack.Write(package, loader, outDir, glbDir);
+		return true;
+	}
+
 	/// <summary>
 	/// Writes a hero's files to <paramref name="outDir"/>, by way of a full .glb (a few hundred MB, with its textures) in
 	/// <paramref name="glbDir"/>. False (having said why) if there is no such hero.

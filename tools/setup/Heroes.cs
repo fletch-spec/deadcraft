@@ -7,6 +7,7 @@ namespace Deadcraft.Setup;
 /// <summary>Makes the hero files from the player's own Deadlock.</summary>
 public static partial class Heroes
 {
+	private const string Arena = "arena";
 	private static readonly Dictionary<string, string> Names = new()
 	{
 		["unicorn"] = "Celeste", ["haze"] = "Haze", ["inferno"] = "Infernus", ["atlas"] = "Abrams", ["gigawatt"] = "Seven", ["wraith"] = "Wraith",
@@ -18,18 +19,19 @@ public static partial class Heroes
 		string folder = Exporter.DefaultFolder;
 		// The .dcfx is written last: with it, the hero is complete.
 		var toMake = HeroData.Heroes.Where(h => all || !HeroPack.IsCurrent(Path.Combine(folder, h + ".dchero")) || !File.Exists(Path.Combine(folder, h + ".dcfx"))).ToList();
-		if (toMake.Count == 0)
+		bool arena = all || !ArenaPack.IsCurrent(folder);
+		if (toMake.Count == 0 && !arena)
 		{
-			Console.WriteLine("Hero files: all there.");
+			Console.WriteLine("Files from Deadlock: all there.");
 			return true;
 		}
 		deadlock ??= Find();
 		if (deadlock == null || !Exporter.IsDeadlock(deadlock))
 		{
-			Console.WriteLine(deadlock == null ? "Can't find Deadlock. Install it with Steam and run this again to see heroes" : $"There's no Deadlock in {deadlock}");
+			Console.WriteLine(deadlock == null ? "Can't find Deadlock. Install it with Steam and run this again to see machines, statues and heroes" : $"There's no Deadlock in {deadlock}");
 			return false;
 		}
-		Console.WriteLine($"Making {toMake.Count} heroes from {deadlock} (this takes three or four minutes, once):");
+		Console.WriteLine($"Making files from {deadlock} ({(toMake.Count > 0 ? "this takes three or four minutes, once" : "a few seconds")}):");
 		string work = Path.Combine(folder, "making");
 		var output = Console.Out;
 		int missing = 0;
@@ -43,13 +45,14 @@ public static partial class Heroes
 		try
 		{
 			using var exporter = new Exporter(deadlock);
-			foreach (string hero in toMake)
+			// Machines, statues and the item roll first: today's game needs those most.
+			foreach (string hero in arena ? toMake.Prepend(Arena) : toMake)
 			{
-				output.Write($"  {Names.GetValueOrDefault(hero, hero)}... ");
+				output.Write($"  {(hero == Arena ? "Machines, statues and the item roll" : Names.GetValueOrDefault(hero, hero))}... ");
 				try
 				{
 					string glb = Path.Combine(work, hero);
-					bool made = exporter.Export(hero, folder, glb);
+					bool made = hero == Arena ? exporter.ExportArena(folder, glb) : exporter.Export(hero, folder, glb);
 					Directory.Delete(glb, true);  // some 300 MB nobody needs now
 					if (!made) throw new InvalidOperationException("not in this Deadlock");
 					output.WriteLine("done");

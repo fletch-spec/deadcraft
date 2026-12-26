@@ -15,7 +15,7 @@ import org.joml.Matrix4f;
  */
 final class HeroCpu {
 	private final HeroModel model;
-	private final float[] skinned, skinnedNormals;
+	final float[] skinned, skinnedNormals;
 
 	HeroCpu(HeroModel model) {
 		this.model = model;

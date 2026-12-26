@@ -17,7 +17,23 @@ import java.util.List;
  * border otherwise, with the lobby inside it. The box from {@code from} to {@code to} holds all of it.
  */
 public record Layout(String name, List<Spot> pedestals, List<Chest> chests, Spot lobbySpot, Spot watchSpot,
-	double borderX, double borderZ, double borderSize, double lastCircle, double openSize, Pos from, Pos to) {
+	double borderX, double borderZ, double borderSize, double lastCircle, double openSize, Pos from, Pos to, Extras extras) {
+
+	/** A machine or statue in the lobby, to try. */
+	public record Practice(Pos at, float yaw, boolean machine) {}
+
+	/** What a sign should say; {@code turn} (0 to 15) puts a new one there, -1 is for one that's there. */
+	public record Sign(Pos at, int turn, List<String> text) {}
+
+	/** Changes to a map's lobby for our game. {@code clear}: blocks in the way. */
+	public record Extras(List<Practice> practice, List<Sign> signs, List<Pos> clear) {
+		public static final Extras NONE = new Extras(List.of(), List.of(), List.of());
+	}
+
+	public Layout(String name, List<Spot> pedestals, List<Chest> chests, Spot lobbySpot, Spot watchSpot, double borderX, double borderZ,
+		double borderSize, double lastCircle, double openSize, Pos from, Pos to) {
+		this(name, pedestals, chests, lobbySpot, watchSpot, borderX, borderZ, borderSize, lastCircle, openSize, from, to, Extras.NONE);
+	}
 
 	/** The map of a world whose folder holds this file. */
 	public static final String FILE = "deadcraft-map.json";
@@ -49,10 +65,33 @@ public record Layout(String name, List<Spot> pedestals, List<Chest> chests, Spot
 			return new Layout(o.get("name").getAsString(), spots, chests, spot(o.getAsJsonArray("lobby")),
 				new Spot((int) cx, spots.getFirst().y() + WATCH_ABOVE, (int) cz, 0), x, z, size, last, NO_BORDER,
 				new Pos((int) Math.floor(x) - half, o.get("low").getAsInt(), (int) Math.floor(z) - half),
-				new Pos((int) Math.ceil(x) + half, o.get("high").getAsInt() + 1, (int) Math.ceil(z) + half));
+				new Pos((int) Math.ceil(x) + half, o.get("high").getAsInt() + 1, (int) Math.ceil(z) + half), extras(o));
 		} catch (IllegalStateException | NullPointerException | ClassCastException | IndexOutOfBoundsException | UnsupportedOperationException | com.google.gson.JsonParseException e) {
 			throw new IllegalArgumentException("something in it is missing or the wrong kind (" + e.getMessage() + ")", e);
 		}
+	}
+
+	private static Extras extras(JsonObject o) {
+		var practice = new ArrayList<Practice>();
+		var signs = new ArrayList<Sign>();
+		var clear = new ArrayList<Pos>();
+		if (o.has("practice")) for (var e : o.getAsJsonArray("practice")) {
+			var p = e.getAsJsonObject();
+			practice.add(new Practice(pos(p.getAsJsonArray("at")), p.get("turn").getAsFloat(), p.get("machine").getAsBoolean()));
+		}
+		if (o.has("signs")) for (var e : o.getAsJsonArray("signs")) {
+			var s = e.getAsJsonObject();
+			var text = new ArrayList<String>();
+			for (var line : s.getAsJsonArray("text")) text.add(line.getAsString());
+			if (text.size() != 4) throw new IllegalArgumentException("a sign has " + text.size() + " lines, not 4");
+			signs.add(new Sign(pos(s.getAsJsonArray("at")), s.has("turn") ? s.get("turn").getAsInt() : -1, List.copyOf(text)));
+		}
+		if (o.has("clear")) for (var e : o.getAsJsonArray("clear")) clear.add(pos(e.getAsJsonArray()));
+		return new Extras(List.copyOf(practice), List.copyOf(signs), List.copyOf(clear));
+	}
+
+	private static Pos pos(JsonArray a) {
+		return new Pos(a.get(0).getAsInt(), a.get(1).getAsInt(), a.get(2).getAsInt());
 	}
 
 	private static Spot spot(JsonArray a) {

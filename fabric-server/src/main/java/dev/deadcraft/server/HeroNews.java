@@ -29,17 +29,26 @@ final class HeroNews {
 			DhgServer.LOG.info("Deadcraft: {} has the client mod (version {}, files for {} heroes)", player.getScoreboardName(), hello.version(), hello.heroes());
 			if (hello.version() != Payloads.VERSION) {
 				player.sendSystemMessage(Component.literal("Your Deadcraft is " + (hello.version() < Payloads.VERSION ? "older" : "newer")
-					+ " than this server's, so you won't see heroes. Everyone needs the same version.").withStyle(ChatFormatting.RED));
+					+ " than this server's, so you won't see heroes, machines or statues. Everyone needs the same version.").withStyle(ChatFormatting.RED));
 				return;
 			}
 			listening.add(player.getUUID());
 			ServerPlayNetworking.send(player, new Payloads.Heroes(heroes(context.server())));
+			if (DhgServer.runner() != null) DhgServer.runner().listening(player);
+		});
+		ServerPlayNetworking.registerGlobalReceiver(Payloads.Pick.TYPE, (pick, context) -> {
+			if (DhgServer.runner() != null) DhgServer.runner().take(context.player(), pick.id(), pick.index());
 		});
 	}
 
 	static void joined(ServerPlayer player) {
 		if (DhgServer.runner() != null && !ServerPlayNetworking.canSend(player, Payloads.Heroes.TYPE))
-			player.sendSystemMessage(Component.literal("You don't have the Deadcraft mod, so everyone looks like a Minecraft player to you.").withStyle(ChatFormatting.YELLOW));
+			player.sendSystemMessage(Component.literal("You don't have the Deadcraft mod, so you won't see heroes, machines or statues.").withStyle(ChatFormatting.YELLOW));
+	}
+
+	/** Whether their client can be sent our messages. */
+	static boolean listening(ServerPlayer player) {
+		return listening.contains(player.getUUID());
 	}
 
 	static void left(ServerPlayer player) {
@@ -59,7 +68,7 @@ final class HeroNews {
 
 	private static Map<UUID, String> heroes(MinecraftServer server) {
 		var runner = DhgServer.runner();
-		if (runner == null) return Map.of();
+		if (runner == null || !runner.heroesOn()) return Map.of();
 		var now = new HashMap<UUID, String>();
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			var hero = runner.hero(player.getUUID());
