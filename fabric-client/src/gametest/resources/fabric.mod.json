@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "deadcraft-gametest",
+  "version": "1.0.0",
+  "name": "Deadcraft client tests",
+  "environment": "client",
+  "entrypoints": { "fabric-client-gametest": ["dev.deadcraft.client.hero.HeroDrawGameTest"] },
+  "depends": { "deadcraft": "*" }
+}

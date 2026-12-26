@@ -30,9 +30,9 @@ Play on a Minecraft Java server as a real Deadlock hero (first target: Celeste).
 | `protocol/` | Shared-memory layout (one schema, generated C# and Java bindings, golden fixture), live reader. [README](protocol/README.md) | M2 |
 | `deadworks-plugin/` | C# Deadworks plugin: writes hero state and ability casts every tick | M2 |
 | `fabric-client/` | Fabric client mod, Minecraft 26.3: follows the Deadlock hero, vanilla fallback. `gradlew runClient` | M3 |
-| `fabric-server/` | Fabric server mod, Minecraft 26.3 | M5 |
-| `docs/` | Feasibility, feel test, collider test | M0+ |
-| `tools/` | `get-deadworks.ps1` (pinned Deadworks), `run-server.ps1` (local server), `compile-map.ps1` (void map), `nbt-to-colliders.py` (structure → colliders), `make-shortcuts.ps1` (desktop shortcuts), `hero-export/` (a hero's model and animations from your own Deadlock install to a local .glb) | M1, M6 |
+| `fabric-server/` | Fabric server mod, Minecraft 26.3: the Hunger Games match (`/dhg`). Not connected to Deadlock yet. `gradlew runServer` | M5 |
+| `docs/` | [Plan to 1.0](docs/PLAN.md), feasibility, feel test, collider test | M0+ |
+| `tools/` | `get-deadworks.ps1` (pinned Deadworks), `run-server.ps1` (local server), `compile-map.ps1` (void map), `make-arena-map.ps1` and `arena-map/` (a Minecraft arena → a Deadlock map), `nbt-to-colliders.py` (structure → colliders), `make-shortcuts.ps1` (desktop shortcuts), `hero-export/` (a hero's model and animations from your own Deadlock install to a local .glb) | M1, M6 |
 | `maps/` | `deadcraft_void.vmap`, the empty host map | M1 |
 | `courses/` | Structure-block exports for the feel test | M1 |
 | `spikes/collider-test/` | Throwaway plugin: can spawned boxes block the hero? | M4 spike |
@@ -54,7 +54,7 @@ Filled in as each component lands.
    ```
    dotnet build deadworks-plugin
    ```
-6. Host map, once. Needs CSDK 12 in `C:\tools\Reduced_CSDK_12` (setup in [docs/feel-test.md](docs/feel-test.md)):
+6. Host map, once. Needs CSDK 12 in `C:\_tools\Reduced_CSDK_12` (setup in [docs/feel-test.md](docs/feel-test.md)):
    ```
    .\tools\compile-map.ps1
    ```
@@ -72,9 +72,13 @@ Filled in as each component lands.
    ```
 10. Hero model, once per hero (Celeste is `unicorn`; writes `%USERPROFILE%\Deadcraft\heroes\unicorn.glb`, or `%DEADCRAFT_HOME%\heroes` if set; never committed):
    ```
-   dotnet run --project tools/hero-export unicorn
+   dotnet run --project tools/hero-export unicorn   # or: all (six heroes)
    ```
-11. Tests: `dotnet test protocol/csharp/tests` and `protocol\java\gradlew -p protocol\java test`. After editing the protocol: `python protocol/generate.py`.
+   Hunger Games match, in a **new** world (it becomes a match world: starting one empties players' inventories). Accept the EULA in `fabric-server/run/eula.txt` after the first run, then type `dhg arena build` in the server console. Players click a hero and "I'm ready" in chat; `/dhg start` starts without waiting. To look round alone, use `runClient` instead: make a creative world with commands on, then `/dhg arena build` and `/dhg start`.
+   ```
+   fabric-server\gradlew -p fabric-server runServer
+   ```
+11. Tests: `dotnet test protocol/csharp/tests`, `dotnet test tools/arena-map/tests`, `protocol\java\gradlew -p protocol\java test`, `fabric-client\gradlew -p fabric-client test`, and for the match `fabric-server\gradlew -p fabric-server build runGameTest`. After editing the protocol: `python protocol/generate.py`.
 
 ## License
 

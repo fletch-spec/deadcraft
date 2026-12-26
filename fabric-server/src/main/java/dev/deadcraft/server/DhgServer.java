@@ -1,0 +1,175 @@
+package dev.deadcraft.server;
+
+import com.mojang.brigadier.arguments.StringArgumentType;
+import dev.deadcraft.server.match.Hero;
+import dev.deadcraft.server.match.Match;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Function;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.AABB;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Deadcraft Hunger Games on a Minecraft server. Does nothing until {@code /dhg arena build} is run in a world:
+ * from then on that world is for matches (everyone who joins goes to the lobby, and starting a match empties
+ * their inventory).
+ */
+public final class DhgServer implements ModInitializer {
+	public static final Logger LOG = LoggerFactory.getLogger("deadcraft-server");
+	/** Clear of a superflat world's ground and of most terrain. */
+	private static final BlockPos DEFAULT_ORIGIN = new BlockPos(0, 150, 0);
+
+	private static MatchRunner runner;
+
+	/** The match in the world that's open, or null if it has no arena. */
+	public static MatchRunner runner() {
+		return runner;
+	}
+
+	@Override
+	public void onInitialize() {
+		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+			var arena = ArenaWorld.load(server);
+			if (arena != null) use(server, arena, Match.Rules.DEFAULT);
+		});
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> runner = null);
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			if (runner != null) runner.tick();
+		});
+		ServerPlayerEvents.JOIN.register(player -> {
+			if (runner != null) runner.joined(player);
+		});
+		ServerPlayerEvents.LEAVE.register(player -> {
+			if (runner != null) runner.left(player);
+		});
+		ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) -> {
+			if (runner != null) runner.respawned(player);
+		});
+		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
+			runner == null || !(entity instanceof ServerPlayer player) || runner.allowDamage(player, source));
+		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) ->
+			runner == null || !(entity instanceof ServerPlayer player) || runner.allowDeath(player, source));
+		// Adventure mode already stops players in a match; this keeps the arena whole for everyone but builders.
+		PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, entity) ->
+			runner == null || player.isCreative() || !runner.arena().contains(level, pos));
+		CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> dispatcher.register(Commands.literal("dhg")
+			.executes(c -> reply(c.getSource(), runner == null ? "No arena in this world. /dhg arena build makes one." : runner.status()))
+			.then(Commands.literal("hero").then(Commands.argument("name", StringArgumentType.word())
+				.suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.stream(Hero.values()).map(Hero::id), b))
+				.executes(c -> {
+					String name = StringArgumentType.getString(c, "name");
+					var hero = Arrays.stream(Hero.values()).filter(h -> h.id().equalsIgnoreCase(name)).findFirst();
+					if (hero.isEmpty()) return fail(c.getSource(), "No hero called " + name + ".");
+					var player = c.getSource().getPlayerOrException();
+					return act(c.getSource(), r -> r.pick(player, hero.get()), "You'll play " + hero.get().displayName + ".");
+				})))
+			.then(Commands.literal("ready").executes(c -> {
+				var player = c.getSource().getPlayerOrException();
+				return act(c.getSource(), r -> r.ready(player), null);
+			}))
+			.then(Commands.literal("start").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.executes(c -> act(c.getSource(), MatchRunner::start, "Match starting.")))
+			.then(Commands.literal("stop").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.executes(c -> act(c.getSource(), r -> r.match().stop() ? null : "No match is on.", "Match stopped.")))
+			.then(Commands.literal("arena").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.then(Commands.literal("build")
+					.executes(c -> build(c.getSource(), DEFAULT_ORIGIN, false))
+					.then(Commands.argument("middle", BlockPosArgument.blockPos())
+						.executes(c -> build(c.getSource(), BlockPosArgument.getBlockPos(c, "middle"), false))
+						.then(Commands.literal("force")
+							.executes(c -> build(c.getSource(), BlockPosArgument.getBlockPos(c, "middle"), true)))))
+				// The solid shape of this arena, or of any box of the world, for tools/arena-map to make a Deadlock map from.
+				.then(Commands.literal("export")
+					.executes(c -> export(c.getSource()))
+					.then(Commands.argument("from", BlockPosArgument.blockPos())
+						.then(Commands.argument("to", BlockPosArgument.blockPos())
+							.then(Commands.argument("name", StringArgumentType.word())
+								.executes(c -> export(c.getSource(), BlockPosArgument.getBlockPos(c, "from"), BlockPosArgument.getBlockPos(c, "to"),
+									StringArgumentType.getString(c, "name"))))))))));
+	}
+
+	/** Makes {@code arena} the one matches are played in. */
+	static MatchRunner use(MinecraftServer server, ArenaWorld arena, Match.Rules rules) {
+		if (runner != null) runner.close();
+		runner = new MatchRunner(server, arena, rules);
+		arena.settle();
+		arena.emptyChests();
+		server.getPlayerList().getPlayers().forEach(runner::joined);
+		LOG.info("Deadcraft: arena at {}", arena.origin().toShortString());
+		return runner;
+	}
+
+	private static int build(CommandSourceStack source, BlockPos origin, boolean force) {
+		if (runner != null && runner.match().phase() != Match.Phase.LOBBY) return fail(source, "Stop the match first.");
+		try {
+			use(source.getServer(), ArenaWorld.build(source.getServer(), origin, force), Match.Rules.DEFAULT);
+		} catch (ArenaWorld.CantBuild e) {
+			return fail(source, e.getMessage());
+		}
+		return reply(source, "Arena built at " + origin.toShortString() + ". This world is now for matches: starting one empties players' inventories.");
+	}
+
+	private static int export(CommandSourceStack source) {
+		if (runner == null) return fail(source, "No arena in this world. /dhg arena build makes one, or give two corners and a name.");
+		try {
+			return exported(source, ArenaExport.write(runner.arena(), ArenaExport.directory().resolve("dhg_test_arena.json")));
+		} catch (IOException e) {
+			return fail(source, "Couldn't write the export: " + e.getMessage());
+		}
+	}
+
+	private static int export(CommandSourceStack source, BlockPos a, BlockPos b, String name) {
+		if (!name.matches("[a-z0-9_]+")) return fail(source, "Use a name of small letters, digits and _ (it becomes the Deadlock map's name).");
+		String problem = ArenaExport.problem(a, b);
+		if (problem != null) return fail(source, problem);
+		BlockPos from = BlockPos.min(a, b), to = BlockPos.max(a, b);
+		var anchor = new BlockPos((from.getX() + to.getX() + 1) / 2, from.getY(), (from.getZ() + to.getZ() + 1) / 2);
+		// Heroes appear where the command was run (inside the box, or they'd fall out of the Deadlock map).
+		var at = source.getPosition();
+		if (!AABB.encapsulatingFullBlocks(from, to).contains(at)) return fail(source, "Stand inside the box, where heroes should appear.");
+		try {
+			return exported(source, ArenaExport.write(source.getLevel(), from, to, anchor,
+				List.of(new ArenaExport.Spawn(at.x, at.y, at.z, source.getRotation().y)), ArenaExport.directory().resolve(name + ".json")));
+		} catch (IOException e) {
+			return fail(source, "Couldn't write the export: " + e.getMessage());
+		}
+	}
+
+	private static int exported(CommandSourceStack source, ArenaExport.Result r) {
+		return reply(source, r.solid() + " solid blocks, " + r.shapes() + " shapes: " + r.file() + ". Next, tools/arena-map makes the Deadlock map.");
+	}
+
+	private static int act(CommandSourceStack source, Function<MatchRunner, String> action, String done) {
+		if (runner == null) return fail(source, "No arena in this world. /dhg arena build makes one.");
+		String problem = action.apply(runner);
+		if (problem != null) return fail(source, problem);
+		return done == null ? 1 : reply(source, done);
+	}
+
+	private static int reply(CommandSourceStack source, String text) {
+		source.sendSuccess(() -> Component.literal(text), false);
+		return 1;
+	}
+
+	private static int fail(CommandSourceStack source, String text) {
+		source.sendFailure(Component.literal(text));
+		return 0;
+	}
+}

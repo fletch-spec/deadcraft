@@ -339,7 +339,7 @@ class HeroRealPackTest {
 		assertTrue(!anim.debugLine().contains("CAST"), "started Radiant Blast while on cooldown: " + anim.debugLine());
 		anim = new HeroAnimator(m);
 		anim.update(new HeroAnimator.Input(0, 0, 0, true, 86, 112, HeroAnimator.Wall.NONE, 0, HeroAnimator.abilityButton(3), false, 0b1111), 1 / 120f);
-		assertTrue(anim.debugLine().contains("ORB ability_unicorn_dazzlingorb_start"), "the orb didn't start on the press: " + anim.debugLine());
+		assertTrue(anim.debugLine().contains("HOLD ability_unicorn_dazzlingorb_start"), "the orb didn't start on the press: " + anim.debugLine());
 		var idle = new HeroAnimator.Input(0, 0, 0, true, 86, 112, HeroAnimator.Wall.NONE, 0, 0, false);
 		for (int i = 0; i < 100; i++) anim.update(idle, 1 / 120f);
 		anim.ability("ability_unicorn_dazzlingorb", idle, Double.NaN);

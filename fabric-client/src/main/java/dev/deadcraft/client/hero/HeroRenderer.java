@@ -1,8 +1,8 @@
 package dev.deadcraft.client.hero;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.deadcraft.protocol.Proto;
 import java.io.InputStream;
@@ -14,17 +14,15 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Draws the linked player as their Deadlock hero instead of Minecraft's player model: the packed
- * mesh from {@code tools/hero-export}, skinned on the CPU every frame from {@link HeroAnimator}, one
- * draw per material. The pack lives outside the mod (exported from the player's own Deadlock install,
+ * mesh from {@code tools/hero-export}, posed every frame by {@link HeroAnimator} and skinned on the
+ * graphics card ({@link HeroGpu}; {@link HeroCpu} where that can't draw), one draw per material. The pack lives outside the mod (exported from the player's own Deadlock install,
  * never distributed); without it the vanilla model stays.
  */
 public final class HeroRenderer {
@@ -46,10 +44,13 @@ public final class HeroRenderer {
 	private static boolean enabled = true;
 	private static HeroModel model;
 	private static HeroAnimator animator;
+	private static HeroData data = HeroData.CELESTE;
 	private static RenderType[] renderTypes;
 	private static String loadedHero;
 	private static String problem = "";
-	private static float[] skinned, skinnedNormals;
+	private static HeroGpu.Mesh mesh;
+	private static HeroGpu.Instance instance;
+	private static HeroCpu cpu;
 	private static long lastNanos;
 	private static HeroAnimator.Input input = new HeroAnimator.Input(0, 0, 0, true, 0, 0, HeroAnimator.Wall.NONE);
 	/**
@@ -70,6 +71,15 @@ public final class HeroRenderer {
 
 	public static boolean hasBone(String name) {
 		return model != null && model.node(name) >= 0;
+	}
+
+	static HeroModel model() {
+		return model;
+	}
+
+	/** The hero's gun and abilities (Celeste's until another hero's are loaded). */
+	public static HeroData data() {
+		return data;
 	}
 
 	public static String heroName() {
@@ -148,6 +158,10 @@ public final class HeroRenderer {
 	private static void load() {
 		loadedHero = hero;
 		model = null;
+		if (instance != null) instance.close();
+		if (mesh != null) mesh.close();
+		instance = null;
+		mesh = null;
 		Path file = heroFile(hero + ".dchero");
 		if (!Files.exists(file)) {
 			problem = "no " + file + " (run: dotnet run --project tools/hero-export " + hero + ")";
@@ -157,7 +171,9 @@ public final class HeroRenderer {
 		try {
 			long t0 = System.nanoTime();
 			HeroModel m = HeroModel.load(file);
+			HeroData loadedData = HeroData.load(heroFile(hero + ".json"), hero);
 			RenderType[] types = new RenderType[m.materials.size()];
+			Identifier[] ids = new Identifier[types.length];
 			var textures = Minecraft.getInstance().getTextureManager();
 			for (int i = 0; i < types.length; i++) {
 				var mat = m.materials.get(i);
@@ -174,22 +190,33 @@ public final class HeroRenderer {
 				}
 				// Cutout without culling: hair cards and cloth are single-sided planes.
 				types[i] = RenderTypes.entityCutout(id);
+				ids[i] = id;
 			}
 			model = m;
 			renderTypes = types;
-			animator = new HeroAnimator(m);
+			data = loadedData;
+			animator = new HeroAnimator(m, data);
 			pelvis = m.node("pelvis");
-			boolean[] wand = m.subtree("weaponPivot");
-			wandVertex = new boolean[m.vertexCount()];
-			for (int v = 0; v < wandVertex.length; v++) wandVertex[v] = wand[m.skinNodes[m.joints[v * 4]]];
-			skinned = new float[m.positions.length];
-			skinnedNormals = new float[m.normals.length];
+			boolean[] wand = m.subtree(HeroAnimator.ROOT_PROPS);
+			boolean[] skinNode = new boolean[m.nodeCount()];
+			for (int v = 0; v < m.vertexCount(); v++) skinNode[m.skinNodes[m.joints[v * 4]]] = true;
+			for (int n = 0; n < skinNode.length; n++) skinNode[n] &= !wand[n];
+			bodyNodes = skinNode;
+			cpu = new HeroCpu(m);
+			if (HeroGpu.working()) {
+				try {
+					mesh = new HeroGpu.Mesh(m, ids);
+					instance = new HeroGpu.Instance(mesh);
+				} catch (Throwable t) {
+					HeroGpu.fail("uploading " + hero, t);
+				}
+			}
 			problem = "";
 			int tris = m.materials.stream().mapToInt(x -> x.indices().length / 3).sum();
 			LOG.info("Deadcraft: hero model {} loaded: {} vertices, {} triangles, {} joints, {} clips, in {} ms", hero,
 				m.vertexCount(), tris, m.skinnedJointCount(), m.clips.size(), (System.nanoTime() - t0) / 1_000_000);
 		} catch (Exception e) {
-			problem = "can't load " + file + ": " + e;
+			problem = "can't load " + hero + ": " + e.getMessage() + " (run: dotnet run --project tools/hero-export " + hero + ")";
 			LOG.warn("Deadcraft: hero model: {}", problem, e);
 		}
 	}
@@ -240,10 +267,9 @@ public final class HeroRenderer {
 		// The upper body turns towards the camera ahead of the feet.
 		animator.setLook(((target - bodyYaw) % 360 + 540) % 360 - 180);
 		float[] matrices = animator.update(input, dt);
-		skin(matrices);
 		reportSpikes(now);
-		skinNanos += System.nanoTime() - t0;
-		hudSkinNanos += System.nanoTime() - t0;
+		poseNanos += System.nanoTime() - t0;
+		hudPoseNanos += System.nanoTime() - t0;
 
 		poseStack.pushPose();
 		// The model faces glTF +Z; Minecraft's yaw 0 faces +Z (south) and turns clockwise seen from above.
@@ -251,124 +277,66 @@ public final class HeroRenderer {
 		poseStack.scale(BLOCKS_PER_METRE * scale, BLOCKS_PER_METRE * scale, BLOCKS_PER_METRE * scale);
 		lastModelToCamera.set(poseStack.last().pose());
 		lastCamera = Minecraft.getInstance().gameRenderer.mainCamera().position();
-		int light = state.lightCoords;
-		for (int i = 0; i < renderTypes.length; i++) {
-			int[] indices = model.materials.get(i).indices();
-			if (indices.length == 0) continue;
-			collector.submitCustomGeometry(poseStack, renderTypes[i], (pose, consumer) -> emit(pose, consumer, indices, light));
+		long t1 = System.nanoTime();
+		// The graphics card path draws in the level's own pass; anything else (the inventory's preview) goes the usual way.
+		boolean onGpu = instance != null && HeroGpu.working() && RenderSystem.isRenderingLevel;
+		if (onGpu) {
+			try {
+				instance.submit(lastModelToCamera, state.lightCoords, matrices);
+			} catch (Throwable t) {
+				HeroGpu.fail("posing", t);
+				onGpu = false;
+			}
 		}
+		if (!onGpu) cpu.submit(poseStack, collector, renderTypes, state.lightCoords, matrices);
+		long submitted = System.nanoTime() - t1 + HeroGpu.takeDrawNanos();
+		drawNanos += submitted;
+		hudDrawNanos += submitted;
 		poseStack.popPose();
 		frames++;
 		hudFrames++;
 	}
 
-	/** A vertex this far from the pelvis is a broken pose (the body itself spans about 1.5 m). */
+	/** A joint this far from the pelvis is a broken pose (the body itself spans about 1.5 m). */
 	private static final double SPIKE_METRES = 2.0;
 	private static long lastSpikeReport;
 	private static int pelvis = -1;
-	/** Vertices hung mainly from the wand (it hangs off the root, below weaponPivot). */
-	private static boolean[] wandVertex = new boolean[0];
+	/** Nodes that vertices hang mainly from, but for the wand's: the reload tosses that far above her head. */
+	private static boolean[] bodyNodes = new boolean[0];
 
 	/**
 	 * Logs (at most once a second) when part of the posed model is far from the pelvis, with the
-	 * animator's state and the joints that vertex hangs from: spikes seen in game that the tests on the
-	 * same export don't reproduce.
+	 * animator's state and the joint: spikes seen in game that the tests on the same export don't reproduce.
 	 */
 	private static void reportSpikes(long now) {
 		if (pelvis < 0 || now - lastSpikeReport < 1_000_000_000L) return;
 		float[] world = animator.lastWorld();
 		double hx = world[pelvis * 12 + 3], hy = world[pelvis * 12 + 7], hz = world[pelvis * 12 + 11], far = 0;
-		int farV = -1;
-		for (int v = 0, nv = model.vertexCount(); v < nv; v++) {
-			if (wandVertex[v]) continue;  // the reload tosses the wand far above her head
-			double dx = skinned[v * 3] - hx, dy = skinned[v * 3 + 1] - hy, dz = skinned[v * 3 + 2] - hz;
+		int farNode = -1;
+		for (int n = 0; n < bodyNodes.length; n++) {
+			if (!bodyNodes[n]) continue;
+			double dx = world[n * 12 + 3] - hx, dy = world[n * 12 + 7] - hy, dz = world[n * 12 + 11] - hz;
 			double d = dx * dx + dy * dy + dz * dz;
 			if (d > far) {
 				far = d;
-				farV = v;
+				farNode = n;
 			}
 		}
 		far = Math.sqrt(far);
 		if (far < SPIKE_METRES) return;
 		lastSpikeReport = now;
-		StringBuilder joints = new StringBuilder();
-		for (int k = 0; k < 4; k++) {
-			float w = model.weights[farV * 4 + k];
-			if (w > 0) joints.append(String.format(" %s %.2f", model.nodeNames[model.skinNodes[model.joints[farV * 4 + k]]], w));
-		}
-		LOG.warn("Deadcraft: hero spike: vertex {} is {} m from the pelvis ({}); {}", farV, String.format("%.2f", far), joints.toString().trim(),
-			animator.debugLine());
-	}
-
-	private static void skin(float[] m) {
-		float[] p = model.positions, n = model.normals, w = model.weights;
-		int[] j = model.joints;
-		for (int v = 0, nv = model.vertexCount(); v < nv; v++) {
-			float x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2];
-			float nx = n[v * 3], ny = n[v * 3 + 1], nz = n[v * 3 + 2];
-			float px = 0, py = 0, pz = 0, qx = 0, qy = 0, qz = 0;
-			for (int k = 0; k < 4; k++) {
-				float wt = w[v * 4 + k];
-				if (wt <= 0) continue;
-				int b = j[v * 4 + k] * 12;
-				px += wt * (m[b] * x + m[b + 1] * y + m[b + 2] * z + m[b + 3]);
-				py += wt * (m[b + 4] * x + m[b + 5] * y + m[b + 6] * z + m[b + 7]);
-				pz += wt * (m[b + 8] * x + m[b + 9] * y + m[b + 10] * z + m[b + 11]);
-				qx += wt * (m[b] * nx + m[b + 1] * ny + m[b + 2] * nz);
-				qy += wt * (m[b + 4] * nx + m[b + 5] * ny + m[b + 6] * nz);
-				qz += wt * (m[b + 8] * nx + m[b + 9] * ny + m[b + 10] * nz);
-			}
-			skinned[v * 3] = px;
-			skinned[v * 3 + 1] = py;
-			skinned[v * 3 + 2] = pz;
-			float len = (float) Math.sqrt(qx * qx + qy * qy + qz * qz);
-			if (len > 1e-6f) {
-				qx /= len;
-				qy /= len;
-				qz /= len;
-			}
-			skinnedNormals[v * 3] = qx;
-			skinnedNormals[v * 3 + 1] = qy;
-			skinnedNormals[v * 3 + 2] = qz;
-		}
-	}
-
-	/** Triangles as quads with the last corner repeated: entity render types draw quads. */
-	private static void emit(PoseStack.Pose pose, VertexConsumer consumer, int[] indices, int light) {
-		long t0 = System.nanoTime();
-		Matrix4f mp = pose.pose();
-		Matrix3f mn = pose.normal();
-		float[] uv = model.uvs;
-		int[] colours = model.colours;
-		for (int t = 0; t < indices.length; t += 3) {
-			for (int k = 0; k < 4; k++) {
-				int v = indices[t + Math.min(k, 2)];
-				float x = skinned[v * 3], y = skinned[v * 3 + 1], z = skinned[v * 3 + 2];
-				float wx = mp.m00() * x + mp.m10() * y + mp.m20() * z + mp.m30();
-				float wy = mp.m01() * x + mp.m11() * y + mp.m21() * z + mp.m31();
-				float wz = mp.m02() * x + mp.m12() * y + mp.m22() * z + mp.m32();
-				float nx = skinnedNormals[v * 3], ny = skinnedNormals[v * 3 + 1], nz = skinnedNormals[v * 3 + 2];
-				float tx = mn.m00() * nx + mn.m10() * ny + mn.m20() * nz;
-				float ty = mn.m01() * nx + mn.m11() * ny + mn.m21() * nz;
-				float tz = mn.m02() * nx + mn.m12() * ny + mn.m22() * nz;
-				int rgba = colours[v];
-				int argb = (rgba & 0xFF) << 24 | rgba >>> 8;
-				consumer.addVertex(wx, wy, wz, argb, uv[v * 2], uv[v * 2 + 1], OverlayTexture.NO_OVERLAY, light, tx, ty, tz);
-			}
-		}
-		emitNanos += System.nanoTime() - t0;
-		hudEmitNanos += System.nanoTime() - t0;
+		LOG.warn("Deadcraft: hero spike: joint {} is {} m from the pelvis; {}", model.nodeNames[farNode], String.format("%.2f", far), animator.debugLine());
 	}
 
 	// ---- stats (Follow logs them every 10 s; the HUD every second) ----
-	private static long skinNanos, emitNanos, hudSkinNanos, hudEmitNanos;
+	private static long poseNanos, drawNanos, hudPoseNanos, hudDrawNanos;
 	private static int frames, hudFrames;
 
 	public static String hudLine() {
 		if (model == null) return "hero: " + (problem.isEmpty() ? "off" : problem);
-		String s = animator.hudLine() + String.format("  |  hero %.2f ms skin + %.2f ms draw",
-			hudFrames == 0 ? 0 : hudSkinNanos / 1e6 / hudFrames, hudFrames == 0 ? 0 : hudEmitNanos / 1e6 / hudFrames);
-		hudSkinNanos = hudEmitNanos = 0;
+		String s = animator.hudLine() + String.format("  |  hero %.2f ms pose + %.2f ms draw",
+			hudFrames == 0 ? 0 : hudPoseNanos / 1e6 / hudFrames, hudFrames == 0 ? 0 : hudDrawNanos / 1e6 / hudFrames);
+		hudPoseNanos = hudDrawNanos = 0;
 		hudFrames = 0;
 		return s;
 	}
@@ -380,9 +348,9 @@ public final class HeroRenderer {
 
 	public static String stats() {
 		if (model == null) return "hero model: " + (problem.isEmpty() ? "off" : problem);
-		String s = String.format("hero %s: %s; skin %.2f ms, draw %.2f ms per frame", hero, animator.describe(),
-			frames == 0 ? 0 : skinNanos / 1e6 / frames, frames == 0 ? 0 : emitNanos / 1e6 / frames);
-		skinNanos = emitNanos = 0;
+		String s = String.format("hero %s (%s): %s; pose %.2f ms, draw %.2f ms per frame", hero, instance != null && HeroGpu.working() ? "GPU" : "CPU", animator.describe(),
+			frames == 0 ? 0 : poseNanos / 1e6 / frames, frames == 0 ? 0 : drawNanos / 1e6 / frames);
+		poseNanos = drawNanos = 0;
 		frames = 0;
 		return s;
 	}

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "deadcraft-server",
+  "version": "${version}",
+  "name": "Deadcraft Hunger Games",
+  "description": "The Hunger Games match: lobby, countdown, chests of Deadlock items, shrinking border, winner.",
+  "authors": ["Fletcher C."],
+  "contact": { "sources": "https://github.com/fletch-spec/deadcraft" },
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.deadcraft.server.DhgServer"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

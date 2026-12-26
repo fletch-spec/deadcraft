@@ -105,13 +105,15 @@ internal static class FxPack
 			Console.Error.WriteLine($"fx: no hero_{hero} abilities in heroes.vdata");
 		}
 
-		// Every system in the hero's own folders.
+		// Every system in the hero's own folders (named after the hero or the model: Abrams is "atlas" and "abrams").
+		string modelStem = Path.GetFileNameWithoutExtension(modelPath);
 		if (package.Entries?.TryGetValue("vpcf_c", out var systems) == true)
 		{
 			foreach (var e in systems)
 			{
 				if (e.DirectoryName == null) continue;
-				if (e.DirectoryName.StartsWith("particles/", StringComparison.Ordinal) && e.DirectoryName.EndsWith("/" + hero, StringComparison.Ordinal))
+				if (e.DirectoryName.StartsWith("particles/", StringComparison.Ordinal) 
+					&& (e.DirectoryName.EndsWith("/" + hero, StringComparison.Ordinal) || e.DirectoryName.EndsWith("/" + modelStem, StringComparison.Ordinal)))
 					roots.Add(e.GetFullPath()[..^2]);
 			}
 		}
@@ -203,7 +205,7 @@ internal static class FxPack
 		}
 	}
 
-	private static KVObject Data(GameFileLoader loader, string path)
+	internal static KVObject Data(GameFileLoader loader, string path)
 	{
 		var res = loader.LoadFileCompiled(path) ?? throw new InvalidOperationException($"could not load {path}");
 		return res.DataBlock switch

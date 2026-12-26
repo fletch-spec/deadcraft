@@ -4,6 +4,8 @@ using SharpGLTF.Runtime;
 using SharpGLTF.Schema2;
 using SharpGLTF.Transforms;
 using SkiaSharp;
+using ValveResourceFormat.ResourceTypes;
+using Model = ValveResourceFormat.ResourceTypes.Model;
 
 namespace Deadcraft.HeroExport;
 
@@ -69,15 +71,25 @@ internal static class HeroPack
 		("melee_start", false), ("melee_hit", false), ("melee_in_air_start", false), ("melee_in_air_hit", false),
 		("flinch_back", false), ("flinch_left", false), ("flinch_right", false),
 		("parry", false), ("parry_inair", false),
-		// Celeste's abilities (other heroes' clips are named after theirs; missing clips are skipped).
-		("ability_radiant_daggers_stand_idle", true), ("ability_unicorn_dazzlingorb_start", false), ("ability_unicorn_dazzlingorb_loop", true),
-		("ability_unicorn_dazzlingorb_end", false), ("ability_unicorn_dazzlingorb_inair_end", false), ("ability_unicorn_dazzlingorb_reload_start", false),
-		("aim_dazzling_orb", true), ("aim_dazzling_orb_up", true), ("aim_dazzling_orb_down", true),
-		("ability_luminous_flux_running", true), ("ability_unicorn_prismaticguard", false), ("ability_unicorn_radiant_blast", false),
+		("ability_radiant_daggers_stand_idle", true), ("ability_unicorn_dazzlingorb_reload_start", false),
+		("aim_dazzling_orb", true), ("aim_dazzling_orb_up", true), ("aim_dazzling_orb_down", true), ("ability_luminous_flux_running", true),
 		("cast_start", false), ("cast_loop", true), ("cast_end", false), ("throw", false),
 	];
 
-	public static void Write(string glbPath, string outPath, int targetTriangles)
+	/// <summary>
+	/// The model's parts that aren't drawn by default (the flasks in Infernus's hands, Seven without his suit), by
+	/// name: the exported .glb has every part.
+	/// </summary>
+	public static IReadOnlySet<string> HiddenParts(Model model)
+	{
+		ulong shown = model.Data.TryGetValue("m_nDefaultMeshGroupMask", out var mask) ? (ulong)mask : ulong.MaxValue;
+		var masks = model.Data.TryGetValue("m_refMeshGroupMasks", out var all) && all.IsArray
+			? all.Children.Select(c => (ulong)c.Value).ToArray() : [];
+		return model.GetEmbeddedMeshesForLod(0).Where(m => m.Item2 < masks.Length && (masks[m.Item2] & shown) == 0).Select(m => m.Item3).ToHashSet();
+	}
+
+	/// <summary>Writes the pack, without the <paramref name="hidden"/> parts; returns the names of the clips in it.</summary>
+	public static IReadOnlySet<string> Write(string glbPath, string outPath, int targetTriangles, IReadOnlySet<string> hidden)
 	{
 		var model = ModelRoot.Load(glbPath);
 		var template = SceneTemplate.Create(model.DefaultScene, new RuntimeOptions());
@@ -95,9 +107,12 @@ internal static class HeroPack
 		var materialTris = new List<List<int>>();
 		var jointIds = new Dictionary<(int Drawable, int Joint), int>();  // packed joint numbering
 
-		int sourceTris = model.LogicalMeshes.Sum(m => m.Primitives.Sum(p => p.GetIndices().Count / 3));
+		// A part's node is named "<model file>.<part>".
+		bool Shown(DrawableInstance x) => !hidden.Contains(x.Template.NodeName[(x.Template.NodeName.LastIndexOf('.') + 1)..]);
+		var drawables = instance.Where(Shown).ToArray();
+		if (hidden.Count > 0) Console.WriteLine($"pack: left out (not shown by default): {string.Join(", ", hidden)}");
+		int sourceTris = drawables.Sum(x => model.LogicalMeshes[x.Template.LogicalMeshIndex].Primitives.Sum(p => p.GetIndices().Count / 3));
 		double keep = Math.Min(1.0, (double)targetTriangles / sourceTris);
-		var drawables = instance.ToArray();
 		for (int d = 0; d < drawables.Length; d++)
 		{
 			var drawable = drawables[d];
@@ -183,9 +198,10 @@ internal static class HeroPack
 		{
 			for (var n = skinOf[d].GetJoint(j).Joint; n != null; n = n.VisualParent) wanted.Add(n.LogicalIndex);
 		}
-		// Joints that move no vertex but the client needs: the weapon's hand targets (Deadlock pulls the
-		// hands onto them at runtime).
-		foreach (var extra in new[] { "weaponHand_R", "weaponHand_L" })
+		// Joints that move no vertex but are needed: the weapon's hand targets (Deadlock pulls the hands onto them at
+		// runtime), and root_motion, which carries the clips' travel (in some heroes it stands beside the pelvis, not
+		// above it, so no skinned joint leads to it).
+		foreach (var extra in new[] { "weaponHand_R", "weaponHand_L", "root_motion" })
 		{
 			for (var n = model.LogicalNodes.FirstOrDefault(x => x.Name == extra); n != null; n = n.VisualParent) wanted.Add(n.LogicalIndex);
 		}
@@ -217,11 +233,25 @@ internal static class HeroPack
 		var clipData = new List<(string Name, bool Loop, bool Additive, int Frames, float[] Locals, float[] Travel)>();
 		double worstCheck = 0;
 		string worstAt = "";
-		foreach (var (clipName, loop) in Clips)
+		int Track(string clip)
 		{
-			int track = -1;
 			for (int t = 0; t < tracks.Count; t++)
-				if (tracks[t].Name == clipName || tracks[t].Name.EndsWith("/" + clipName, StringComparison.Ordinal)) { track = t; break; }
+				if (tracks[t].Name == clip || tracks[t].Name.EndsWith("/" + clip, StringComparison.Ordinal)) return t;
+			return -1;
+		}
+		// The shared clips, the hero's abilities' own, and what stands in for shared ones it lacks.
+		var wantedClips = new List<(string Name, bool Loop)>(Clips);
+		foreach (var extra in HeroData.AbilityClipNames())
+			if (Track(extra.Name) >= 0 && wantedClips.All(c => c.Name != extra.Name)) wantedClips.Add(extra);
+		foreach (var (clip, standIns) in HeroData.StandIns)
+		{
+			if (Track(clip) >= 0) continue;
+			string? found = standIns.FirstOrDefault(c => Track(c) >= 0);
+			if (found != null && wantedClips.All(c => c.Name != found)) wantedClips.Add((found, HeroData.Loops(clip)));
+		}
+		foreach (var (clipName, loop) in wantedClips)
+		{
+			int track = Track(clipName);
 			if (track < 0)
 			{
 				Console.WriteLine($"pack: no clip {clipName}");
@@ -239,7 +269,7 @@ internal static class HeroPack
 			{
 				armature.SetAnimationFrame(track, Math.Min(duration, f / Fps), loop);
 				var local = nodes.Select(l => Decompose(armature.LogicalNodes[l].LocalMatrix)).ToArray();
-				double err = Check(local, instance.ToArray());
+				double err = Check(local, instance.Where(Shown).ToArray());
 				if (err > worstCheck) { worstCheck = err; worstAt = $"{clipName} frame {f}"; }
 				if (rootMotion >= 0 && !additive)
 				{
@@ -334,6 +364,7 @@ internal static class HeroPack
 			foreach (float f in travels) w.Write(f);
 		}
 		Console.WriteLine($"pack: wrote {outPath} ({w.BaseStream.Length / 1024} KiB)");
+		return clipData.Select(c => c.Name).ToHashSet();
 
 		void Str(string s)
 		{
@@ -353,7 +384,7 @@ internal static class HeroPack
 			var still = new List<int>();
 			for (int n = 0; n < nodes.Count; n++)
 			{
-				if (n == rootMotion || parents[n] != parents[rootMotion]) continue;
+				if (n == rootMotion || n == pelvis || parents[n] != parents[rootMotion]) continue;
 				bool moves = false;
 				for (int f = 1; f < frameLocals.Length && !moves; f++)
 					moves = Math.Abs(Quaternion.Dot(frameLocals[f][n].R, frameLocals[0][n].R)) < 0.99999f;

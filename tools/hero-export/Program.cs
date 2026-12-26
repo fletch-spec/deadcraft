@@ -4,15 +4,18 @@
 //
 //   dotnet run --project tools/hero-export <hero> [--deadlock <install dir>] [--out <dir>] [--triangles <n>] [--pack-only] [--fx]
 //
-// <hero> is Deadlock's internal name (Celeste is "unicorn"; see citadel_gc_hero_names_english.txt).
+// <hero> is Deadlock's internal name (Celeste is "unicorn"; see citadel_gc_hero_names_english.txt), or "all" for the
+// first release's six (HeroData.Heroes).
 // Output in %USERPROFILE%\Deadcraft\heroes (or %DEADCRAFT_HOME%\heroes) unless --out is given: <hero>.glb (the full export) and
-// <hero>.dchero + <hero>_<material>.png (what Minecraft loads; see HeroPack). --pack-only repacks an
-// existing .glb. --fx writes only
+// <hero>.dchero + <hero>_<material>.png + <hero>.json (what Minecraft loads; see HeroPack and HeroData).
+// --pack-only repacks an existing .glb. --fx writes only
 // <hero>.dcfx, the hero's visual effects (see FxPack); a full export writes it too.
 
 using System.Diagnostics;
 using SteamDatabase.ValvePak;
 using ValveResourceFormat.IO;
+using ValveResourceFormat.ResourceTypes;
+using Deadcraft.HeroExport;
 
 string? hero = null;
 string deadlock = @"C:\Program Files (x86)\Steam\steamapps\common\Deadlock";
@@ -38,19 +41,11 @@ for (int i = 0; i < args.Length; i++)
 }
 if (hero == null)
 {
-	Console.Error.WriteLine("usage: hero-export <hero> [--deadlock <install dir>] [--out <dir>] [--triangles <n>] [--pack-only] [--fx]   (Celeste is \"unicorn\")");
+	Console.Error.WriteLine("usage: hero-export <hero> [--deadlock <install dir>] [--out <dir>] [--triangles <n>] [--pack-only] [--fx]   (Celeste is \"unicorn\"; \"all\" for the six heroes of v1)");
 	return 2;
 }
 
 Directory.CreateDirectory(outDir);
-string outPath = Path.Combine(outDir, hero + ".glb");
-string packPath = Path.Combine(outDir, hero + ".dchero");
-if (packOnly)
-{
-	Deadcraft.HeroExport.HeroPack.Write(outPath, packPath, triangles);
-	return 0;
-}
-
 string vpk = Path.Combine(deadlock, "game", "citadel", "pak01_dir.vpk");
 if (!File.Exists(vpk))
 {
@@ -61,38 +56,48 @@ if (!File.Exists(vpk))
 using var package = new Package();
 package.OptimizeEntriesForBinarySearch();
 package.Read(vpk);
-
-// The hero's model: models/heroes*/<hero>/<hero>.vmdl_c (heroes, heroes_wip, ...).
-var models = package.Entries?.TryGetValue("vmdl_c", out var entries) == true
-	? entries.Where(e => e.DirectoryName != null && e.DirectoryName.StartsWith("models/heroes", StringComparison.Ordinal)
-		&& e.DirectoryName.EndsWith("/" + hero, StringComparison.Ordinal) && e.FileName == hero).ToList()
-	: [];
-if (models.Count == 0)
-{
-	Console.Error.WriteLine($"no model for hero \"{hero}\" under models/heroes*/{hero}/{hero}.vmdl_c");
-	return 1;
-}
-var model = models[0];
-string modelPath = model.GetFullPath()[..^2];  // LoadFileCompiled adds the "_c"
-Console.WriteLine($"model: {modelPath} ({model.TotalLength / 1024} KiB)");
-
 using var loader = new GameFileLoader(package, vpk);
-string fxPath = Path.Combine(outDir, hero + ".dcfx");
-if (fxOnly)
+var heroes = FxPack.Data(loader, "scripts/heroes.vdata");
+var abilities = FxPack.Data(loader, "scripts/abilities.vdata");
+
+foreach (string name in hero == "all" ? HeroData.Heroes : [hero])
 {
-	Deadcraft.HeroExport.FxPack.Write(package, loader, hero, modelPath, fxPath);
-	return 0;
+	if (!Export(name)) return 1;
 }
-var resource = loader.LoadFileCompiled(modelPath) ?? throw new InvalidOperationException($"could not load {modelPath}");
-var exporter = new GltfModelExporter(loader)
-{
-	ExportAnimations = true,
-	ExportMaterials = true,
-	ProgressReporter = new Progress<string>(Console.WriteLine),
-};
-var watch = Stopwatch.StartNew();
-exporter.Export(resource, outPath, CancellationToken.None);
-Console.WriteLine($"wrote {outPath} ({new FileInfo(outPath).Length / 1024} KiB) in {watch.Elapsed.TotalSeconds:F1} s");
-Deadcraft.HeroExport.HeroPack.Write(outPath, packPath, triangles);
-Deadcraft.HeroExport.FxPack.Write(package, loader, hero, modelPath, fxPath);
 return 0;
+
+bool Export(string name)
+{
+	// The model's name isn't always the hero's (hero_atlas is Abrams, abrams.vmdl).
+	if (!heroes.TryGetValue("hero_" + name, out var data) || !data.TryGetValue("m_strModelName", out var modelName))
+	{
+		Console.Error.WriteLine($"no hero_{name} in heroes.vdata");
+		return false;
+	}
+	string modelPath = (string)modelName;
+	string glbPath = Path.Combine(outDir, name + ".glb"), fxPath = Path.Combine(outDir, name + ".dcfx");
+	if (fxOnly)
+	{
+		FxPack.Write(package, loader, name, modelPath, fxPath);
+		return true;
+	}
+	var resource = loader.LoadFileCompiled(modelPath) ?? throw new InvalidOperationException($"could not load {modelPath}");
+	if (!packOnly)
+	{
+		Console.WriteLine($"model: {modelPath}");
+		var exporter = new GltfModelExporter(loader)
+		{
+			ExportAnimations = true,
+			ExportMaterials = true,
+			ProgressReporter = new Progress<string>(Console.WriteLine),
+		};
+		var watch = Stopwatch.StartNew();
+		exporter.Export(resource, glbPath, CancellationToken.None);
+		Console.WriteLine($"wrote {glbPath} ({new FileInfo(glbPath).Length / 1024} KiB) in {watch.Elapsed.TotalSeconds:F1} s");
+	}
+	var clips = HeroPack.Write(glbPath, Path.Combine(outDir, name + ".dchero"), triangles,
+		HeroPack.HiddenParts((Model)resource.DataBlock!));
+	HeroData.Write(heroes, abilities, name, clips, Path.Combine(outDir, name + ".json"));
+	if (!packOnly) FxPack.Write(package, loader, name, modelPath, fxPath);
+	return true;
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "deadcraft-server-gametest",
+  "version": "1.0.0",
+  "name": "Deadcraft Hunger Games tests",
+  "environment": "*",
+  "entrypoints": { "fabric-gametest": ["dev.deadcraft.server.MatchGameTest"] },
+  "depends": { "deadcraft-server": "*" }
+}
