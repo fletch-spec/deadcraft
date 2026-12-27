@@ -6,6 +6,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
@@ -44,6 +45,7 @@ final class Drake extends EnderDragon {
 		this.air = air;
 		getAttribute(Attributes.MAX_HEALTH).setBaseValue(health);
 		setHealth((float) health);
+		setGlowingTag(true);
 	}
 
 	@Override
@@ -114,7 +116,7 @@ final class Drake extends EnderDragon {
 	@Override
 	public void die(DamageSource source) {
 		boolean first = !isRemoved() && !dead;
-		super.die(source);
+		super.die(level().damageSources().generic());
 		if (first) mind.died(source.getEntity() instanceof ServerPlayer by ? by : null);
 	}
 
@@ -126,6 +128,12 @@ final class Drake extends EnderDragon {
 	@Override
 	protected void tickDeath() {
 		if (++dragonDeathTime >= DYING) remove(RemovalReason.KILLED);
+	}
+
+	/** Or Minecraft would show an advancement for it. */
+	@Override
+	public LivingEntity getKillCredit() {
+		return null;
 	}
 
 	@Override

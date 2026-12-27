@@ -334,4 +334,40 @@ class FightTest {
 			assertArrayEquals(new int[] {3, 3, 3, 3}, had, name);
 		}
 	}
+
+	/** With an urn on their back: they run and jump, and do nothing else until it's gone; it can't be shaken off. */
+	@Test
+	void theLadenOnlyRun() {
+		var g = new Ground("haze");
+		g.fighter.level(16);
+		g.play(1, n -> HeroMove.AHEAD | Press.FIRE);
+		assertTrue(g.when(Fighter.FIRED).size() > 3);
+		g.fighter.put(Effect.LADEN, 1, 30);
+		g.fighter.cleanse();
+		g.happened.clear();
+		int all = Press.FIRE | Press.RELOAD | Press.MELEE | Press.ABILITY * 15;
+		for (int i = 0; i < 6; i++) {
+			g.play(0.25, n -> HeroMove.AHEAD | (n < 2 ? all | HeroMove.DASH_PRESSED : Press.FIRE));
+			assertTrue(g.hero.mode == HeroMove.Mode.MOVE, "no dash: " + g.hero.mode);
+		}
+		assertEquals(0, g.happened.size());
+		assertEquals(0, g.fighter.doing() & ~Fighter.RELOADING);
+		assertTrue(g.hero.speed() > g.hero.feel.get("base") * 0.9);
+		g.play(0.1, n -> n == 0 ? Press.PARRY : 0);
+		assertEquals(1, g.when(Fighter.PARRIES).size());
+		g.fighter.take(Effect.LADEN);
+		g.play(1.5, n -> 0);
+		g.play(1, n -> Press.FIRE);
+		assertTrue(g.when(Fighter.FIRED).size() > 3);
+	}
+
+	@Test
+	void pickupsHealAndShortenCooldowns() {
+		var f = new Fighter("haze", 0);
+		double regen = f.boost(Boost.MORE_REGEN), cooldown = f.boost(Boost.COOLDOWN);
+		f.put(Effect.MENDING, 6, 120);
+		f.put(Effect.READY, 0.25, 120);
+		assertEquals(regen + 6, f.boost(Boost.MORE_REGEN));
+		assertEquals(cooldown + 0.25, f.boost(Boost.COOLDOWN));
+	}
 }

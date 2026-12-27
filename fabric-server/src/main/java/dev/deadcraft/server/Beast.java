@@ -10,6 +10,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
@@ -63,7 +64,8 @@ final class Beast extends Monster {
 		if (getAttribute(Attributes.ARMOR) != null) getAttribute(Attributes.ARMOR).setBaseValue(0);
 		getAttribute(Attributes.MAX_HEALTH).setBaseValue(health);
 		setHealth((float) health);
-		setSilent(false);
+		// Bosses stand out in the night.
+		setGlowingTag(steady);
 		setCanPickUpLoot(false);
 	}
 
@@ -106,7 +108,7 @@ final class Beast extends Monster {
 	@Override
 	public void die(DamageSource source) {
 		boolean first = !isRemoved() && !dead;
-		super.die(source);
+		super.die(level().damageSources().generic());
 		if (first) mind.died(this, source.getEntity() instanceof ServerPlayer by ? by : null);
 	}
 
@@ -171,6 +173,12 @@ final class Beast extends Monster {
 
 	@Override
 	public void checkDespawn() {}
+
+	/** Or Minecraft would show an advancement for it. */
+	@Override
+	public LivingEntity getKillCredit() {
+		return null;
+	}
 
 	@Override
 	protected void dropAllDeathLoot(ServerLevel level, DamageSource source) {}

@@ -37,6 +37,8 @@ final class Crates {
 			this.crate = crate;
 			setBlockState(Blocks.BARREL.defaultBlockState().setValue(net.minecraft.world.level.block.BarrelBlock.FACING, net.minecraft.core.Direction.UP));
 			setTransformation(new Transformation(new Vector3f((float) -SIZE / 2, 0, (float) -SIZE / 2), new Quaternionf(), new Vector3f((float) SIZE), new Quaternionf()));
+			// To be found in the night.
+			setBrightnessOverride(new net.minecraft.util.Brightness(9, 9));
 			setPos(crate.at);
 			setYRot(crate.yaw);
 		}

@@ -109,7 +109,8 @@ final class Pickups {
 		HeroMoves.fighter(to).take(kind.effect);
 		Combat.effect(to, kind.effect, kind.amount, LASTS);
 		if (kind == Kind.HEALTH) Combat.heal(to, Combat.most(to) * Kind.AT_ONCE);
-		to.sendOverlayMessage(Component.literal(kind.title + " for 2 minutes").withStyle(ChatFormatting.AQUA));
+		// Our own client lists it.
+		if (!HeroNews.listening(to)) to.sendOverlayMessage(Component.literal(kind.title + " for 2 minutes").withStyle(ChatFormatting.AQUA));
 		life.sound(to.position(), SoundEvents.BEACON_POWER_SELECT, 0.8, 1.6);
 	}
 

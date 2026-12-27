@@ -64,7 +64,9 @@ final class Withered extends Bosses.Walker {
 		// Three spread out: standing still isn't the way out, nor is one step.
 		var way = to.subtract(from).normalize().yRot((float) Math.toRadians(side * 7));
 		life.add(new Bolt(EntityTypes.WITHER_SKULL, life.level, from.add(way.scale(0.8)), way.scale(SKULL_SPEED), 45, 0.25, life.heroes, (hero, at) -> {
-			life.level.sendParticles(ParticleTypes.EXPLOSION, at.x, at.y, at.z, 1, 0, 0, 0, 0);
+			// Minecraft's own explosion would hide everything from whoever it hits.
+			life.level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, at.x, at.y, at.z, 18, 0.3, 0.3, 0.3, 0.08);
+			life.level.sendParticles(ParticleTypes.SMOKE, at.x, at.y, at.z, 14, 0.5, 0.4, 0.5, 0.03);
 			life.sound(at, SoundEvents.GENERIC_EXPLODE.value(), 1, 1.2);
 			if (hero != null) hurt(hero, SKULL, Kind.ABILITY, at, 0, 0);
 			for (var p : around(at, WIDE)) if (p != hero) hurt(p, BURST, Kind.ABILITY, at, 4, 2);

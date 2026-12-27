@@ -89,10 +89,10 @@ final class Urn {
 		return to == null ? "the drop-off" : to.more().getOrDefault("name", "the drop-off");
 	}
 
-	/** On the ground, or over its carrier's head: there it goes with them on every screen. */
+	/** On the ground, or in its carrier's arms, where it goes with them on every screen and leaves their own view free. */
 	private void show() {
 		if (shown != null) shown.discard();
-		shown = life.add(new Floating(life.level, carrier == null ? lies : carrier.position(), new ItemStack(Items.DECORATED_POT), carrier == null ? 1.3 : 0.9, carrier == null ? 0.8 : 0.55));
+		shown = life.add(new Floating(life.level, carrier == null ? lies : carrier.position(), new ItemStack(Items.DECORATED_POT), carrier == null ? 1.3 : 0.7, carrier == null ? 0.8 : -0.8));
 		shown.setGlowingTag(true);
 		shown.setGlowColorOverride(0x4CFFC8);
 		if (carrier != null) shown.startRiding(carrier, true, false);
@@ -118,7 +118,7 @@ final class Urn {
 			stood = lies;
 			show();
 			laden();
-			p.sendOverlayMessage(Component.literal("Bring it to " + name() + ". Melee drops it.").withStyle(ChatFormatting.GOLD));
+			if (!HeroNews.listening(p)) p.sendOverlayMessage(Component.literal("Bring it to " + name() + ". Melee drops it.").withStyle(ChatFormatting.GOLD));
 			life.announce(p.getScoreboardName() + " has the Soul Urn.", ChatFormatting.GOLD, SoundEvents.RAID_HORN.value(), 1.3f);
 			return;
 		}
