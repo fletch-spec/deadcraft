@@ -36,7 +36,7 @@ import net.minecraft.world.level.GameType;
 /**
  * Plays {@link Match} in the arena: moves players, fills chests, closes the border, says what happens.
  *
- * <p>Until the Deadlock side is connected, fists and Minecraft's health stand in for the heroes' fighting.
+ * <p>How heroes fight is in {@link Combat} and {@link Hits}.
  */
 public final class MatchRunner {
 	private static final double PEDESTAL_LEASH = 0.6;
@@ -45,8 +45,6 @@ public final class MatchRunner {
 	/** Things up to this far overhead are started from above. */
 	private static final int CLEARABLE = 30;
 	private static final int LANDING = 40 * Match.SECOND, STOOD = 10;
-	/** Unhurt for this long, a player gets a health point back at each interval. */
-	private static final int HEAL_AFTER = 10 * Match.SECOND, HEAL_EVERY = 3 * Match.SECOND;
 
 	private final MinecraftServer server;
 	private final ArenaWorld arena;
@@ -55,8 +53,6 @@ public final class MatchRunner {
 	private final Map<UUID, Hero> heroes = new HashMap<>();
 	private final Set<UUID> ready = new LinkedHashSet<>();
 	private final Map<UUID, TestArena.Spot> pedestals = new HashMap<>();
-	/** The server tick each player was last hurt on. */
-	private final Map<UUID, Integer> hurt = new HashMap<>();
 	/** Who still can't be hurt by landing, until time is up or they've stood a moment, and for how many ticks they have. */
 	private final Map<UUID, Integer> landing = new HashMap<>();
 	/** Who was given wings, and so is thrown into the air at the start. */
@@ -68,6 +64,9 @@ public final class MatchRunner {
 	private int started;
 	/** Names as the match began, for messages about players who have left. */
 	private final Map<UUID, String> names = new HashMap<>();
+	/** In the match that's on, or was last. */
+	private final Map<UUID, Integer> kills = new HashMap<>();
+	private String lastWinner;
 	private final ServerBossEvent bar = new ServerBossEvent(UUID.randomUUID(), Component.empty(), BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.PROGRESS);
 
 	MatchRunner(MinecraftServer server, ArenaWorld arena, Match.Rules rules) {
@@ -190,7 +189,7 @@ public final class MatchRunner {
 
 	private void welcome(ServerPlayer player) {
 		heroes(player);
-		if (!heroesOn) player.sendSystemMessage(Component.literal("Throw snowballs or shoot at golden statues for items, from as far as you like. Punch Sinner's Sacrifice machines for better ones: four full-strength hits. Land the last one in the bright window for an enhanced item. Try both here first. F6 sends feedback, F7 adds a picture.").withStyle(ChatFormatting.GRAY));
+		if (!heroesOn) player.sendSystemMessage(Component.literal("Shoot golden statues for items, from as far as you like. Hit Sinner's Sacrifice machines four times in melee (").append(HeroNews.listening(player) ? Component.keybind("key.deadcraft.melee") : Component.literal("full punches")).append(") for better ones. Land the last one in the bright window for an enhanced item. Try both here first. F6 sends feedback, F7 adds a picture.").withStyle(ChatFormatting.GRAY));
 		var extras = arena.layout().extras();
 		if (HeroNews.listening(player)) player.sendSystemMessage(Component.literal("You move as in Deadlock: ").append(Component.keybind("key.deadcraft.dash")).append(" dashes, ").append(Component.keybind("key.sneak"))
 			.append(" crouches and slides, and jumping again in the air goes higher" + (heroesOn || extras.onFoot() ? "." : ", or opens your wings if you wear them.") + (extras.fallBelow() != null ? " Falling off means you're out." : "")).withStyle(ChatFormatting.GRAY));
@@ -223,8 +222,8 @@ public final class MatchRunner {
 		if (match.phase() != Phase.LOBBY) return "A match is already on.";
 		if (!ready.add(player.getUUID())) return "You're already ready.";
 		var online = server.getPlayerList().getPlayers();
-		say(Component.literal(player.getScoreboardName() + " is ready (" + ready.size() + "/" + online.size() + ")").withStyle(ChatFormatting.GREEN));
-		return online.stream().allMatch(p -> ready.contains(p.getUUID())) ? start() : null;
+		say(Component.literal(player.getScoreboardName() + " is ready (" + ready.size() + "/" + online.stream().filter(p -> !Bots.is(p)).count() + ")").withStyle(ChatFormatting.GREEN));
+		return online.stream().allMatch(p -> Bots.is(p) || ready.contains(p.getUUID())) ? start() : null;
 	}
 
 	/** Someone pressed a button on the lobby's tree. It counts for them alone, however many press it at once. */
@@ -245,8 +244,8 @@ public final class MatchRunner {
 		ready.clear();
 		rolls.clear(players);
 		pedestals.clear();
-		hurt.clear();
 		names.clear();
+		kills.clear();
 		arena.settle();
 		arena.matchBorder();
 		arena.clearDrops();
@@ -311,7 +310,7 @@ public final class MatchRunner {
 		player.getInventory().clearContent();
 		player.removeAllEffects();
 		player.clearFire();
-		player.setHealth(player.getMaxHealth());
+		Combat.fresh(player);
 		player.getFoodData().setFoodLevel(20);
 	}
 
@@ -337,11 +336,15 @@ public final class MatchRunner {
 	boolean allowDamage(ServerPlayer player, DamageSource source) {
 		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return true;  // /kill
 		if (!match.isAlive(player.getUUID()) || match.phase() != Phase.RUNNING) return false;
-		if (!match.fighting() && source.getEntity() instanceof ServerPlayer) return false;
+		if (source.getEntity() instanceof ServerPlayer by && !fighting(by, player)) return false;
 		if (landing.containsKey(player.getUUID()) && (source.is(DamageTypeTags.IS_FALL) || source.is(net.minecraft.world.damagesource.DamageTypes.FLY_INTO_WALL))) return false;
-		hurt.put(player.getUUID(), server.getTickCount());
 		if (source.getEntity() instanceof ServerPlayer other && other != player) rolls.attacked(player);
 		return true;
+	}
+
+	/** Whether one could hurt the other now. */
+	boolean fighting(ServerPlayer by, ServerPlayer player) {
+		return match.phase() == Phase.RUNNING && match.fighting() && match.isAlive(by.getUUID()) && match.isAlive(player.getUUID());
 	}
 
 	/** A player in the match falls: they drop what they carried and watch the rest, with no death screen. */
@@ -395,10 +398,6 @@ public final class MatchRunner {
 						&& player.getInventory().countItem(net.minecraft.world.item.Items.SNOWBALL) < 4)
 					player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SNOWBALL, 4));
 			}
-		}
-		if (server.getTickCount() % HEAL_EVERY == 0) {
-			for (ServerPlayer player : server.getPlayerList().getPlayers())
-				if (match.isAlive(player.getUUID()) && server.getTickCount() - hurt.getOrDefault(player.getUUID(), -HEAL_AFTER) >= HEAL_AFTER) player.heal(1);
 		}
 		var online = server.getPlayerList().getPlayers();
 		int now = server.getTickCount();
@@ -461,11 +460,13 @@ public final class MatchRunner {
 			case Event.Eliminated e -> {
 				String who = name(e.player());
 				String how = e.killer() == null ? who + " is out." : who + " was taken out by " + name(e.killer()) + ".";
+				if (e.killer() != null && !e.killer().equals(e.player())) kills.merge(e.killer(), 1, Integer::sum);
 				int left = match.alive().size();
 				say(Component.literal(how + " " + left + " left.").withStyle(ChatFormatting.RED));
 				sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 1);
 			}
 			case Event.Ended e -> {
+				if (e.winner() != null) lastWinner = name(e.winner());
 				String result = e.winner() != null ? name(e.winner()) + " wins!" : names.size() > 1 ? "A draw!" : "Match over";
 				title(Component.literal(result).withStyle(ChatFormatting.GOLD));
 				say(Component.literal(result).withStyle(ChatFormatting.GOLD));
@@ -478,6 +479,23 @@ public final class MatchRunner {
 			case Event.Cancelled c -> say(Component.literal("Not enough players left: match cancelled.").withStyle(ChatFormatting.GRAY));
 			case Event.Reset r -> reset();
 		}
+	}
+
+	int kills(UUID player) {
+		return kills.getOrDefault(player, 0);
+	}
+
+	/** Null until somebody has won. */
+	String lastWinner() {
+		return lastWinner;
+	}
+
+	boolean isReady(ServerPlayer player) {
+		return Bots.is(player) || ready.contains(player.getUUID());
+	}
+
+	Hero hero(ServerPlayer player) {
+		return heroes.get(player.getUUID());
 	}
 
 	private void reset() {

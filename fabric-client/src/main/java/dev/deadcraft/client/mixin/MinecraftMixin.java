@@ -16,10 +16,22 @@ public abstract class MinecraftMixin {
 		dev.deadcraft.client.CrosshairPick.pick((Minecraft) (Object) this);
 	}
 
+	/** The attack button is the gun's, not Minecraft's fist's. */
+	@Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
+	private void deadcraft$noFist(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> ci) {
+		if (dev.deadcraft.client.FightKeys.gun()) ci.setReturnValue(false);
+	}
+
+	@Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true)
+	private void deadcraft$noDigging(boolean held, CallbackInfo ci) {
+		if (dev.deadcraft.client.FightKeys.gun()) ci.cancel();
+	}
+
 	@Inject(method = "runTick", at = @At("HEAD"))
 	private void deadcraft$beginFrame(boolean advanceGameTime, CallbackInfo ci) {
 		Follow.beginFrame();
 		dev.deadcraft.client.HeroMovement.beginFrame((Minecraft) (Object) this);
 		dev.deadcraft.client.Others.beginFrame((Minecraft) (Object) this);
+		dev.deadcraft.client.Fights.frame();
 	}
 }

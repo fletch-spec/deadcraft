@@ -1,6 +1,9 @@
 package dev.deadcraft.move;
 
+import dev.deadcraft.fight.Fighter;
+import dev.deadcraft.fight.Press;
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -22,9 +25,14 @@ public final class Referee {
 	/** The player's own game may be this far off before it's told, Deadlock's units: more than rounding, less than can be seen. */
 	private static final double CLOSE = 2;
 
-	private record Due(float yaw, int pressed, boolean last, float x, float y, float z, int heard) {}
+	/** {@code with}: whatever came with those keys, for the one who asks what they saw. */
+	private record Due(Press press, boolean last, float x, float y, float z, int heard, Object with, double before) {}
 
 	public final HeroMove hero;
+	/** Null for one who only moves. */
+	public Fighter fighter;
+	/** Whether a lunge has met someone; asked during a step. */
+	public Fighter.Near near = Fighter.Near.NOBODY;
 	/** The last of the player's steps that was made, or never will be. */
 	private int step;
 	private int order;
@@ -36,7 +44,9 @@ public final class Referee {
 	private final ArrayDeque<Due> due = new ArrayDeque<>();
 	/** Times the player's game was somewhere else, steps there was no time for, and steps it fell without keys. */
 	private int wrong, dropped, hung;
-	private float yaw;
+	private Press press = new Press(0, 0);
+	private Object with;
+	private double before;
 	private double off;
 
 	public Referee(HeroMove hero) {
@@ -63,7 +73,21 @@ public final class Referee {
 
 	/** The way they looked in the last step. */
 	public float yaw() {
-		return yaw;
+		return press.yaw();
+	}
+
+	/** The keys of the last step. */
+	public Press press() {
+		return press;
+	}
+
+	/** What came with them, and how much older than that what they saw was, steps. */
+	public Object with() {
+		return with;
+	}
+
+	public double before() {
+		return before;
 	}
 
 	public int wrong() {
@@ -80,9 +104,9 @@ public final class Referee {
 
 	/**
 	 * Steps from the player's game: the first one's number, each one's keys, where it thinks it is after the last, and the last
-	 * {@link #order} it had heard of by then.
+	 * {@link #order} it had heard of by then. {@code with}: anything, kept with them; {@code ages}: see {@link #before}.
 	 */
-	public void take(int first, float[] yaw, int[] pressed, float x, float y, float z, int heard) {
+	public void take(int first, List<Press> presses, double[] ages, float x, float y, float z, int heard, Object with) {
 		if (first != step + due.size() + 1) {
 			// Some are missing: nothing can be made of what's between.
 			due.clear();
@@ -91,7 +115,8 @@ public final class Referee {
 			wrong++;
 			tell = true;
 		}
-		for (int i = 0; i < yaw.length; i++) due.add(new Due(Float.isFinite(yaw[i]) ? yaw[i] : 0, pressed[i], i == yaw.length - 1, x, y, z, heard));
+		int n = presses.size();
+		for (int i = 0; i < n; i++) due.add(new Due(presses.get(i), i == n - 1, x, y, z, heard, with, ages[i]));
 	}
 
 	/** Makes the steps there has been time for by {@code now}, seconds. {@code each}: after every step. */
@@ -112,8 +137,10 @@ public final class Referee {
 			behind = Math.max(0, behind - 1);
 			step++;
 			var d = due.remove();
-			yaw = d.yaw;
-			hero.step(HeroMove.STEP, HeroMove.keys(d.yaw, d.pressed), solids);
+			press = d.press;
+			with = d.with;
+			before = d.before;
+			Fighter.step(fighter, hero, press, solids, near);
 			each.accept(hero);
 			if (d.last && d.heard >= order && !tell && !(Math.abs(hero.x - d.x) <= CLOSE && Math.abs(hero.y - d.y) <= CLOSE && Math.abs(hero.z - d.z) <= CLOSE)) {
 				off = Math.sqrt((hero.x - d.x) * (hero.x - d.x) + (hero.y - d.y) * (hero.y - d.y) + (hero.z - d.z) * (hero.z - d.z));
@@ -129,7 +156,8 @@ public final class Referee {
 		}
 		if (hero.grounded || hero.held) behind = 0;
 		for (; behind > HANGING; behind--) {
-			hero.step(HeroMove.STEP, HeroMove.Keys.NONE, solids);
+			press = new Press(press.yaw(), 0);
+			Fighter.step(fighter, hero, press, solids, Fighter.Near.NOBODY);
 			hung++;
 			each.accept(hero);
 			tell = true;

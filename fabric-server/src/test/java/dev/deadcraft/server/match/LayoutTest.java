@@ -40,6 +40,14 @@ class LayoutTest {
 	}
 
 	@Test
+	void placesAreFoundByKind() throws IOException {
+		assertEquals(0, Layout.read(goldenGorge()).places("boss").size());
+		var map = Layout.read(goldenGorge().replaceFirst("\\{", "{\"places\": [{\"kind\": \"boss\", \"at\": [1, 2, 3], \"turn\": 90, \"mob\": \"warden\", \"souls\": 500}, {\"kind\": \"urn\", \"at\": [4, 5, 6]}],"));
+		assertEquals(java.util.List.of(new Layout.Place("boss", new TestArena.Pos(1, 2, 3), 90, java.util.Map.of("mob", "warden", "souls", "500"))), map.places("boss"));
+		assertEquals(1, map.places("urn").size());
+	}
+
+	@Test
 	void saysWhatIsWrong() throws IOException {
 		assertThrows(IllegalArgumentException.class, () -> Layout.read("{}"));
 		assertThrows(IllegalArgumentException.class, () -> Layout.read("not a map"));

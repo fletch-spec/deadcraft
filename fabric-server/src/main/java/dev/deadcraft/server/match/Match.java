@@ -130,6 +130,11 @@ public final class Match {
 		return phase == Phase.RUNNING && time >= rules.shrinkStart;
 	}
 
+	/** Whether it has closed as far as it does. */
+	public boolean closed() {
+		return phase == Phase.RUNNING && time >= rules.shrinkEnd;
+	}
+
 	private void enter(Phase next) {
 		phase = next;
 		time = 0;

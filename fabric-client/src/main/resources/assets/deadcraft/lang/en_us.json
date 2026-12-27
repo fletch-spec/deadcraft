@@ -1,6 +1,9 @@
 {
   "key.deadcraft.guide": "Deadcraft: How to Play",
   "key.deadcraft.dash": "Deadcraft: Dash",
+  "key.deadcraft.reload": "Deadcraft: Reload",
+  "key.deadcraft.melee": "Deadcraft: Melee (hold for Heavy)",
+  "key.deadcraft.parry": "Deadcraft: Parry",
   "key.deadcraft.feedback": "Deadcraft: Send Feedback",
   "key.deadcraft.feedback_picture": "Deadcraft: Send Feedback with Picture"
 }

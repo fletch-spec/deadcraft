@@ -10,10 +10,10 @@ using ValveResourceFormat.ResourceTypes;
 namespace Deadcraft.HeroExport;
 
 /// <summary>
-/// Packs the sounds of moving for the Minecraft client (fabric-client's MoveSounds), from the player's own Deadlock install;
+/// Packs the sounds of moving and fighting for the Minecraft client (fabric-client's MoveSounds), from the player's own Deadlock install;
 /// never committed. Zips: movement.dcsounds (what everyone shares) and &lt;hero&gt;.dcsounds, each holding
 /// <code>
-/// manifest.txt   "version 1", then per layer of a sound "event &lt;name&gt; &lt;dB&gt; &lt;pitch&gt; &lt;pitch from&gt; &lt;pitch to&gt; &lt;chance&gt; &lt;clip,clip,...&gt;"
+/// manifest.txt   "version 2", then per layer of a sound "event &lt;name&gt; &lt;dB&gt; &lt;pitch&gt; &lt;pitch from&gt; &lt;pitch to&gt; &lt;chance&gt; &lt;clip,clip,...&gt;"
 ///                (one of the clips each time; layers play together), and "cue &lt;animation&gt; &lt;0..1&gt; &lt;event&gt;" for the sounds
 ///                Deadlock's animations start themselves: steps, cloth, climbs
 /// &lt;n&gt;.pcm        a clip: 44.1 kHz, 16 bit, one channel
@@ -21,7 +21,7 @@ namespace Deadcraft.HeroExport;
 /// </summary>
 internal static class SoundPack
 {
-	private const string Version = "version 1";
+	private const string Version = "version 2";
 	public const string Shared = "movement.dcsounds";
 
 	private static readonly Dictionary<string, string> Events = new()
@@ -29,6 +29,11 @@ internal static class SoundPack
 		["jump"] = "Player.Jump", ["dash_jump"] = "Player.Dash.Jump", ["air_jump"] = "Player.Jump.Air", ["wall_jump"] = "Player.WallJump",
 		["dash"] = "Player.Dash.Ground", ["air_dash"] = "Player.Dash.Air",
 		["slide_start"] = "Player.Slide.Enter", ["slide_loop"] = "Player.Slide.Lp", ["slide_stop"] = "Player.Slide.Exit",
+		["melee_hold"] = "Player.Melee.Hold.Shared", ["melee_dash"] = "Player.Melee.Dash.Ground", ["melee_air_dash"] = "Player.Melee.Dash.Air",
+		["melee_hit"] = "Ability.Melee.Impact.Player", ["melee_hit_heavy"] = "Ability.Melee.Impact.Heavy.Player",
+		["parry"] = "Player.Melee.Parry.Shared", ["parry_won"] = "Player.Melee.Parry.Success.Shared",
+		["bullet_hit"] = "Player.Bullet.Impact.Hero", ["bullet_hit_large"] = "Player.Bullet.Impact.Hero.Large",
+		["last_hit"] = "LastHit.Default",
 	};
 
 	/// <summary>What Base.Footsteps calls the ground, for as many kinds as Minecraft's blocks tell apart.</summary>
@@ -39,6 +44,13 @@ internal static class SoundPack
 	{
 		["footstep"] = "Footstep", ["mvmt_short"] = "Movement.Short", ["mvmt_long"] = "Movement.Long", ["mantle"] = "Mantle", ["jumpland"] = "JumpLand",
 		["dash_sweetener"] = "Dash.Sweetener",
+	};
+
+	/// <summary>A hero's gun and fists: the first of these names they have.</summary>
+	private static readonly Dictionary<string, string[]> Gun = new()
+	{
+		["fire"] = ["Wpn.Fire.Main", "Wpn.Fire"], ["fire_first"] = ["Wpn.Fire.First"], ["fire_release"] = ["Wpn.Fire.Release"], ["reload"] = ["Wpn.Reload.Start"],
+		["reload_end"] = ["Wpn.Reload.End"], ["reload_round"] = ["Wpn.Reload.Round"], ["swing"] = ["Melee.Swing"], ["swing_heavy"] = ["Melee.Swing.Charged"],
 	};
 
 	private static readonly Dictionary<string, string> Names = new()
@@ -75,6 +87,8 @@ internal static class SoundPack
 		var all = All(package, loader);
 		using var pack = new Writer(package, outPath);
 		foreach (var (tag, source) in Tags) pack.Event(all, tag, called + "." + source);
+		foreach (var (name, sources) in Gun)
+			if (sources.FirstOrDefault(s => all.ContainsKey(called + "." + s)) is { } source) pack.Event(all, name, called + "." + source);
 		string folder = modelPath[..(modelPath.LastIndexOf('/') + 1)] + "clips/";
 		foreach (var entry in package.Entries!.GetValueOrDefault("vnmclip_c") ?? [])
 		{

@@ -50,7 +50,7 @@ class PlaybackTest {
 			if (hero.happened != 0) happened.add(n);
 			if (hero.happened != 0 || ++since >= 3) {
 				since = 0;
-				batch.add(new Sight(n, (float) hero.x, (float) hero.y, (float) hero.z, (float) hero.vx, (float) hero.vy, (float) hero.vz, yaw % 360, 0, hero.mode.ordinal(), hero.grounded, hero.crouched, false, hero.happened, 0, 0));
+				batch.add(new Sight(n, (float) hero.x, (float) hero.y, (float) hero.z, (float) hero.vx, (float) hero.vy, (float) hero.vz, yaw % 360, 0, hero.mode.ordinal(), hero.grounded, hero.crouched, false, hero.happened, 0, 0, dev.deadcraft.net.Payloads.Act.NONE));
 			}
 			if (n % 2 == 0 && !batch.isEmpty()) {
 				last = Math.max(last, now + delay + random.nextDouble() * jitter);
@@ -102,8 +102,8 @@ class PlaybackTest {
 	@Test
 	void beingPutSomewhereIsntFlownTo() {
 		var p = new Playback();
-		var at = new Sight(3, 0, 0, 0, 0, 0, 0, 0, 0, 0, true, false, false, 0, 0, 0);
-		var there = new Sight(9, 6400, 0, 0, 0, 0, 0, 0, 0, 0, true, false, true, 0, 0, 0);
+		var at = new Sight(3, 0, 0, 0, 0, 0, 0, 0, 0, 0, true, false, false, 0, 0, 0, dev.deadcraft.net.Payloads.Act.NONE);
+		var there = new Sight(9, 6400, 0, 0, 0, 0, 0, 0, 0, 0, true, false, true, 0, 0, 0, dev.deadcraft.net.Payloads.Act.NONE);
 		p.add(List.of(at), 1);
 		p.add(List.of(there), 1.1);
 		for (double now = 1.1; now < 1.6; now += 0.005) {

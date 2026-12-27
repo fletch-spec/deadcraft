@@ -153,7 +153,7 @@ public class MatchGameTest {
 		}
 	}
 
-	@GameTest(maxTicks = 3000)
+	@GameTest(maxTicks = 20000)
 	public void matchesPlayFromLobbyToWinner(GameTestHelper helper) {
 		test = helper;
 		var level = helper.getLevel();
@@ -163,7 +163,8 @@ public class MatchGameTest {
 
 		// A connected player's own tick (border damage, for one) comes from their connection, which these don't have.
 		helper.onEachTick(() -> List.copyOf(players).forEach(ServerPlayer::doTick));
-		helper.startSequence().thenExecute(() -> {
+		var play = helper.startSequence();
+		play.thenExecute(() -> {
 			check(DhgServer.runner() == null, "nothing happens in a world without an arena");
 			var inTheWay = ORIGIN.offset(5, 0, 5);
 			level.setBlock(inTheWay, Blocks.DIAMOND_BLOCK.defaultBlockState(), 3);
@@ -377,6 +378,8 @@ public class MatchGameTest {
 				check(DhgServer.runner().arena().isTestArena(), "and back to this world's own arena");
 				leave(p[0]);
 				leave(p[1]);
-			}).thenSucceed();
+			});
+		new FightGameTest(helper).fights(play);
+		play.thenSucceed();
 	}
 }

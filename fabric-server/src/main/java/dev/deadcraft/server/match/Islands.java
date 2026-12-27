@@ -19,7 +19,7 @@ import java.util.Map;
  */
 public final class Islands implements Plan {
 	/** Goes up with every change to the blocks: islands built by an older version are built again. */
-	public static final int VERSION = 3;
+	public static final int VERSION = 4;
 	public static final String NAME = "Floating Islands";
 	private static final int HALF = 80, LOBBY_Z = -128, LOBBY_Y = 14, LOBBY_RADIUS = 9;
 	private static final int BOTTOM = -36, TOP = 90, FALL_BELOW = -30;
@@ -81,12 +81,12 @@ public final class Islands implements Plan {
 		var extras = new Layout.Extras(
 			List.of(new Layout.Practice(new Pos(-4, LOBBY_Y, LOBBY_Z + 4), 180, false), new Layout.Practice(new Pos(4, LOBBY_Y, LOBBY_Z + 4), 180, true)),
 			List.of(
-				new Layout.Sign(new Pos(-2, LOBBY_Y, LOBBY_Z + 4), 8, List.of("Practise here!", "Statue: hit it", "with a snowball,", "then pick 1 2 3")),
-				new Layout.Sign(new Pos(2, LOBBY_Y, LOBBY_Z + 4), 8, List.of("Machine: four", "full punches,", "the last one", "in the light")),
+				new Layout.Sign(new Pos(-2, LOBBY_Y, LOBBY_Z + 4), 8, List.of("Practise here!", "Statue: shoot", "it, then pick", "1, 2 or 3")),
+				new Layout.Sign(new Pos(2, LOBBY_Y, LOBBY_Z + 4), 8, List.of("Machine: four", "melee hits,", "the last one", "in the light")),
 				new Layout.Sign(new Pos(0, LOBBY_Y, LOBBY_Z + 5), 8, List.of("Don't fall!", "Below the", "islands, you're", "out")),
 				new Layout.Sign(new Pos(6, LOBBY_Y, LOBBY_Z + 3), 8, List.of("Jump again in", "the air. Press", "Left Shift", "to dash")),
 				new Layout.Sign(new Pos(TREE_X + 1, LOBBY_Y, LOBBY_Z + TREE_Z + 1), 12, List.of("Ready?", "Press a button", "on this tree", ""))),
-			List.of(), FALL_BELOW, true);
+			List.of(), FALL_BELOW, true, List.of());
 		return new Layout(NAME, starts, chests, new Spot(0, LOBBY_Y, LOBBY_Z - 3, 0), new Spot(0, 20, -30, 0), 0, 0, HALF * 2, 24, 10_000,
 			new Pos(-HALF, BOTTOM, LOBBY_Z - LOBBY_RADIUS * 2), new Pos(HALF, TOP, HALF), extras);
 	}

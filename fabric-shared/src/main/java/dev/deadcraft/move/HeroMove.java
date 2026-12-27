@@ -15,7 +15,9 @@ public final class HeroMove implements Cloneable {
 	/** Kept between the hero and what it touches. */
 	private static final double SKIN = 0.01;
 
-	public enum Mode { MOVE, DASH, AIR_DASH, SLIDE, CLIMB }
+	public enum Mode { MOVE, DASH, AIR_DASH, SLIDE, CLIMB,
+		/** Driven by a melee: at the speed it's given, and the keys do nothing. */
+		LUNGE }
 
 	/** What happened in the last step, as bits of {@link #happened}. */
 	public static final int JUMPED = 1, AIR_JUMPED = 2, WALL_JUMPED = 4, DASHED = 8, AIR_DASHED = 16, SLID = 32, CLIMBED = 64, LANDED = 128, NO_STAMINA = 256, DASH_JUMPED = 512;
@@ -54,6 +56,9 @@ public final class HeroMove implements Cloneable {
 	public int happened;
 	/** How far stairs have lifted and dropped it, ever: the camera smooths what's added. */
 	public double stepped;
+	/** What it's doing besides moving, set before each step: how fast it runs and falls, as shares; whether it sprints; and how much the air slows it at least. */
+	public double pace = 1, fall = 1, airSlow;
+	public boolean sprints = true;
 
 	private double now, jumpWanted = LONG_AGO, dashWanted = LONG_AGO, leftGround = LONG_AGO, jumpedAt = LONG_AGO, landedAt = LONG_AGO;
 	private double began = LONG_AGO, dirX, dirZ;
@@ -204,16 +209,16 @@ public final class HeroMove implements Cloneable {
 		crouchHeld = keys.crouch;
 		stamina = Math.min(feel.stamina, stamina + feel.staminaRegen * dt);
 		if (mode == Mode.MOVE && !grounded) standUp(solids);
-		if (mode != Mode.CLIMB) act(keys, solids);
+		if (mode != Mode.CLIMB && mode != Mode.LUNGE) act(keys, solids);
 		if (mode == Mode.CLIMB) {
 			now += dt;
 			climb(keys);
 			return;
 		}
-		slide(keys, solids);
+		if (mode != Mode.LUNGE) slide(keys, solids);
 		size(keys, solids);
 
-		double fall = feel.gravity;
+		double fall = feel.gravity * this.fall;
 		switch (mode) {
 			case DASH -> {
 				vx = dirX * feel.dashDistance / feel.dashTime;
@@ -240,6 +245,7 @@ public final class HeroMove implements Cloneable {
 				}
 			}
 			case SLIDE -> sliding(keys, solids, dt);
+			case LUNGE -> fall = 0;
 			default -> {}
 		}
 		if (mode == Mode.MOVE) {
@@ -269,7 +275,7 @@ public final class HeroMove implements Cloneable {
 	// ---- moving ------------------------------------------------------------------------------
 
 	private void run(Keys keys, double dt) {
-		double top = crouched ? feel.crouch : feel.run, speed = speed();
+		double top = (crouched ? feel.crouch : sprints ? feel.run : feel.base) * pace, speed = speed();
 		boolean over = speed > top + 1;
 		slow(Math.max(speed, feel.stopSpeed) * feel.friction * dt, over && keys.x * vx + keys.z * vz > 0 ? top : 0);
 		push(keys.x, keys.z, top, feel.accelerate * Math.max(top, feel.minAccelSpeed) * dt);
@@ -282,7 +288,7 @@ public final class HeroMove implements Cloneable {
 		double after = now - airDashEnded + dt;
 		if (after <= feel.airDashAfterTime + dt / 2)
 			drag = Math.max(drag, feel.airDashAfter * after / feel.airDashAfterTime * Math.clamp((speed() - feel.airDashAfterFrom) / (feel.airDashAfterFull - feel.airDashAfterFrom), 0, 1));
-		drag(drag, dt);
+		drag(Math.max(drag, airSlow), dt);
 		double wx = keys.x, wz = keys.z;
 		if (now - wallJumpedAt < feel.wallKeysOff) {
 			double back = wx * wallX + wz * wallZ;

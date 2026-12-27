@@ -365,7 +365,7 @@ public final class Effects {
 	public static boolean gunShot(String weapon, Vec3 drawnMuzzle, List<Vec3> path, double step, Vec3 hitNormal) {
 		FxPack p = broken ? null : pack();
 		if (p == null || path.size() < 2) return false;
-		if (handBuilt()) return handShot(p, weapon, drawnMuzzle, path, step, hitNormal);
+		if (handBuilt()) return handShot(p, weapon, drawnMuzzle, new Way(path, step, hitNormal));
 		String tracer = p.effect(weapon, GUN_TRACER), muzzle = p.effect(weapon, GUN_MUZZLE), impact = p.effect(weapon, GUN_IMPACT);
 		if (tracer == null) return false;
 		Vec3 from = path.get(0), dir = path.get(1).subtract(from).normalize();
@@ -399,22 +399,19 @@ public final class Effects {
 	 * not the weapon's) as daggers of light. No muzzle flash without a drawn muzzle (a ricochet leaves from where the
 	 * bullet bounced).
 	 */
-	private static boolean handShot(FxPack p, String weapon, Vec3 drawnMuzzle, List<Vec3> path, double step, Vec3 hitNormal) {
+	private static boolean handShot(FxPack p, String weapon, Vec3 drawnMuzzle, Way way) {
 		boolean ability = weapon != null && !weapon.startsWith("citadel_weapon_");
-		Vec3 from = path.get(0), dir = path.get(1).subtract(from).normalize();
+		Vec3 from = way.from(), dir = way.direction();
 		Vec3 wand = drawnMuzzle != null ? drawnMuzzle : from;
 		if (drawnMuzzle != null && !ability) play(CelesteFx.muzzleFlash(p, wand, dir, seed++ * 7919));
 		Vec3 offset = wand.subtract(from);
-		double total = step * (path.size() - 1);
 		float[] clock = {0};
 		boolean[] done = {false};
 		// The bullet's position on its own clock (the tracer's ribbon steps it): from the drawn wand onto the real path.
 		Supplier<Vec3> bullet = () -> {
 			if (done[0]) return null;
 			double t = clock[0];
-			double f = Math.min(t, total) / step;
-			int i = Math.min(path.size() - 2, (int) f);
-			Vec3 at = path.get(i).lerp(path.get(i + 1), f - i);
+			Vec3 at = way.at(t);
 			double blend = Math.max(0, 1 - t / MUZZLE_BLEND_S);
 			return at.add(offset.scale(blend * blend));
 		};
@@ -423,10 +420,10 @@ public final class Effects {
 			@Override
 			public boolean tick(float dt) {
 				clock[0] += dt;
-				if (!done[0] && clock[0] >= total) {
+				if (!done[0] && way.over(clock[0])) {
 					done[0] = true;
 					tracer.stop();
-					Vec3 end = path.get(path.size() - 1);
+					Vec3 end = way.last(), hitNormal = way.out();
 					if (hitNormal != null) play(ability ? CelesteFx.radiantHit(p, end, hitNormal, seed++ * 7919) : CelesteFx.impact(p, end, hitNormal, seed++ * 7919));
 				}
 				return tracer.tick(dt);
@@ -443,6 +440,30 @@ public final class Effects {
 			}
 		});
 		return true;
+	}
+
+	/** Each hero's bullets: colour (as light, so darker is fainter) and half their width, blocks. */
+	private static int colour(String hero) {
+		return switch (hero) {
+			case "haze" -> 0xFFB070FF;
+			case "inferno" -> 0xFFFF7A28;
+			case "atlas" -> 0xFFFFC890;
+			case "gigawatt" -> 0xFF70C8FF;
+			case "wraith" -> 0xFFC070FF;
+			default -> 0xFFFFD8F0;
+		};
+	}
+
+	/**
+	 * One bullet, at least two points of its way known: Celeste's own by hand if she's the player's, anyone else's a streak.
+	 */
+	public static void bullet(String hero, boolean mine, Way way, Vec3 muzzle, boolean flash) {
+		if (broken) return;
+		if (mine && hero.equals("unicorn") && handBuilt() && pack() != null) {
+			String weapon = weaponName();
+			if (weapon != null && handShot(pack, weapon, muzzle, way)) return;
+		}
+		play(new Tracer(way, muzzle, flash, colour(hero), hero.equals("unicorn") ? 0.09f : hero.equals("atlas") ? 0.025f : 0.04f));
 	}
 
 	// ---- Celeste's abilities and movement (hand-built) -----------------------------------------------
@@ -778,7 +799,7 @@ public final class Effects {
 		starting.clear();
 		hand.addAll(handStarting);
 		handStarting.clear();
-		if ((active.isEmpty() && hand.isEmpty()) || pack == null) return;
+		if (active.isEmpty() && hand.isEmpty()) return;
 
 		// Last frame's buckets, emptied (their arrays are kept: no per-frame garbage). Additive and blended apart.
 		for (Bucket b : buckets.values()) b.count = 0;

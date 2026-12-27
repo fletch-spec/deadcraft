@@ -1,5 +1,6 @@
 package dev.deadcraft.net;
 
+import dev.deadcraft.fight.Press;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -19,7 +20,7 @@ import net.minecraft.resources.Identifier;
  */
 public final class Payloads {
 	/** Goes up whenever a message changes: both sides must have the same. */
-	public static final int VERSION = 3;
+	public static final int VERSION = 4;
 	private static final int MAX_PLAYERS = 200, MAX_NAME = 32, MAX_PROPS = 1000, MAX_TEXT = 200;
 	/** Machines and statues with ids from here on are in the lobby, to try. */
 	public static final int PRACTICE = 1000;
@@ -38,6 +39,9 @@ public final class Payloads {
 		PayloadTypeRegistry.clientboundPlay().register(Steer.TYPE, Steer.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Put.TYPE, Put.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Seen.TYPE, Seen.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Vitals.TYPE, Vitals.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Struck.TYPE, Struck.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Harmed.TYPE, Harmed.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Fog.TYPE, Fog.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Heroes.TYPE, Heroes.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Props.TYPE, Props.CODEC);
@@ -87,32 +91,52 @@ public final class Payloads {
 		}
 	}
 
+	/** Which of another player's steps was on someone's screen, with fractions. */
+	public record Saw(int entity, int session, float step) {}
+
 	/**
-	 * Client to server: the keys of some steps ({@link dev.deadcraft.move.Referee#take}), and where the player aims: at what's under their
-	 * crosshair, as seen from their hero's eyes.
+	 * Client to server: the keys of some steps ({@link dev.deadcraft.move.Referee#take}); where the player aims, at what's under their
+	 * crosshair; and where they saw the others at the last of these steps, and how much earlier than that what they saw at each was
+	 * ({@code ages}, steps): it's the pictures on the screen that count, and one may do for several steps.
 	 */
-	public record Steps(int session, int first, float[] yaw, int[] pressed, float x, float y, float z, int heard, float aimYaw, float aimPitch) implements CustomPacketPayload {
+	public record Steps(int session, int first, List<Press> presses, double[] ages, float x, float y, float z, int heard, float aimYaw, float aimPitch, List<Saw> saw) implements CustomPacketPayload {
 		public static final int MOST = 64;
+		/** An age goes in a byte. */
+		private static final double AGES = 8;
 		public static final Type<Steps> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "steps"));
 		static final StreamCodec<RegistryFriendlyByteBuf, Steps> CODEC = CustomPacketPayload.codec(Steps::write, Steps::read);
 
 		private void write(RegistryFriendlyByteBuf buf) {
-			buf.writeVarInt(session).writeVarInt(first).writeVarInt(yaw.length);
-			for (int i = 0; i < yaw.length; i++) buf.writeFloat(yaw[i]).writeByte(pressed[i]);
+			buf.writeVarInt(session).writeVarInt(first).writeVarInt(presses.size());
+			for (int i = 0; i < presses.size(); i++) {
+				var p = presses.get(i);
+				buf.writeByte((int) Math.clamp(Math.round(ages[i] * AGES), 0, 255)).writeFloat(p.yaw()).writeShort(p.pressed());
+				if (p.aimed()) buf.writeFloat(p.aimYaw()).writeFloat(p.aimPitch());
+			}
 			buf.writeFloat(x).writeFloat(y).writeFloat(z);
-			buf.writeVarInt(heard).writeFloat(aimYaw).writeFloat(aimPitch);
+			buf.writeVarInt(heard).writeFloat(aimYaw).writeFloat(aimPitch).writeVarInt(saw.size());
+			for (var s : saw) buf.writeVarInt(s.entity).writeVarInt(s.session).writeFloat(s.step);
 		}
 
 		private static Steps read(RegistryFriendlyByteBuf buf) {
 			int session = buf.readVarInt(), first = buf.readVarInt(), n = buf.readVarInt();
 			if (n < 1 || n > MOST) throw new IllegalArgumentException(n + " steps");
-			float[] yaw = new float[n];
-			int[] pressed = new int[n];
+			List<Press> presses = new ArrayList<>();
+			double[] ages = new double[n];
 			for (int i = 0; i < n; i++) {
-				yaw[i] = buf.readFloat();
-				pressed[i] = buf.readUnsignedByte();
+				ages[i] = buf.readUnsignedByte() / AGES;
+				float yaw = buf.readFloat();
+				int pressed = buf.readUnsignedShort();
+				presses.add((pressed & Press.AIMED) != 0 ? new Press(yaw, pressed, buf.readFloat(), buf.readFloat()) : new Press(yaw, pressed));
 			}
-			return new Steps(session, first, yaw, pressed, buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readVarInt(), buf.readFloat(), buf.readFloat());
+			float x = buf.readFloat(), y = buf.readFloat(), z = buf.readFloat();
+			int heard = buf.readVarInt();
+			float aimYaw = buf.readFloat(), aimPitch = buf.readFloat();
+			int others = buf.readVarInt();
+			if (others < 0 || others > MAX_PLAYERS) throw new IllegalArgumentException(others + " others");
+			List<Saw> saw = new ArrayList<>();
+			for (int i = 0; i < others; i++) saw.add(new Saw(buf.readVarInt(), buf.readVarInt(), buf.readFloat()));
+			return new Steps(session, first, presses, ages, x, y, z, heard, aimYaw, aimPitch, saw);
 		}
 
 		@Override
@@ -121,19 +145,30 @@ public final class Payloads {
 		}
 	}
 
-	/** Server to client: where their hero really was after that step, and everything else about it ({@link dev.deadcraft.move.HeroMove#state}). */
-	public record Put(int session, int order, int step, double[] state) implements CustomPacketPayload {
+	/**
+	 * Server to client: where their hero really was after that step, and everything else about it ({@link dev.deadcraft.move.HeroMove#state},
+	 * {@link dev.deadcraft.fight.Fighter#state}).
+	 */
+	public record Put(int session, int order, int step, double[] state, double[] fight) implements CustomPacketPayload {
 		public static final Type<Put> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "put"));
 		static final StreamCodec<RegistryFriendlyByteBuf, Put> CODEC = CustomPacketPayload.codec((p, buf) -> {
-			buf.writeVarInt(p.session).writeVarInt(p.order).writeVarInt(p.step).writeVarInt(p.state.length);
-			for (double d : p.state) buf.writeDouble(d);
-		}, buf -> {
-			int session = buf.readVarInt(), order = buf.readVarInt(), step = buf.readVarInt(), n = buf.readVarInt();
+			buf.writeVarInt(p.session).writeVarInt(p.order).writeVarInt(p.step);
+			numbers(buf, p.state);
+			numbers(buf, p.fight);
+		}, buf -> new Put(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), numbers(buf), numbers(buf)));
+
+		private static void numbers(RegistryFriendlyByteBuf buf, double[] numbers) {
+			buf.writeVarInt(numbers.length);
+			for (double d : numbers) buf.writeDouble(d);
+		}
+
+		private static double[] numbers(RegistryFriendlyByteBuf buf) {
+			int n = buf.readVarInt();
 			if (n < 0 || n > 200) throw new IllegalArgumentException(n + " numbers");
-			double[] state = new double[n];
-			for (int i = 0; i < n; i++) state[i] = buf.readDouble();
-			return new Put(session, order, step, state);
-		});
+			double[] numbers = new double[n];
+			for (int i = 0; i < n; i++) numbers[i] = buf.readDouble();
+			return numbers;
+		}
 
 		@Override
 		public Type<Put> type() {
@@ -142,11 +177,19 @@ public final class Payloads {
 	}
 
 	/**
+	 * What another player's hero does with their hands: {@link dev.deadcraft.fight.Fighter}'s bits of what happened and what they're doing, how
+	 * far through reloading, and of a shot which way it was aimed, how far it may stray, and its number.
+	 */
+	public record Act(int happened, int doing, float reload, float aimYaw, float aimPitch, float spread, int shot) {
+		public static final Act NONE = new Act(0, 0, -1, 0, 0, 0, 0);
+	}
+
+	/**
 	 * Another player's hero after one of their steps. {@code happened}: {@link dev.deadcraft.move.HeroMove}'s bits; {@code placed}: it didn't
 	 * get there by moving; {@code dash}: which way it dashes, radians; {@code climb}: how high the ledge is, blocks.
 	 */
 	public record Sight(int step, float x, float y, float z, float vx, float vy, float vz, float yaw, float pitch, int mode, boolean grounded, boolean crouched, boolean placed,
-		int happened, float dash, float climb) {}
+		int happened, float dash, float climb, Act act) {}
 
 	/** Server to client: how another player's hero has just moved; nothing, if Minecraft moves them now. */
 	public record Seen(int entity, int session, List<Sight> sights) implements CustomPacketPayload {
@@ -161,6 +204,10 @@ public final class Payloads {
 				for (float f : new float[] {s.x, s.y, s.z, s.vx, s.vy, s.vz, s.yaw, s.pitch}) buf.writeFloat(f);
 				buf.writeByte(s.mode | (s.grounded ? 16 : 0) | (s.crouched ? 32 : 0) | (s.placed ? 64 : 0)).writeVarInt(s.happened);
 				if (s.happened != 0) buf.writeFloat(s.dash).writeFloat(s.climb);
+				var a = s.act;
+				buf.writeVarInt(a.happened).writeByte(a.doing);
+				if ((a.doing & dev.deadcraft.fight.Fighter.RELOADING) != 0) buf.writeFloat(a.reload);
+				if ((a.happened & dev.deadcraft.fight.Fighter.FIRED) != 0) buf.writeFloat(a.aimYaw).writeFloat(a.aimPitch).writeFloat(a.spread).writeVarInt(a.shot);
 			}
 		}
 
@@ -173,13 +220,60 @@ public final class Payloads {
 				float x = buf.readFloat(), y = buf.readFloat(), z = buf.readFloat(), vx = buf.readFloat(), vy = buf.readFloat(), vz = buf.readFloat(), yaw = buf.readFloat(), pitch = buf.readFloat();
 				int bits = buf.readUnsignedByte(), happened = buf.readVarInt();
 				sights.add(new Sight(step, x, y, z, vx, vy, vz, yaw, pitch, Math.min(bits & 15, dev.deadcraft.move.HeroMove.Mode.values().length - 1), (bits & 16) != 0, (bits & 32) != 0, (bits & 64) != 0,
-					happened, happened != 0 ? buf.readFloat() : 0, happened != 0 ? buf.readFloat() : 0));
+					happened, happened != 0 ? buf.readFloat() : 0, happened != 0 ? buf.readFloat() : 0, act(buf)));
 			}
 			return new Seen(entity, session, sights);
 		}
 
+		private static Act act(RegistryFriendlyByteBuf buf) {
+			int happened = buf.readVarInt(), doing = buf.readUnsignedByte();
+			float reload = (doing & dev.deadcraft.fight.Fighter.RELOADING) != 0 ? buf.readFloat() : -1;
+			if ((happened & dev.deadcraft.fight.Fighter.FIRED) == 0) return happened == 0 && doing == 0 ? Act.NONE : new Act(happened, doing, reload, 0, 0, 0, 0);
+			return new Act(happened, doing, reload, buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readVarInt());
+		}
+
 		@Override
 		public Type<Seen> type() {
+			return TYPE;
+		}
+	}
+
+	/** Server to client: someone's health, or their own, and how far they've come. */
+	public record Vitals(int entity, float health, float most, int level, int souls) implements CustomPacketPayload {
+		public static final Type<Vitals> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "vitals"));
+		static final StreamCodec<RegistryFriendlyByteBuf, Vitals> CODEC = CustomPacketPayload.codec(
+			(v, buf) -> buf.writeVarInt(v.entity).writeFloat(v.health).writeFloat(v.most).writeVarInt(v.level).writeVarInt(v.souls),
+			buf -> new Vitals(buf.readVarInt(), buf.readFloat(), buf.readFloat(), buf.readVarInt(), buf.readVarInt()));
+
+		@Override
+		public Type<Vitals> type() {
+			return TYPE;
+		}
+	}
+
+	/** Server to client: they hit someone there, blocks, for so much. {@code how}: bits. */
+	public record Struck(int entity, float damage, int how, float x, float y, float z) implements CustomPacketPayload {
+		public static final int HEAD = 1, MELEE = 2, KILLED = 4, PARRIED = 8, ABILITY = 16;
+		public static final Type<Struck> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "struck"));
+		static final StreamCodec<RegistryFriendlyByteBuf, Struck> CODEC = CustomPacketPayload.codec(
+			(s, buf) -> buf.writeVarInt(s.entity).writeFloat(s.damage).writeByte(s.how).writeFloat(s.x).writeFloat(s.y).writeFloat(s.z),
+			buf -> new Struck(buf.readVarInt(), buf.readFloat(), buf.readUnsignedByte(), buf.readFloat(), buf.readFloat(), buf.readFloat()));
+
+		@Override
+		public Type<Struck> type() {
+			return TYPE;
+		}
+	}
+
+	/** Server to client: they've been hurt, from there, blocks. {@code how}: as in {@link Struck}. */
+	public record Harmed(float damage, int how, float x, float y, float z) implements CustomPacketPayload {
+		public static final Type<Harmed> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "harmed"));
+		static final StreamCodec<RegistryFriendlyByteBuf, Harmed> CODEC = CustomPacketPayload.codec(
+			(h, buf) -> buf.writeFloat(h.damage).writeByte(h.how).writeFloat(h.x).writeFloat(h.y).writeFloat(h.z),
+			buf -> new Harmed(buf.readFloat(), buf.readUnsignedByte(), buf.readFloat(), buf.readFloat(), buf.readFloat()));
+
+		@Override
+		public Type<Harmed> type() {
 			return TYPE;
 		}
 	}

@@ -506,7 +506,8 @@ public final class Follow {
 	private record Later(long due, Runnable work) {}
 	private static final java.util.List<Later> laters = new java.util.ArrayList<>();
 
-	private static void later(double seconds, Runnable work) {
+	/** Works linked or not. */
+	static void later(double seconds, Runnable work) {
 		laters.add(new Later(System.nanoTime() + (long) (seconds * 1e9), work));
 	}
 

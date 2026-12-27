@@ -282,6 +282,12 @@ public final class ArenaProps {
 		if (d.lamp.length() > 1) d.lamp.normalize();
 	}
 
+	/** Whether a statue stands there. */
+	public static boolean statue(net.minecraft.core.BlockPos at) {
+		for (var d : drawn.values()) if (!d.prop.machine() && !d.prop.broken() && d.prop.at().equals(at)) return true;
+		return false;
+	}
+
 	/** For tests: one in the lobby. */
 	public static java.util.Optional<Payloads.Prop> practice(boolean machine) {
 		return drawn.values().stream().map(d -> d.prop).filter(p -> practice(p) && !p.broken() && p.machine() == machine).findFirst();

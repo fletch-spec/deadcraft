@@ -3,6 +3,7 @@ package dev.deadcraft.client;
 import com.mojang.blaze3d.audio.SoundBuffer;
 import dev.deadcraft.client.hero.HeroAnimator;
 import dev.deadcraft.client.hero.HeroRenderer;
+import dev.deadcraft.fight.Fighter;
 import dev.deadcraft.move.HeroMove;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -70,7 +71,7 @@ public final class MoveSounds {
 				try (var in = zip.getInputStream(zip.getEntry("manifest.txt"))) {
 					lines = new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\n");
 				}
-				if (!lines[0].trim().equals("version 1")) throw new IOException(file + " is from another version of Deadcraft (" + lines[0].trim() + ")");
+				if (!lines[0].trim().matches("version [12]")) throw new IOException(file + " is from another version of Deadcraft (" + lines[0].trim() + ")");
 				for (String line : lines) {
 					String[] w = line.trim().split(" ");
 					if (w[0].equals("event")) {
@@ -175,6 +176,36 @@ public final class MoveSounds {
 		}
 		airTime = grounded ? 0 : airTime + dt;
 		climbing = mode == HeroMove.Mode.CLIMB;
+	}
+
+	/** What someone did with their hands: {@link dev.deadcraft.fight.Fighter}'s bits. {@code first}: after a while without shooting. */
+	void fight(int happened, boolean first, boolean grounded) {
+		if ((happened & Fighter.FIRED) != 0 && !any(first ? "fire_first" : "fire", "fire")) minecraft(SoundEvents.CROSSBOW_SHOOT, 0.5f, 1.6f);
+		if ((happened & Fighter.RELOADS) != 0 && !any("reload")) minecraft(SoundEvents.CROSSBOW_LOADING_START.value(), 0.6f, 1.2f);
+		if ((happened & Fighter.RELOADED) != 0 && !any("reload_end")) minecraft(SoundEvents.CROSSBOW_LOADING_END.value(), 0.6f, 1.2f);
+		if ((happened & Fighter.SWUNG) != 0 && !any("swing")) minecraft(SoundEvents.PLAYER_ATTACK_SWEEP, 0.4f, 1.2f);
+		if ((happened & Fighter.LUNGED) != 0) {
+			if (!any("swing_heavy")) minecraft(SoundEvents.PLAYER_ATTACK_SWEEP, 0.6f, 0.8f);
+			shared(grounded ? "melee_dash" : "melee_air_dash");
+		}
+		if ((happened & Fighter.PARRIES) != 0 && !shared("parry")) minecraft(SoundEvents.ARMOR_EQUIP_IRON.value(), 0.6f, 1.4f);
+	}
+
+	/** The first of these the hero has. */
+	private boolean any(String... events) {
+		var own = pack(hero);
+		if (own != null) for (String e : events) if (own.events.containsKey(e)) {
+			play(hero, e, 0);
+			return true;
+		}
+		return false;
+	}
+
+	/** One that all heroes have alike. */
+	boolean shared(String event) {
+		if (!shared() || !pack(SHARED).events.containsKey(event)) return false;
+		play(SHARED, event, 0);
+		return true;
 	}
 
 	private void minecraft(SoundEvent sound, float volume, float pitch) {

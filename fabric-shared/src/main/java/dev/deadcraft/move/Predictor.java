@@ -1,5 +1,7 @@
 package dev.deadcraft.move;
 
+import dev.deadcraft.fight.Fighter;
+import dev.deadcraft.fight.Press;
 import java.util.ArrayDeque;
 
 /**
@@ -10,10 +12,13 @@ public final class Predictor {
 	/** Ten seconds: anyone further behind than that starts from where they're told. */
 	private static final int KEPT = 640;
 
-	private record Press(int step, float yaw, int pressed) {}
+	private record Kept(int step, Press press) {}
 
 	public HeroMove hero;
-	private final ArrayDeque<Press> since = new ArrayDeque<>();
+	/** Null for one who only moves. */
+	public Fighter fighter;
+	public Fighter.Near near = Fighter.Near.NOBODY;
+	private final ArrayDeque<Kept> since = new ArrayDeque<>();
 	private int step, heard;
 	/** After every step, and again for those made again; for tests. */
 	public Made made = (step, hero) -> {};
@@ -34,24 +39,25 @@ public final class Predictor {
 		return heard;
 	}
 
-	public void press(float yaw, int pressed, Solids solids) {
+	public void press(Press press, Solids solids) {
 		step++;
-		since.add(new Press(step, yaw, pressed));
+		since.add(new Kept(step, press));
 		if (since.size() > KEPT) since.remove();
-		hero.step(HeroMove.STEP, HeroMove.keys(yaw, pressed), solids);
+		Fighter.step(fighter, hero, press, solids, near);
 		made.step(step, hero);
 	}
 
-	/** This is how the hero really was after that step, by these numbers. */
-	public void told(int order, int after, double[] state, Feel feel, Solids solids) {
+	/** This is how the hero really was after that step, by these numbers, and what they were doing ({@code fighter}: null for no fighting). */
+	public void told(int order, int after, double[] state, Feel feel, Fighter fighter, Solids solids) {
 		heard = order;
 		hero = new HeroMove(feel);
 		hero.state(state);
+		this.fighter = fighter;
 		step = Math.max(step, after);
 		while (!since.isEmpty() && since.peek().step <= after) since.remove();
 		made.step(after, hero);
 		for (var p : since) {
-			hero.step(HeroMove.STEP, HeroMove.keys(p.yaw, p.pressed), solids);
+			Fighter.step(fighter, hero, p.press, solids, near);
 			made.step(p.step, hero);
 		}
 	}

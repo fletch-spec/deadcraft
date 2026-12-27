@@ -14,7 +14,7 @@ public final class Feel {
 	static final double METRE = 39.37;
 
 	// The hero: Celeste's unless of() is asked for another. All file, and the same in the replays.
-	double run = (6.2 + 1.6) * METRE;
+	double run = (6.2 + 1.6) * METRE, base = 6.2 * METRE; // with sprint, which comes by itself, and without: while fighting
 	double crouch = 4.75 * METRE;
 	double stamina = 4, staminaRegen = 0.18867;
 	double dashDistance = 10 * METRE, dashTime = 0.62;
@@ -89,6 +89,7 @@ public final class Feel {
 
 	private void hero(double run, double sprint, double dash, double airDash) {
 		this.run = (run + sprint) * METRE;
+		base = run * METRE;
 		dashTime = dash;
 		airDashTime = airDash;
 		// All but Celeste (and Ivy, who isn't here) fall and steer in the air alike. Infernus and Wraith weren't in the replays.

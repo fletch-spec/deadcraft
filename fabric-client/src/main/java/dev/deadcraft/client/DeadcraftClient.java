@@ -48,6 +48,9 @@ public final class DeadcraftClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Steer.TYPE, (steer, context) -> HeroMovement.steer(steer));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Put.TYPE, (put, context) -> HeroMovement.put(put));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Seen.TYPE, (seen, context) -> Others.seen(seen));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Vitals.TYPE, (vitals, context) -> Fights.vitals(vitals));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Struck.TYPE, (struck, context) -> Fights.struck(struck));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Harmed.TYPE, (harmed, context) -> Fights.harmed(harmed));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Fog.TYPE, (fog, context) -> NightFog.set(fog));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Offer.TYPE, (offer, context) -> RollHud.open(offer));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Hurry.TYPE, (hurry, context) -> RollHud.hurry(hurry));
@@ -64,9 +67,12 @@ public final class DeadcraftClient implements ClientModInitializer {
 			Others.clear();
 			NightFog.clear();
 			HeroMovement.clear();
+			Fights.clear();
 		}));
 		GuideScreen.register();
 		DashKey.register();
+		FightKeys.register();
+		FightHud.register();
 		FeedbackScreen.register();
 		dev.deadcraft.client.fx.Effects.register();
 		MobDamage.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("deadcraft-combat.properties"));

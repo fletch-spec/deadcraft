@@ -1,6 +1,7 @@
 package dev.deadcraft.client;
 
 import dev.deadcraft.client.hero.HeroAnimator;
+import dev.deadcraft.fight.Fighter;
 import dev.deadcraft.move.HeroMove;
 
 /** What a hero plays when a jump, a dash or a climb begins; the same for one's own and everyone else's. */
@@ -30,6 +31,12 @@ public final class MoveAnimation {
 	public static HeroAnimator.Input input(double vx, double vy, double vz, float yaw, float pitch, boolean grounded, boolean crouched, boolean sliding, HeroAnimator.Wall wall) {
 		double a = Math.toRadians(yaw), fx = -Math.sin(a), fz = Math.cos(a);
 		return new HeroAnimator.Input(vx * fx + vz * fz, vz * fx - vx * fz, vy, grounded, eye(crouched, sliding), crouched ? 64 : 112, wall, pitch, 0, false);
+	}
+
+	/** The same, with what they do with their hands: {@link Fighter#doing} and how far through reloading. */
+	public static HeroAnimator.Input input(HeroAnimator.Input moving, int doing, double reload) {
+		long buttons = ((doing & Fighter.SHOOTING) != 0 ? HeroAnimator.ATTACK : 0) | ((doing & Fighter.WINDING_UP) != 0 ? HeroAnimator.MELEE : 0);
+		return new HeroAnimator.Input(moving.forward(), moving.right(), moving.up(), moving.grounded(), moving.eyeHeight(), moving.hullHeight(), moving.wall(), moving.pitch(), buttons, false, 0xF, (float) reload);
 	}
 
 	static float eye(boolean crouched, boolean sliding) {

@@ -2,6 +2,9 @@ package dev.deadcraft.client;
 
 import dev.deadcraft.client.fx.Effects;
 import dev.deadcraft.client.hero.HeroRenderer;
+import dev.deadcraft.fight.Fighter;
+import dev.deadcraft.fight.Press;
+import dev.deadcraft.fight.Shots;
 import dev.deadcraft.move.Course;
 import dev.deadcraft.move.CourseWorld;
 import dev.deadcraft.move.Feel;
@@ -60,8 +63,10 @@ public final class HeroMovement {
 	private static boolean sending;
 	private static int waiting;
 	static int session;
-	private static final float[] yaws = new float[Payloads.Steps.MOST];
-	private static final int[] presses = new int[Payloads.Steps.MOST];
+	private static final java.util.List<Press> presses = new java.util.ArrayList<>();
+	/** When the picture on the screen was made, and which each of those steps was made from. */
+	private static long pictured;
+	private static final java.util.List<Long> pictures = new java.util.ArrayList<>();
 	/** What was left when Minecraft's movement took over, and when that was. */
 	private static double staminaLeft = Double.NaN, stoppedAt;
 	/** Where it was shown, less where it is, blocks: the rest of what the server put right. */
@@ -112,6 +117,21 @@ public final class HeroMovement {
 	/** How far the camera is still behind the feet on stairs, blocks. */
 	public static double stairs() {
 		return moving ? stairs : 0;
+	}
+
+	/** Whether the hero's hands are the server's game too: the gun, melee and the rest. */
+	static boolean fighting() {
+		return moving && sending && steps.fighter != null;
+	}
+
+	/** The player's own; null when not {@link #fighting}. */
+	static Fighter fighter() {
+		return fighting() ? steps.fighter : null;
+	}
+
+	private static boolean touches(HeroMove h, double x, double z) {
+		for (var o : Others.bodies()) if (Shots.touches(h, x, z, o.body())) return true;
+		return false;
 	}
 
 	static HeroMove hero() {
@@ -169,7 +189,9 @@ public final class HeroMovement {
 		double x = hero.x / B + off.x, y = hero.y / B + off.y, z = hero.z / B + off.z, lifted = stairsSeen - hero.stepped;
 		var there = new Vec3(put.state()[0] / B, put.state()[1] / B, put.state()[2] / B);
 		boolean here = here(mc, there);
-		steps.told(put.order(), put.step(), put.state(), Feel.of(steer.hero()), here ? blocks.look(mc.player) : (x0, y0, z0, x1, y1, z1, each) -> {});
+		var fighter = new Fighter(steer.hero(), session);
+		fighter.state(put.fight());
+		steps.told(put.order(), put.step(), put.state(), Feel.of(steer.hero()), fighter, here ? blocks.look(mc.player) : (x0, y0, z0, x1, y1, z1, each) -> {});
 		hero = steps.hero;
 		if (!here) {
 			// Nothing to stand on yet: it begins again there when there is.
@@ -213,10 +235,15 @@ public final class HeroMovement {
 		if (waiting == 0) return;
 		int n = waiting;
 		waiting = 0;
+		var made = java.util.List.copyOf(presses);
+		var ages = new double[n];
+		for (int i = 0; i < n; i++) ages[i] = (pictured - pictures.get(i)) / 1e9 / HeroMove.STEP;
+		presses.clear();
+		pictures.clear();
 		if (!sending || mc.getConnection() == null || !ClientPlayNetworking.canSend(Payloads.Steps.TYPE)) return;
 		var aim = CrosshairPick.aim();
-		ClientPlayNetworking.send(new Payloads.Steps(session, steps.step() - n + 1, java.util.Arrays.copyOf(yaws, n), java.util.Arrays.copyOf(presses, n), (float) hero.x, (float) hero.y, (float) hero.z,
-			steps.heard(), aim.yaw(), aim.pitch()));
+		ClientPlayNetworking.send(new Payloads.Steps(session, steps.step() - n + 1, made, ages, (float) hero.x, (float) hero.y, (float) hero.z,
+			steps.heard(), aim.yaw(), aim.pitch(), Others.saw()));
 	}
 
 	private static Feel feel() {
@@ -273,6 +300,7 @@ public final class HeroMovement {
 		if (!on && !steer.on()) return;
 		long now = System.nanoTime();
 		double dt = Math.min(0.1, (now - last) / 1e9);
+		pictured = last;
 		last = now;
 		var p = mc.player;
 		if (Follow.linked()) {
@@ -313,12 +341,18 @@ public final class HeroMovement {
 		rest += dt;
 		happened = 0;
 		double had = hero.stamina;
+		CrosshairPick.Aim aim = null;
 		while (rest >= HeroMove.STEP) {
-			steps.press(yaw, keys, blocks);
+			int hands = fighting() ? FightKeys.now(mc) : 0;
+			if (aim == null && (hands & Press.AIMED) != 0) aim = GunAim.aim(hero, yaw);
+			var press = aim == null ? new Press(yaw, keys | hands, yaw, p.getXRot()) : new Press(yaw, keys | hands, aim.yaw(), aim.pitch());
+			steps.press(press, blocks);
 			if (sending) {
-				yaws[waiting] = yaw;
-				presses[waiting++] = keys;
-				if (waiting == yaws.length) flush(mc);
+				FightKeys.taken();
+				presses.add(press);
+				pictures.add(pictured);
+				Fights.mine(hero, steps.fighter, press);
+				if (++waiting == Payloads.Steps.MOST) flush(mc);
 			}
 			clock += HeroMove.STEP;
 			happened |= hero.happened;
@@ -348,9 +382,10 @@ public final class HeroMovement {
 		DeadlockCamera.onLink(mc, true);
 		jumpHeld = dashHeld = jumped = dashed = false;
 		sending = steer.on();
+		if (sending) session++;
 		begin(p, p.getDeltaMovement().scale(20 * B));
 		if (!Double.isNaN(staminaLeft)) hero.stamina = Math.min(hero.stamina, staminaLeft + (System.nanoTime() / 1e9 - stoppedAt) * hero.feel.get("staminaRegen"));
-		if (sending) ClientPlayNetworking.send(new Payloads.Moving(++session, true, hero.x, hero.y, hero.z, hero.vx, hero.vy, hero.vz));
+		if (sending) ClientPlayNetworking.send(new Payloads.Moving(session, true, hero.x, hero.y, hero.z, hero.vx, hero.vy, hero.vz));
 	}
 
 	/** A hero where the player is now. */
@@ -361,6 +396,12 @@ public final class HeroMovement {
 		hero.vy = speed.y;
 		hero.vz = speed.z;
 		steps = new Predictor(hero);
+		if (sending) {
+			steps.fighter = new Fighter(steer.hero(), session);
+			steps.near = HeroMovement::touches;
+		}
+		presses.clear();
+		pictures.clear();
 		if (watcher != null) steps.made = watcher;
 		player = p;
 		put = p.position();
@@ -426,6 +467,7 @@ public final class HeroMovement {
 			DeadlockCamera.lag((happened & HeroMove.AIR_DASHED) != 0);
 			if ((happened & HeroMove.AIR_DASHED) != 0) DeadlockCamera.airDash();
 		}
+		// Minecraft's own punch, with something of its in hand.
 		float swing = p.isSwinging() ? p.getSwingAnimation(1) : 0;
 		sincePunch += (float) dt;
 		if (swing > 0 && (swung <= 0 || swing < swung) && sincePunch >= PUNCH_GAP_S) {
@@ -438,7 +480,8 @@ public final class HeroMovement {
 		Vec3 v = new Vec3(at.vx / B, at.vy / B, at.vz / B);
 		DeadlockCamera.setEyeHeight(MoveAnimation.eye(at.crouched, sliding), sliding, System.nanoTime() / 1e9);
 		Effects.movement(at.grounded, sliding, v);
-		HeroRenderer.setInput(MoveAnimation.input(v.x, v.y, v.z, yaw, p.getXRot(), at.grounded, at.crouched, sliding, Follow.wallBeside(mc, p, fx, fz)));
+		var in = MoveAnimation.input(v.x, v.y, v.z, yaw, p.getXRot(), at.grounded, at.crouched, sliding, Follow.wallBeside(mc, p, fx, fz));
+		HeroRenderer.setInput(steps.fighter == null ? in : MoveAnimation.input(in, steps.fighter.doing(), steps.fighter.reload()));
 	}
 
 	private static void sounds(Minecraft mc, LocalPlayer p, HeroMove at, double dt) {

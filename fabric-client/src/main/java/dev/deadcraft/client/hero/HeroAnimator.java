@@ -83,7 +83,7 @@ public final class HeroAnimator {
 	private static final String[] DIRS = {"n", "ne", "e", "se", "s", "sw", "w", "nw"};
 
 	/** Deadlock's InputButton bits for fire, alt fire (zoom), reload and melee (Weapon1, found in game). */
-	static final long ATTACK = 0x1, ALT_FIRE = 0x800, RELOAD = 0x2000, MELEE = 0x100000000L;
+	public static final long ATTACK = 0x1, ALT_FIRE = 0x800, RELOAD = 0x2000, MELEE = 0x100000000L;
 	/** Melee held this long is a heavy melee (the wind-up holds until the hit); shorter, a quick one (by eye: unverified). */
 	static final float HEAVY_AFTER_S = 0.25f;
 	/** The shooting clips play at this rate (at full speed they looked too quick). */
@@ -410,6 +410,15 @@ public final class HeroAnimator {
 			start(in.grounded() || airTime < 0.25f ? State.JUMP : State.AIR_JUMP);
 		} else if (n.contains("parry")) {
 			startAction(Action.MELEE, in.grounded() ? "parry" : "parry_inair");
+		} else if (n.equals("melee_light")) {
+			quickMelee(in);
+			heavy = false;
+		} else if (n.equals("melee_heavy")) {
+			if (action == Action.MELEE && !actionDone) switchClip(in.grounded() ? "melee_hit" : "melee_in_air_hit", 0);
+			else startAction(Action.MELEE, in.grounded() ? "melee_hit" : "melee_in_air_hit");
+			heavy = false;
+			actionRate = 1;
+			actionTravel = actionTopSpeed = 0;
 		} else if (n.contains("melee")) {
 			// Deadlock melees at most every ~0.8 s however fast the button is tapped, and says so with this
 			// event: a quick melee's comes as it starts, a heavy one's at the hit (after the wind-up the press

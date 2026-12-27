@@ -7,7 +7,10 @@ import dev.deadcraft.server.match.TestArena.Chest;
 import dev.deadcraft.server.match.TestArena.Pos;
 import dev.deadcraft.server.match.TestArena.Spot;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What a match needs to know about where it's played: the {@link TestArena}, or a map someone else built, described
@@ -25,9 +28,20 @@ public record Layout(String name, List<Spot> pedestals, List<Chest> chests, Spot
 	/** What a sign should say; {@code turn} (0 to 15) puts a new one there, -1 is for one that's there. */
 	public record Sign(Pos at, int turn, List<String> text) {}
 
+	/**
+	 * Somewhere a map wants something of ours, by its kind ("boss", "crate", "urn": whatever the game knows; it leaves the others alone).
+	 * {@code more}: anything else the kind needs, by name.
+	 */
+	public record Place(String kind, Pos at, float yaw, Map<String, String> more) {}
+
+	/** This map's places of that kind. */
+	public List<Place> places(String kind) {
+		return extras.places.stream().filter(p -> p.kind.equals(kind)).toList();
+	}
+
 	/** Changes to a map for our game. {@code clear}: blocks in the lobby's way. {@code fallBelow}: whoever is lower than this has fallen off, and is out; null if there's ground. {@code onFoot}: nobody is thrown into the air at the start; it's crossed by jumping and dashing. */
-	public record Extras(List<Practice> practice, List<Sign> signs, List<Pos> clear, Integer fallBelow, boolean onFoot) {
-		public static final Extras NONE = new Extras(List.of(), List.of(), List.of(), null, false);
+	public record Extras(List<Practice> practice, List<Sign> signs, List<Pos> clear, Integer fallBelow, boolean onFoot, List<Place> places) {
+		public static final Extras NONE = new Extras(List.of(), List.of(), List.of(), null, false, List.of());
 	}
 
 	public Layout(String name, List<Spot> pedestals, List<Chest> chests, Spot lobbySpot, Spot watchSpot, double borderX, double borderZ,
@@ -86,8 +100,15 @@ public record Layout(String name, List<Spot> pedestals, List<Chest> chests, Spot
 			if (text.size() != 4) throw new IllegalArgumentException("a sign has " + text.size() + " lines, not 4");
 			signs.add(new Sign(pos(s.getAsJsonArray("at")), s.has("turn") ? s.get("turn").getAsInt() : -1, List.copyOf(text)));
 		}
+		var places = new ArrayList<Place>();
+		if (o.has("places")) for (var e : o.getAsJsonArray("places")) {
+			var p = e.getAsJsonObject();
+			var more = new LinkedHashMap<String, String>();
+			for (var f : p.entrySet()) if (!List.of("kind", "at", "turn").contains(f.getKey())) more.put(f.getKey(), f.getValue().getAsString());
+			places.add(new Place(p.get("kind").getAsString(), pos(p.getAsJsonArray("at")), p.has("turn") ? p.get("turn").getAsFloat() : 0, Collections.unmodifiableMap(more)));
+		}
 		if (o.has("clear")) for (var e : o.getAsJsonArray("clear")) clear.add(pos(e.getAsJsonArray()));
-		return new Extras(List.copyOf(practice), List.copyOf(signs), List.copyOf(clear), o.has("fall") ? o.get("fall").getAsInt() : null, false);
+		return new Extras(List.copyOf(practice), List.copyOf(signs), List.copyOf(clear), o.has("fall") ? o.get("fall").getAsInt() : null, false, List.copyOf(places));
 	}
 
 	private static Pos pos(JsonArray a) {

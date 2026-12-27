@@ -121,7 +121,7 @@ public final class PlayerHeroes {
 		d.hero.setInput(in);
 		if (moves != null) {
 			var going = in;
-			dev.deadcraft.client.Others.started(player, (ability, way, ledge) -> d.hero.animator.ability(ability, way == null ? going : way, ledge));
+			dev.deadcraft.client.Others.started(player, (ability, way, ledge) -> d.hero.animator.ability(ability, way == null ? going : way, ledge), d.hero.animator::shot);
 		} else if (d.motion.jumped) d.hero.animator.ability("jump", in, Double.NaN);
 		if (d.motion.punched) d.hero.animator.ability("melee", in, Double.NaN);
 

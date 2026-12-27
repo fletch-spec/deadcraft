@@ -2,6 +2,9 @@ package dev.deadcraft.client;
 
 import dev.deadcraft.client.hero.HeroAnimator;
 import dev.deadcraft.client.hero.PlayerHeroes;
+import dev.deadcraft.fight.Arms;
+import dev.deadcraft.fight.Fighter;
+import dev.deadcraft.fight.Shots;
 import dev.deadcraft.move.HeroMove;
 import dev.deadcraft.net.Payloads;
 import dev.deadcraft.net.Payloads.Sight;
@@ -31,7 +34,7 @@ public final class Others {
 		final List<Started> started = new ArrayList<>();
 		int happened;
 		boolean shown;
-		double heard;
+		double heard, lastShot = -99;
 
 		Other(int session) {
 			this.session = session;
@@ -80,7 +83,12 @@ public final class Others {
 			o.happened = 0;
 			o.shown = o.playback.frame(now, sight -> {
 				o.happened |= sight.happened();
-				if (sight.happened() != 0) o.started.add(new Started(sight, now));
+				if (sight.happened() != 0 || sight.act().happened() != 0) o.started.add(new Started(sight, now));
+				if (sight.act().happened() != 0 && mc.level.getEntity(id) instanceof Player p) {
+					o.sounds.of(PlayerHeroes.heroOf(p.getUUID()), PlayerHeroes.playing(p.getUUID()), p.position());
+					Fights.theirs(id, PlayerHeroes.heroOf(p.getUUID()), sight, o.session, o.sounds, now - o.lastShot > 0.5);
+					if ((sight.act().happened() & Fighter.FIRED) != 0) o.lastShot = now;
+				}
 			});
 			o.started.removeIf(s -> now - s.at > MISSED);
 			if (!o.shown || !(mc.level.getEntity(id) instanceof Player p) || p == mc.player) return;
@@ -132,17 +140,54 @@ public final class Others {
 		var at = o.playback;
 		var s = at.now();
 		double a = Math.toRadians(at.yaw);
-		return MoveAnimation.input(at.vx / B, at.vy / B, at.vz / B, at.yaw, at.pitch, s.grounded(), s.crouched(), mode(s) == HeroMove.Mode.SLIDE,
-			Follow.wallBeside(Minecraft.getInstance(), p, -Math.sin(a), Math.cos(a)));
+		return MoveAnimation.input(MoveAnimation.input(at.vx / B, at.vy / B, at.vz / B, at.yaw, at.pitch, s.grounded(), s.crouched(), mode(s) == HeroMove.Mode.SLIDE,
+			Follow.wallBeside(Minecraft.getInstance(), p, -Math.sin(a), Math.cos(a))), s.act().doing(), s.act().reload());
 	}
 
 	/** What they've begun since this was last asked. */
-	public static void started(Player p, MoveAnimation.Ability to) {
+	public static void started(Player p, MoveAnimation.Ability to, Runnable shot) {
 		var o = others.get(p.getId());
 		if (o == null) return;
 		double a = Math.toRadians(o.playback.yaw);
 		for (var s : o.started) MoveAnimation.start(s.sight.happened(), s.sight.vx(), s.sight.vz(), Math.cos(s.sight.dash()), Math.sin(s.sight.dash()), s.sight.climb(), -Math.sin(a), Math.cos(a), to);
+		for (var s : o.started) Fights.animate(s.sight.act().happened(), name -> to.play(name, null, Double.NaN), shot);
 		o.started.clear();
+	}
+
+	/** Where someone else is shown, for hitting them; which of their steps that is; and how fast they rise. */
+	record Shown(int entity, Shots.Body body, Arms arms, double step, double vy) {
+		/** Where they are at a step close to that one. */
+		Shots.Body at(double other) {
+			return Double.isNaN(other) ? body : body.later((other - step) * HeroMove.STEP, vy);
+		}
+	}
+
+	static List<Shown> bodies() {
+		var mc = Minecraft.getInstance();
+		if (others.isEmpty() || mc.level == null) return List.of();
+		var bodies = new ArrayList<Shown>();
+		others.forEach((id, o) -> {
+			if (!o.shown || !(mc.level.getEntity(id) instanceof Player p) || p == mc.player || p.isSpectator()) return;
+			var at = o.playback;
+			var s = at.now();
+			String hero = PlayerHeroes.heroOf(p.getUUID());
+			bodies.add(new Shown(id, new Shots.Body(at.x, at.y, at.z, at.vx, at.vz, at.yaw, s.crouched(), mode(s) == HeroMove.Mode.SLIDE), Arms.of(hero == null ? "" : hero), at.step(), s.grounded() ? 0 : at.vy));
+		});
+		return bodies;
+	}
+
+	static boolean shown(int entity) {
+		var o = others.get(entity);
+		return o != null && o.shown;
+	}
+
+	/** Which step of each of them the last frame showed. */
+	static List<Payloads.Saw> saw() {
+		var saw = new ArrayList<Payloads.Saw>();
+		others.forEach((id, o) -> {
+			if (o.shown) saw.add(new Payloads.Saw(id, o.session, (float) o.playback.step()));
+		});
+		return saw;
 	}
 
 	/** For the scripted runs: which of their own steps this player is shown at, or NaN. */

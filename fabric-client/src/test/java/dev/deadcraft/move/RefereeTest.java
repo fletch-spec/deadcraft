@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.deadcraft.fight.Fighter;
+import dev.deadcraft.fight.Press;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -17,9 +19,9 @@ import org.junit.jupiter.api.Test;
 class RefereeTest {
 	private static final int HZ = 64;
 
-	private record Batch(int first, float[] yaw, int[] pressed, float x, float y, float z, int heard) {}
+	private record Batch(int first, List<Press> presses, float x, float y, float z, int heard) {}
 
-	private record Told(int order, int step, double[] state) {}
+	private record Told(int order, int step, double[] state, double[] fight) {}
 
 	private record Mail<T>(double at, T what) {}
 
@@ -49,7 +51,10 @@ class RefereeTest {
 	}
 
 	private static final class Game {
+		final String hero;
 		final Feel feel;
+		/** Shots, by both. */
+		int shotMine, shotTheirs;
 		final Solids solids = Course.solids();
 		final Predictor mine;
 		final Referee theirs;
@@ -68,19 +73,28 @@ class RefereeTest {
 			b.place(32, 0, 32);
 			mine = new Predictor(a);
 			theirs = new Referee(b);
+			mine.fighter = new Fighter(hero, 7);
+			theirs.fighter = new Fighter(hero, 7);
+			this.hero = hero;
+		}
+
+		private void made(HeroMove h) {
+			happened.add(h.happened);
+			if ((theirs.fighter.happened & Fighter.FIRED) != 0) shotTheirs++;
 		}
 
 		void play(double seconds, long seed, Cheat cheat) {
 			var keys = new Random(seed);
-			int held = 0, before = 0;
+			int held = 0, before = 0, hands = 0;
 			float yaw = -90;
-			var yaws = new ArrayList<Float>();
-			var presses = new ArrayList<Integer>();
+			var presses = new ArrayList<Press>();
 			for (int n = 0; n < seconds * HZ; n++) {
 				now += HeroMove.STEP;
 				for (Told t; (t = down.next(now)) != null; ) {
 					double x = mine.hero.x, z = mine.hero.z;
-					mine.told(t.order, t.step, t.state, feel, solids);
+					var fighter = new Fighter(hero, 7);
+					fighter.state(t.fight);
+					mine.told(t.order, t.step, t.state, feel, fighter, solids);
 					worst = Math.max(worst, Math.hypot(mine.hero.x - x, mine.hero.z - z));
 				}
 				// Mostly east, along the course, with every key there is.
@@ -88,29 +102,34 @@ class RefereeTest {
 					held = HeroMove.AHEAD | (keys.nextInt(3) == 0 ? HeroMove.JUMP : 0) | (keys.nextInt(4) == 0 ? HeroMove.CROUCH : 0) | (keys.nextInt(5) == 0 ? HeroMove.LEFT : 0) | (keys.nextInt(5) == 0 ? HeroMove.RIGHT : 0);
 					yaw = -90 + (float) keys.nextGaussian() * 25;
 				}
-				int pressed = held | ((held & ~before & HeroMove.JUMP) != 0 ? HeroMove.JUMP_PRESSED : 0) | (keys.nextInt(90) == 0 ? HeroMove.DASH_PRESSED : 0);
+				// And the hands: shooting, melee of both kinds, reloading, parrying.
+				if (n % 40 == 0) hands = switch (keys.nextInt(6)) {
+					case 0, 1, 2 -> Press.FIRE;
+					case 3 -> Press.MELEE;
+					default -> 0;
+				};
+				int once = keys.nextInt(200) == 0 ? Press.RELOAD : keys.nextInt(200) == 0 ? Press.PARRY : keys.nextInt(200) == 0 ? Press.MELEE : 0;
+				int pressed = hands | once | held | ((held & ~before & HeroMove.JUMP) != 0 ? HeroMove.JUMP_PRESSED : 0) | (keys.nextInt(90) == 0 ? HeroMove.DASH_PRESSED : 0);
 				before = held;
 				int times = cheat == null ? 1 : cheat.step(n, mine.hero);
 				for (int i = 0; i < times; i++) {
-					mine.press(yaw, pressed, solids);
-					yaws.add(yaw);
-					presses.add(pressed);
+					var press = new Press(yaw, pressed, yaw, 5);
+					mine.press(press, solids);
+					presses.add(press);
+					if ((mine.fighter.happened & Fighter.FIRED) != 0) shotMine++;
 				}
-				if (yaws.size() >= 2) {
-					float[] y = new float[yaws.size()];
-					for (int i = 0; i < y.length; i++) y[i] = yaws.get(i);
+				if (presses.size() >= 2) {
 					var h = mine.hero;
-					up.send(now, new Batch(mine.step() - y.length + 1, y, presses.stream().mapToInt(i -> i).toArray(), (float) h.x, (float) h.y, (float) h.z, mine.heard()));
-					yaws.clear();
+					up.send(now, new Batch(mine.step() - presses.size() + 1, List.copyOf(presses), (float) h.x, (float) h.y, (float) h.z, mine.heard()));
 					presses.clear();
 				}
 				if (now >= stands && now < goesOn) continue;
 				for (Batch b; (b = up.next(now)) != null; ) {
-					theirs.take(b.first, b.yaw, b.pressed, b.x, b.y, b.z, b.heard);
-					theirs.run(now, solids, h -> happened.add(h.happened));
+					theirs.take(b.first, b.presses, new double[b.presses.size()], b.x, b.y, b.z, b.heard, null);
+					theirs.run(now, solids, this::made);
 				}
-				theirs.run(now, solids, h -> happened.add(h.happened));
-				if (theirs.tell()) down.send(now, new Told(theirs.order(), theirs.step(), theirs.hero.state()));
+				theirs.run(now, solids, this::made);
+				if (theirs.tell()) down.send(now, new Told(theirs.order(), theirs.step(), theirs.hero.state(), theirs.fighter.state()));
 				farthest = Math.max(farthest, theirs.hero.x / 64);
 			}
 		}
@@ -125,7 +144,8 @@ class RefereeTest {
 			assertEquals(0, g.theirs.dropped(), hero + " " + seed);
 			assertEquals(0, g.theirs.hung(), hero + " " + seed);
 			assertEquals(0, g.theirs.order());
-			assertTrue(g.farthest > 40, "got along: " + g.farthest);
+			assertTrue(g.farthest > 20, "got along: " + g.farthest);
+			assertTrue(g.shotTheirs > 5 && Math.abs(g.shotMine - g.shotTheirs) <= 3, g.shotMine + " shots, and " + g.shotTheirs + " on the server");
 		}
 	}
 
@@ -261,7 +281,9 @@ class RefereeTest {
 	/** A field that's forgotten would put players back now and then, with nothing to show why. */
 	@Test
 	void theStateIsWhole() throws ReflectiveOperationException {
-		var all = Arrays.stream(HeroMove.class.getDeclaredFields()).filter(f -> !Modifier.isStatic(f.getModifiers()) && !f.getName().equals("feel") && !f.getName().equals("happened")).toList();
+		var all = Arrays.stream(HeroMove.class.getDeclaredFields()).filter(f -> !Modifier.isStatic(f.getModifiers()) && !f.getName().equals("feel") && !f.getName().equals("happened")
+			// Set by the fighter before each step.
+			&& !List.of("pace", "fall", "airSlow", "sprints").contains(f.getName())).toList();
 		var a = new HeroMove(Feel.of("haze"));
 		assertEquals(all.size(), a.state().length);
 		int i = 1;

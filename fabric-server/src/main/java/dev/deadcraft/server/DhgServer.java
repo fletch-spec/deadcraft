@@ -79,6 +79,7 @@ public final class DhgServer implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			runner = null;
 			HeroMoves.clear(server);
+			Bots.clear();
 		});
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (runner != null) {
@@ -86,7 +87,9 @@ public final class DhgServer implements ModInitializer {
 				Night.tick(server, runner.sinceGo(), runner.arena().layout().extras().onFoot());
 			}
 			HeroNews.tick(server);
+			Bots.tick(server);
 			HeroMoves.tick(server);
+			Status.tick(server);
 		});
 		ServerPlayerEvents.JOIN.register(player -> {
 			if (runner != null) runner.joined(player);
@@ -98,6 +101,7 @@ public final class DhgServer implements ModInitializer {
 			Night.left(player);
 			HeroNews.left(player);
 			HeroMoves.left(player);
+			Bots.left(player);
 		});
 		ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) -> {
 			if (runner != null) runner.respawned(player);
@@ -152,6 +156,13 @@ public final class DhgServer implements ModInitializer {
 			.then(Commands.literal("night").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.then(Commands.literal("on").executes(c -> night(c.getSource(), true)))
 				.then(Commands.literal("off").executes(c -> night(c.getSource(), false))))
+			.then(Commands.literal("bots").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.executes(c -> reply(c.getSource(), Bots.count() + " bots here. /dhg bots and a number, 0 to " + (Match.MAX_PLAYERS - 1) + ", changes that."))
+				.then(Commands.argument("how many", IntegerArgumentType.integer(0, Match.MAX_PLAYERS)).executes(c -> {
+					int n = IntegerArgumentType.getInteger(c, "how many");
+					String problem = Bots.set(c.getSource().getServer(), n);
+					return problem != null ? fail(c.getSource(), problem) : reply(c.getSource(), n == 0 ? "No bots." : n + (n == 1 ? " bot plays" : " bots play") + " in the next match.");
+				})))
 			// Opens this world to friends, by name.
 			.then(Commands.literal("host").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.executes(c -> host(c.getSource(), List.of()))

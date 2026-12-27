@@ -23,18 +23,19 @@ To update, run the new `Deadcraft-Setup.exe` the same way. Everyone needs the sa
 
 The first time, **How to play** opens and says what follows in short. `H`, or the button in the pause menu, shows it again.
 
-At the start there is one statue and one machine to practise on. They give nothing, and come back after a few seconds. You always have a few snowballs there.
+At the start there is one statue and one machine to practise on. They give nothing, and come back after a few seconds. You always have a few snowballs there. Hits on other players don't count in the lobby.
 
 Press a stone button on the lobby's tree, or click **I'm ready** in chat. The match starts when everyone is. Stand on your start spot until the countdown ends.
 
 1. **Move.** You move as in Deadlock. `Left Shift` dashes, `Left Ctrl` crouches, and in a dash or down stairs it slides. Jump again in the air, or off a wall; hold jump at a ledge to climb it. The ring around the crosshair is your stamina: dashes and jumps in the air take some, and it comes back. Grey pillars can be jumped to; gold ones need a dash or a second jump. Falling off means you're out, and counts for whoever hit you last. Nobody can be hurt by another player for the first 15 seconds.
-2. **Find something to break.** Each sends up sparks, gold for statues and blue for machines, and machines glow through the fog at night. You start with 8 snowballs.
-   - **Golden statue:** throw or shoot something at it: a snowball, an arrow, a trident. One hit from any distance breaks it, and you get to pick a common item where you stand. Fists do nothing to it.
-   - **Sinner's Sacrifice machine:** four punches, better items. Punch at full strength: let the attack bar fill between hits. After the third, a needle sweeps across a bar under your crosshair. Land the last hit while it's in the bright part and the item is enhanced.
-3. **Pick one of three** with `1`, `2` or `3`. You can still move while you choose. If someone attacks you for 3 seconds, or you wait 20, one is picked for you.
-4. **Kill someone** and you pick one of three things they had.
+2. **Fight.** Every hero has their own gun from Deadlock: hold the attack button. `R` reloads. `Q` is melee: a tap is light, holding it is a heavy one that lunges. `F` parries, and whoever's melee you parry is stunned. Hits to the head hurt more, and damage falls with distance. Your health is above the hotbar. It comes back by itself, slowly. With one of Minecraft's weapons or tools in your hand, the attack button swings that instead. Dropping an item is on `G`.
+3. **Find something to break.** Each sends up sparks, gold for statues and blue for machines, and machines glow through the fog at night. You start with 8 snowballs.
+   - **Golden statue:** shoot it, or throw something at it. One hit from any distance breaks it, and you get to pick a common item where you stand. Melee does nothing to it.
+   - **Sinner's Sacrifice machine:** four melee hits, better items. After the third, a needle sweeps across a bar under your crosshair. Land the last hit while it's in the bright part and the item is enhanced.
+4. **Pick one of three** with `1`, `2` or `3`. You can still move while you choose. If someone attacks you for 3 seconds, or you wait 20, one is picked for you.
+5. **Kill someone** and you pick one of three things they had.
 
-Whoever lands the last hit gets the roll. Each machine and statue breaks once; a few come back after three minutes. The border closes, you heal slowly once nobody has hurt you for 10 seconds, and the last one standing wins. The border is a red wall that shows when you're near it. Outside it you lose a heart a second until you go back.
+Whoever lands the last hit gets the roll. Each machine and statue breaks once; a few come back after three minutes. The border closes, and the last one standing wins. The border is a red wall that shows when you're near it. Outside it you lose a tenth of your health a second until you go back.
 
 ## Send feedback
 
@@ -54,13 +55,15 @@ After each match, `deadcraft-matches.jsonl` in the game's folder (`Deadcraft\min
 
 What players send with F6 and F7 is in `deadcraft-feedback.json` in the same folder, and the pictures in `deadcraft-feedback` beside it. On a dedicated server, both are in the server's folder.
 
-`/dhg play heroes` goes back to v0.1's game: chests of Deadlock items, and fists. `/dhg play minecraft` returns to this one. Everyone is a hero in both.
+`/dhg play heroes` goes back to v0.1's game: chests of Deadlock items. `/dhg play minecraft` returns to this one. Everyone is a hero in both.
 
 Matches are on Floating Islands, a map that comes with Deadcraft; the first start takes a few seconds longer while it's built. `/dhg map own` switches to the map you downloaded, and `/dhg map islands` goes back. On a downloaded map you are thrown into the air with wings at the start: press jump while falling to glide, and the first landing can't hurt you.
 
 Matches are at night, in fog: everyone sees equally far. `/dhg night off` makes it day, and `/dhg night on` night again. The world remembers the map and the light you chose. Both are changed in the lobby, not during a match.
 
 The first time v0.2.5 or later starts, it puts dash on `Left Shift` and crouch on `Left Ctrl`, as in Deadlock, unless you had chosen your own keys. Change them under Options, Controls.
+
+`/dhg bots 3` adds three players the computer plays, up to 6 altogether, and `/dhg bots 0` sends them away. In the lobby only. They're ready when you are, so you can play a match alone.
 
 `/dhg start` starts without waiting for everyone; `/dhg stop` ends a match. Closing the world ends the game for everyone.
 

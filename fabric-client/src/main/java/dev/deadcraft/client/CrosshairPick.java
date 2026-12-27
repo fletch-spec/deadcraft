@@ -1,7 +1,9 @@
 package dev.deadcraft.client;
 
+import dev.deadcraft.client.hero.ArenaProps;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Interaction;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
@@ -61,7 +63,8 @@ public final class CrosshairPick {
 		double blockDistance = block.getType() == HitResult.Type.MISS ? far : from.distanceTo(block.getLocation());
 		Vec3 end = from.add(dir.scale(blockDistance));
 		EntityHitResult entity = ProjectileUtil.getEntityHitResult(player, from, end, new AABB(from, end).inflate(1),
-			e -> e != player && !e.isSpectator() && e.isPickable(), blockDistance * blockDistance);
+			// Statues are for shooting and throwing at: "using" one would keep a snowball in the hand.
+			e -> e != player && !e.isSpectator() && e.isPickable() && !(e instanceof Interaction && ArenaProps.statue(e.blockPosition())), blockDistance * blockDistance);
 		if (entity != null && player.isWithinEntityInteractionRange(entity.getEntity(), 0)) {
 			mc.hitResult = entity;
 			mc.crosshairPickEntity = entity.getEntity();

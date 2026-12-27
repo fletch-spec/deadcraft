@@ -51,6 +51,11 @@ final class HeroNews {
 		return listening.contains(player.getUUID());
 	}
 
+	/** To them, if their client can hear it. */
+	static void send(ServerPlayer player, net.minecraft.network.protocol.common.custom.CustomPacketPayload news) {
+		if (listening(player)) ServerPlayNetworking.send(player, news);
+	}
+
 	static void left(ServerPlayer player) {
 		listening.remove(player.getUUID());
 	}

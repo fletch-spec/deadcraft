@@ -273,7 +273,7 @@ public final class PlayAlone implements ClientModInitializer {
 	}
 
 	private static void punch(Minecraft mc) {
-		KeyMapping.click(mc.options.keyAttack.getDefaultKey());
+		KeyMapping.click(KeyMapping.get("key.deadcraft.melee").getDefaultKey());
 	}
 
 	private static void shot(Minecraft mc, String name) {
