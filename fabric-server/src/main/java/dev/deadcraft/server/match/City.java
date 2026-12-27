@@ -85,6 +85,8 @@ public final class City implements Plan {
 
 	/** {@code more}: names and values by turns. */
 	void place(String kind, int x, int y, int z, Object... more) {
+		String there = b.get(x, y, z);
+		if (there != null && (there.contains("grass") || there.contains("fern") || there.contains("shrub") || there.contains("eyeblossom"))) b.set(x, y, z, null);
 		var said = new LinkedHashMap<String, String>();
 		for (int i = 0; i < more.length; i += 2) said.put((String) more[i], String.valueOf(more[i + 1]));
 		places.add(new Layout.Place(kind, new Pos(x, y, z), 0, Map.copyOf(said)));

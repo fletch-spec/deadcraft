@@ -21,6 +21,8 @@ final class BotPaths implements Solids {
 	private static final double STEP = 0.56, CLIMB = 2.05, HIGH = 4.2;
 	static final int DROP = 14;
 	private static final int FAR = 10;
+	/** Places one search looks at before it takes the nearest it found. */
+	private static final int MOST = 60_000;
 	/** Ways a jump may go on: how many steps from now to jump again, and to dash; -1 for not. */
 	private static final int[][] TRICKS = {{-1, -1}, {0, -1}, {12, -1}, {24, -1}, {-1, 0}, {-1, 16}, {0, 24}, {12, 40}, {0, 48}, {24, 56}};
 	/** Every place within a jump's reach, as {across x, across z}. */
@@ -142,6 +144,13 @@ final class BotPaths implements Solids {
 		});
 	}
 
+	/** Every place to stand from there to there: to check a map with. */
+	List<Spot> all(int x0, int z0, int x1, int z1) {
+		var all = new ArrayList<Spot>();
+		for (int x = x0; x < x1; x++) for (int z = z0; z < z1; z++) all.addAll(column(x, z));
+		return all;
+	}
+
 	/** The place to stand at or under that point, looked for a little way round it too. Null if there's none. */
 	Spot spot(double x, double y, double z) {
 		int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
@@ -181,6 +190,11 @@ final class BotPaths implements Solids {
 		return known;
 	}
 
+	/** Every place someone gets to straight from that one: to check a map with. */
+	List<Spot> next(Spot s) {
+		return ways(s).stream().map(Way::to).toList();
+	}
+
 	private List<Way> waysFrom(Spot s) {
 		var ways = new ArrayList<Way>();
 		boolean edge = false;
@@ -193,7 +207,7 @@ final class BotPaths implements Solids {
 				if (up < -DROP || up > HIGH) continue;
 				if (up <= STEP) {
 					any = true;
-					if (!clear(to.x, to.z, to.floor + (up < -STEP ? 0 : STEP), Math.max(s.floor, to.floor) + 1.7)) continue;
+					if (!clear(to.x, to.z, up < -STEP ? Math.ceil(to.floor - 0.01) : to.floor + STEP, Math.max(s.floor, to.floor) + 1.7)) continue;
 					ways.add(new Way(to, false, (across ? 1.41 : 1) + Math.max(0, -up - 1) * 0.3));
 				} else if (!across && clear(s.x, s.z, s.floor + STEP, to.floor + 1.7)) ways.add(new Way(to, true, up <= CLIMB ? 3 : 6));
 			}
@@ -214,6 +228,8 @@ final class BotPaths implements Solids {
 	/** Whether there's nothing but air between, and nothing to stand on: that would be walked. */
 	private boolean over(Spot s, Spot to, double far) {
 		double most = Math.max(s.floor, to.floor);
+		// Not through a roof over it.
+		if (!clear(to.x, to.z, Math.ceil(to.floor - 0.01), most + 1.7)) return false;
 		int gap = 0;
 		for (double d = 0.5; d < far; d += 0.5) {
 			int x = (int) Math.floor(s.x + 0.5 + (to.x - s.x) * d / far), z = (int) Math.floor(s.z + 0.5 + (to.z - s.z) * d / far);
@@ -251,8 +267,8 @@ final class BotPaths implements Solids {
 		void go(int most) {
 			for (int i = 0; path == null && i < most; i++) {
 				var next = open.poll();
-				if (next == null || ++looked > 15_000 || next.at.key() == goal.key()) {
-					finish(next == null || looked > 15_000 ? nearest : next.at);
+				if (next == null || ++looked > MOST || next.at.key() == goal.key()) {
+					finish(next == null || looked > MOST ? nearest : next.at);
 					return;
 				}
 				if (!done.add(next.at.key())) continue;

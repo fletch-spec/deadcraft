@@ -88,7 +88,7 @@ final class CityFinds {
 	private boolean busy(Pos p, int far) {
 		if (c.kept(p.x(), p.z()) && p.y() < 4 && p.y() > -5) return true;
 		for (var place : places) {
-			double at = place.kind().equals("boss") ? place.number("half", 12) + 2 : place.kind().equals("district") || place.kind().equals("roof") ? 0 : far;
+			double at = place.kind().equals("boss") ? place.number("half", 12) + 2 : place.kind().equals("district") || place.kind().equals("roof") ? 2 : far;
 			if (Math.abs(place.at().y() - p.y()) < 5 && Math.max(Math.abs(place.at().x() - p.x()), Math.abs(place.at().z() - p.z())) < at) return true;
 		}
 		return false;
@@ -107,7 +107,11 @@ final class CityFinds {
 	private boolean beside(Pos p) {
 		int walls = 0;
 		for (int[] s : SIDES) if (b.full(p.x() + s[0], p.y(), p.z() + s[1])) walls++;
-		return walls == 1 || walls == 2;
+		if (walls != 1 && walls != 2) return false;
+		// Not on a window sill or a ledge.
+		int floor = 0;
+		for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) if (stands(p.x() + x, p.y(), p.z() + z)) floor++;
+		return floor >= 5;
 	}
 
 	private static int index(int x, int y, int z) {

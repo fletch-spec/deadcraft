@@ -148,6 +148,11 @@ final class CityHouses {
 				case MANSARD -> mansard(h);
 			}
 		}
+		// Where a neighbour's roof comes up in front of a window there'd be a hole to fall into.
+		for (var h : houses) for (int[] side : SIDES) {
+			var f = b.new Face(h.x0, h.y, h.z0, h.x1, h.z1, side[0], side[1]);
+			for (int u = 0; u < f.wide; u++) for (int up = 0; up < h.high; up++) if (!f.air(u, up, 1)) shut(h, f, u, up);
+		}
 		for (var h : houses) corner(h);
 		ways();
 	}
@@ -422,10 +427,21 @@ final class CityHouses {
 			for (int a = u; a <= u + 6; a++) floor &= !hidden(f, a, 0) && !f.air(a, -1, 1) && !f.air(a, -1, 2);
 			if (!floor) continue;
 			f.box(u - 1, 0, 1, u + 7, h.high + 2, 2, null);
+			// Nobody gets out of a window or a door behind them.
+			for (int a = u - 1; a <= u + 7; a++) for (int up = 0; up < h.high; up++) shut(h, f, a, up);
 			escape(f, u, h.high, h.look.flat ? WORN : SMOOTH, h.look.flat ? "waxed_weathered_copper_grate" : "waxed_oxidized_copper_grate");
 			return true;
 		}
 		return false;
+	}
+
+	/** Fills the hollow of a window or a door, if there's one. */
+	private static void shut(House h, Face f, int u, int up) {
+		if (!f.air(u, up, 0)) return;
+		String in = f.get(u, up, -1);
+		boolean window = in != null && in.endsWith("_pane");
+		f.set(u, up, 0, window ? in : h.look.wall.at(u, up, 0));
+		if (window) f.set(u, up, -1, f.get(u, up, -2));
 	}
 
 	/** Stairs to and fro up a wall, 7 blocks along it and 2 deep, a landing every 3 blocks up. */

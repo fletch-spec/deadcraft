@@ -18,7 +18,7 @@ final class CityBlocks {
 	private static final String[] NAMES = {"north", "east", "south", "west"};
 	/** What doesn't fill its block: nothing joins on to it, and nothing hides behind it. */
 	private static final Pattern THIN = Pattern.compile("(.*_)?(slab|stairs|wall|fence|pane|bars|candle|chain|rail|carpet|button|trapdoor|skull|head|rod|torch|sign|banner|cluster|bud|leaves|roots|statue|grate)|air|(soul_|.*copper_)?lantern|light|barrier|glass|.*_glass|"
-		+ "potted_.*|flower_pot|short_grass|fern|.*bush|cobweb|lectern|enchanting_table|anvil|bell|chest|cauldron|end_portal_frame|leaf_litter|decorated_pot|conduit|stonecutter|grindstone|pale_hanging_moss|dragon_egg|heavy_core");
+		+ "potted_.*|flower_pot|short_grass|fern|.*bush|.*shrub|.*eyeblossom|cobweb|lectern|enchanting_table|anvil|bell|chest|cauldron|end_portal_frame|leaf_litter|decorated_pot|conduit|stonecutter|grindstone|pale_hanging_moss|dragon_egg|heavy_core");
 
 	/** Ways to pick a block by its place, so walls aren't all of one. */
 	interface Paint {
@@ -232,6 +232,10 @@ final class CityBlocks {
 
 		void add(int u, int h, int d, String block) {
 			CityBlocks.this.add(x(u, d), y + h, z(u, d), block);
+		}
+
+		String get(int u, int h, int d) {
+			return CityBlocks.this.get(x(u, d), y + h, z(u, d));
 		}
 
 		boolean air(int u, int h, int d) {

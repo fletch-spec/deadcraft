@@ -336,7 +336,6 @@ final class CityNorth {
 		b.box(32, HILL, -103, 42, HILL + 5, -93, DARK);
 		b.box(31, HILL + 6, -104, 43, HILL + 6, -92, TILE.low());
 		b.box(34, HILL + 6, -101, 40, HILL + 7, -95, "deepslate_tiles");
-		for (int x = 34; x <= 40; x++) for (int z = -101; z <= -95; z++) b.set(x, HILL + 8, z, TILE.low());
 		var f = b.new Face(32, HILL, -103, 42, -93, 0, 1);
 		f.box(4, 0, -4, 6, 3, 0, null);
 		f.box(4, 0, -4, 6, 0, -4, "chiseled_deepslate");
@@ -344,6 +343,6 @@ final class CityNorth {
 		for (int u : new int[] {1, 9}) f.box(u, 0, 1, u, 5, 1, "polished_deepslate");
 		b.box(32, HILL, -106, 34, HILL + 1, -104, DARK);
 		b.box(35, HILL, -106, 36, HILL + 3, -104, DARK);
-		c.roof("House of the Dead", 37, HILL + 9, -98, 6);
+		c.roof("House of the Dead", 37, HILL + 8, -98, 6);
 	}
 }

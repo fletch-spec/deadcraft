@@ -28,7 +28,8 @@ final class CityUnder {
 	}
 
 	private void wall(int x, int y, int z, Paint paint) {
-		if (!dug.get(index(x, y, z))) b.set(x, y, z, paint.at(x, y, z));
+		// The streets stay as they are.
+		if (!dug.get(index(x, y, z)) && y < Math.floorDiv(c.level(x, z), 2) - 1) b.set(x, y, z, paint.at(x, y, z));
 	}
 
 	private void dig(int x, int y, int z) {
@@ -113,18 +114,34 @@ final class CityUnder {
 		stairs(84, -7, 57, 0, 1, 5, 7, -1);
 		// From the quays straight down into the chamber.
 		for (int side = -1; side <= 1; side += 2) {
-			int z = side < 0 ? -18 : 17, x = side < 0 ? 30 : -31;
-			room(Math.min(x, x + side * -4), -3, Math.min(z - 1, side < 0 ? -14 : 12), Math.max(x, x + side * -4), Math.max(z + 1, side < 0 ? -13 : 13), 3);
-			// Down towards the middle: 13 steps.
-			stairs(x - (side < 0 ? 13 : -13), DEEP, side < 0 ? z - 1 : z + 1, side < 0 ? 1 : -1, 0, 3, 13, 99);
-			if (side < 0) room(10, DEEP, z - 1, 16, z + 1, 5);
-			else room(-17, DEEP, z - 1, -11, z + 1, 5);
-			if (side < 0) room(10, DEEP, -16, 12, -14, 5);
-			else room(-13, DEEP, 13, -11, 15, 5);
+			int z = side < 0 ? -17 : 16, x = side < 0 ? 30 : -31;
+			room(Math.min(x, x - side * 4), -5, Math.min(z, side < 0 ? -19 : 13), Math.max(x, x - side * 4), Math.max(z, side < 0 ? -14 : 18), 4);
+			// In from the quay, two steps down.
+			for (int a = 0; a < 5; a++) {
+				int at = x - side * a, wall = side < 0 ? -13 : 12;
+				dig(at, -3, wall);
+				dig(at, -2, wall);
+				b.set(at, -5, wall + side, "deepslate_tiles");
+				b.set(at, -4, wall + side, CityHouses.TILE.up(0, -side));
+				b.set(at, -5, wall + 2 * side, CityHouses.TILE.up(0, -side));
+			}
+			stairs(x + side * 11, DEEP, z + side, -side, 0, 3, 11, 99);
+			room(side < 0 ? 10 : -19, DEEP, z - 2, side < 0 ? 18 : -11, z + 2, 5);
+			room(side < 0 ? 10 : -13, DEEP, side < 0 ? -16 : 13, side < 0 ? 12 : -11, side < 0 ? -14 : 15, 5);
 		}
 		crypt();
 		baths();
 		lights();
+		fill();
+	}
+
+	/** Earth between what's dug and the streets, so there's no hollow to get stuck in. */
+	private void fill() {
+		for (int x = -HALF + 1; x < HALF - 1; x++) for (int z = -HALF + 1; z < HALF - 1; z++) {
+			int low = 99;
+			for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int y = DEEP - 1; y < low && y < 0; y++) if (dug.get(index(x + dx, y, z + dz))) low = y;
+			for (int y = low - 1; y < Math.floorDiv(c.level(x, z), 2) - 1; y++) if (!dug.get(index(x, y, z))) b.add(x, y, z, "deepslate");
+		}
 	}
 
 	private void chamber() {

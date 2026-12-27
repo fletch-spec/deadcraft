@@ -35,9 +35,9 @@ final class CityWest {
 	/** The park's ground: a field, paths, and hills towards the edges, in half steps. */
 	private static void park(City c) {
 		for (int x = PX0; x <= PX1; x++) for (int z = PZ0; z <= PZ1; z++) {
-			double edge = Math.min(Math.min(x - PX0, PZ1 - z), 40), west = Math.max(0, 1 - edge / 26);
-			double rough = 0.5 + 0.5 * Math.sin(x * 0.13 + 1) * Math.cos(z * 0.11), away = Math.max(Math.abs(x - FX), Math.abs(z - FZ)) - FIELD_HALF - 3;
-			int halves = (int) Math.round(Math.max(0, Math.min(west * 13 * (0.55 + 0.45 * rough), away * 1.2)));
+			double away = Math.max(Math.abs(x - FX), Math.abs(z - FZ)) - FIELD_HALF - 3;
+			// Two level places in the hills, for what lives there.
+			int halves = Math.hypot(x + 152, z - 78) < 6 ? hill(-152, 78) / 2 * 2 : Math.hypot(x + 154, z - 104) < 4 ? hill(-154, 104) / 2 * 2 : hill(x, z);
 			boolean path = path(x, z);
 			if (path && halves < 3) halves = 0;
 			c.level(x, z, x, z, halves, path ? PATH : away <= 0 ? FIELD : LAWN);
@@ -49,6 +49,13 @@ final class CityWest {
 			else if (d < 13) c.level(x, z, x, z, -1, mix(0.4, "mossy_stone_bricks", "mossy_cobblestone"));
 			else if (d < 15) c.level(x, z, x, z, 0, PATH);
 		}
+	}
+
+	/** How high the ground is there, in half blocks. */
+	private static int hill(int x, int z) {
+		double edge = Math.min(Math.min(x - PX0, PZ1 - z), 40), west = Math.max(0, 1 - edge / 26);
+		double rough = 0.5 + 0.5 * Math.sin(x * 0.13 + 1) * Math.cos(z * 0.11), away = Math.max(Math.abs(x - FX), Math.abs(z - FZ)) - FIELD_HALF - 3;
+		return (int) Math.round(Math.max(0, Math.min(west * 13 * (0.55 + 0.45 * rough), away * 1.2)));
 	}
 
 	private static boolean path(int x, int z) {
@@ -69,12 +76,12 @@ final class CityWest {
 		c.place("boss", FX, 0, FZ, "name", "dragon", "half", FIELD_HALF, "high", 34);
 		c.place("camp", -146, 0, -57, "strength", 1, "radius", 9);
 		c.place("camp", -84, 0, -112, "strength", 2, "radius", 8);
-		c.place("camp", -101, 1, -84, "strength", 3, "radius", 8);
+		c.place("camp", -101, -1, -84, "strength", 3, "radius", 8);
 		c.place("camp", -88, 0, 2, "strength", 3, "radius", 10);
-		c.place("camp", -152, 0, 78, "strength", 1, "radius", 9);
+		c.place("camp", -152, hill(-152, 78) / 2, 78, "strength", 1, "radius", 9);
 		c.place("camp", -76, 0, 134, "strength", 1, "radius", 8);
 		c.place("camp", -80, 0, 66, "strength", 2, "radius", 7);
-		c.place("urn", -150, 0, 84);
+		c.place("urn", -154, hill(-154, 104) / 2, 104);
 		c.place("urn", -124, 0, -57);
 		c.place("dropoff", -90, 0, 14, "name", "Drowned Steps");
 		c.machine(-101, 2, -101);
@@ -243,7 +250,8 @@ final class CityWest {
 		// Standing stones round the field, some with a stone across.
 		for (int i = 0; i < 16; i++) {
 			double a = Math.toRadians(22.5 * i + 8);
-			int x = FX + (int) Math.round(31.5 * Math.cos(a)), z = FZ + (int) Math.round(31.5 * Math.sin(a)), y = Math.floorDiv(c.level(x, z) + 1, 2);
+			double r = 28 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+			int x = FX + (int) Math.round(r * Math.cos(a)), z = FZ + (int) Math.round(r * Math.sin(a)), y = Math.floorDiv(c.level(x, z) + 1, 2);
 			int high = 5 + i * 7 % 3;
 			b.box(x, y - 1, z, x + 1, y + high - 1, z + 1, mix(0.4, "polished_deepslate", "deepslate", "cobbled_deepslate"));
 			b.set(x, y + 3, z, i % 2 == 0 ? "crying_obsidian" : "chiseled_deepslate");
@@ -285,7 +293,7 @@ final class CityWest {
 		var trees = new java.util.ArrayList<int[]>();
 		for (int i = 0; i < 1500 && trees.size() < 95; i++) {
 			int x = PX0 + 4 + (int) (CityBlocks.chance(i, 1, 7) * (PX1 - PX0 - 8)), z = PZ0 + 5 + (int) (CityBlocks.chance(i, 2, 7) * (PZ1 - PZ0 - 8)), y = Math.floorDiv(c.level(x, z) + 1, 2);
-			if (c.level(x, z) < 0 || path(x, z) || path(x + 2, z) || path(x, z + 2) || path(x - 2, z) || path(x, z - 2) || Math.max(Math.abs(x - FX), Math.abs(z - FZ)) < 34 || Math.hypot(x + 97, z - 56) < 9) continue;
+			if (c.level(x, z) < 0 || path(x, z) || path(x + 2, z) || path(x, z + 2) || path(x - 2, z) || path(x, z - 2) || Math.max(Math.abs(x - FX), Math.abs(z - FZ)) < 34 || Math.hypot(x + 97, z - 56) < 9 || Math.hypot(x + 152, z - 78) < 8 || Math.hypot(x + 154, z - 104) < 5) continue;
 			boolean room = true;
 			for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) for (int h = 2; h < 9; h += 3) room &= b.air(x + dx, y + h, z + dz);
 			if (!room || trees.stream().anyMatch(t -> Math.hypot(t[0] - x, t[1] - z) < 6)) continue;
@@ -356,6 +364,7 @@ final class CityWest {
 		var b = c.b;
 		int x0 = -157, x1 = -143, z0 = 143, z1 = 157, y = 3;
 		for (int x = x0 - 3; x <= x1 + 3; x++) for (int z = z0 - 3; z <= z1 + 3; z++) {
+			if (x >= FX - FIELD_HALF && z <= FZ + FIELD_HALF) continue;
 			b.box(x, -2, z, x, y - 1, z, "mossy_stone_bricks");
 			b.clear(x, y, z, x, y + 14, z);
 		}
@@ -381,7 +390,7 @@ final class CityWest {
 			}
 		}
 		b.box(x1 + 2, y, 155, x1 + 3, y + 1, 157, "mossy_stone_bricks");
-		b.box(x1 + 2, y, 158, x1 + 3, y + 3, 159, "mossy_stone_bricks");
+		b.box(x1 + 2, y, 158, x1 + 3, y + 4, 159, "mossy_stone_bricks");
 		c.roof("Mausoleum", -150, y + 9, 150, 7);
 	}
 }

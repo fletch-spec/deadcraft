@@ -27,8 +27,8 @@ final class CityEast {
 		h.taken(66, 24, 111, 50, 8);
 		h.row(62, -166, 83, -102, 0, 12, 15, City.WORK);
 		h.row(62, -95, 83, -24, 0, 12, 15, City.WORK);
-		h.row(120, 24, 166, 46, 0, 9, 15, City.WORK);
-		h.row(96, 159, 166, 166, 0, 9, 9, City.WORK);
+		h.row(120, 24, 167, 46, 0, 9, 15, City.WORK);
+		h.row(96, 159, 167, 167, 0, 9, 9, City.WORK);
 	}
 
 	static void build(City c) {
@@ -50,12 +50,12 @@ final class CityEast {
 		c.place("camp", 99, 0, -138, "strength", 1, "radius", 9);
 		c.place("camp", 142, -4, -40, "strength", 2, "radius", 10);
 		c.place("camp", 90, -7, 51, "strength", 3, "radius", 7);
-		c.place("camp", 89, 0, 37, "strength", 2, "radius", 9);
+		c.place("camp", 78, 0, 37, "strength", 2, "radius", 9);
 		c.place("camp", 148, 0, 60, "strength", 1, "radius", 8);
 		c.place("camp", 76, 0, 128, "strength", 1, "radius", 8);
 		c.place("camp", 106, -4, 0, "strength", 2, "radius", 7);
 		c.place("urn", 140, 0, -57);
-		c.place("urn", 100, 0, 148);
+		c.place("urn", 92, 0, 152);
 		c.place("dropoff", 98, 0, -112, "name", "Crane Quay");
 		c.machine(126, 3, -92);
 		c.machine(151, 0, -104);
@@ -195,20 +195,20 @@ final class CityEast {
 		}
 		b.box(cx + 7, 2, -89, cx + 8, 2, -87, "spruce_planks");
 		// The house at the stern, its bridge on top, and the funnel.
-		b.box(cx - 4, deck, -80, cx + 4, deck + 2, -70, "white_concrete");
-		b.box(cx - 5, deck + 3, -81, cx + 5, deck + 3, -69, "spruce_planks");
-		b.box(cx - 3, deck + 4, -79, cx + 3, deck + 6, -74, "white_concrete");
-		b.box(cx - 4, deck + 7, -80, cx + 4, deck + 7, -73, "smooth_quartz_slab[type=bottom]");
-		for (int x = cx - 3; x <= cx + 3; x++) for (int z = -79; z <= -74; z++) if (x == cx - 3 || x == cx + 3 || z == -79) b.set(x, deck + 5, z, Math.floorMod(x + z, 3) == 0 ? "white_concrete" : "ochre_froglight");
+		b.box(cx - 4, deck, -80, cx + 4, deck + 1, -70, "white_concrete");
+		b.box(cx - 4, deck + 2, -81, cx + 4, deck + 2, -69, "spruce_planks");
+		b.box(cx - 3, deck + 3, -79, cx + 3, deck + 5, -74, "white_concrete");
+		b.box(cx - 4, deck + 6, -80, cx + 4, deck + 6, -73, "smooth_quartz_slab[type=bottom]");
+		for (int x = cx - 3; x <= cx + 3; x++) for (int z = -79; z <= -74; z++) if (x == cx - 3 || x == cx + 3 || z == -79) b.set(x, deck + 4, z, Math.floorMod(x + z, 3) == 0 ? "white_concrete" : "ochre_froglight");
 		for (int x = cx - 4; x <= cx + 4; x += 8) for (int z = -78; z <= -72; z += 3) b.set(x, deck + 1, z, City.LAMP);
-		b.disc(cx, -71, 1.8, deck + 4, deck + 11, (x, y, z) -> y == deck + 9 ? "red_concrete" : y == deck + 11 ? "black_concrete" : HULL.at(x, y, z));
-		for (int side = -1; side <= 1; side += 2) for (int i = 0; i < 4; i++) for (int w = 0; w < 1; w++) {
-			b.set(cx + side * 5, deck + i, -85 + i, CityHouses.SPRUCE.up(0, 1));
-			b.set(cx + side * 4, deck + i, -85 + i, CityHouses.SPRUCE.up(0, 1));
+		b.disc(cx, -71, 1.8, deck + 3, deck + 11, (x, y, z) -> y == deck + 9 ? "red_concrete" : y == deck + 11 ? "black_concrete" : HULL.at(x, y, z));
+		for (int side = -1; side <= 1; side += 2) for (int i = 0; i < 3; i++) {
+			b.set(cx + side * 5, deck + i, -84 + i, CityHouses.SPRUCE.up(0, 1));
+			b.set(cx + side * 4, deck + i, -84 + i, CityHouses.SPRUCE.up(0, 1));
 		}
-		b.box(cx - 5, deck + 4, -76, cx - 4, deck + 5, -75, "waxed_weathered_copper");
-		b.set(cx - 5, deck + 4, -77, "waxed_weathered_copper");
-		b.set(cx - 4, deck + 4, -77, "waxed_weathered_copper");
+		b.box(cx - 5, deck + 3, -76, cx - 4, deck + 4, -75, "waxed_weathered_copper");
+		b.set(cx - 5, deck + 3, -77, "waxed_weathered_copper");
+		b.set(cx - 4, deck + 3, -77, "waxed_weathered_copper");
 		// Holds and masts.
 		for (int z : new int[] {-104, -96}) {
 			b.box(cx - 2, deck, z, cx + 2, deck, z + 4, "polished_deepslate");
@@ -218,7 +218,7 @@ final class CityEast {
 		b.box(cx - 4, deck + 10, -99, cx + 4, deck + 10, -99, "stripped_dark_oak_log[axis=x]");
 		for (int side = -1; side <= 1; side += 2) b.set(cx + side * 4, deck + 9, -99, "soul_lantern[hanging=true]");
 		b.set(cx, deck + 15, -99, "soul_lantern");
-		c.roof("The Marrowmere", cx, deck + 4, -82, 9);
+		c.roof("The Marrowmere", cx, deck + 3, -81, 9);
 	}
 
 	/** At the north end of the quay, with a clock. */
@@ -506,7 +506,7 @@ final class CityEast {
 		b.box(128, 0, 56, 135, 3, 61, "bricks");
 		b.box(128, 4, 56, 135, 6, 61, "dark_oak_planks");
 		b.walls(128, 5, 56, 135, 5, 61, 1, (x, y, z) -> (x + z) % 3 == 0 ? "dark_oak_planks" : "ochre_froglight");
-		b.box(127, 7, 55, 136, 7, 62, "deepslate_tile_slab[type=bottom]");
+		b.box(127, 7, 55, 136, 7, 62, "deepslate_tiles");
 		b.box(136, 0, 57, 137, 1, 60, PLANKS);
 		b.box(136, 2, 57, 137, 3, 58, PLANKS);
 		b.box(136, 4, 57, 136, 5, 57, PLANKS);
