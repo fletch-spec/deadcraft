@@ -2,20 +2,32 @@ package dev.deadcraft.server;
 
 import dev.deadcraft.server.match.City;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.DataLayer;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
  * The city going up, a slice every tick so nobody notices: a million blocks and more, in 460 chunks that mostly have to be made first. Those load by
- * themselves; none is waited for. One at a time, and only one city.
+ * themselves; none is waited for. Its light comes last and all at once: Minecraft's own way, a check for every block, takes many minutes for so much.
+ * One at a time, and only one city.
  */
 final class CityBuilding {
 	/** Of each tick, nanoseconds: a tick has 50 ms, and the rest of the server wants some. */
@@ -38,7 +50,8 @@ final class CityBuilding {
 	private final List<ChunkPos> chunks;
 	private final ArenaWorld.States states = new ArenaWorld.States();
 	private final long began = System.nanoTime();
-	private int asked, looked, chunk, column, ticks;
+	private int asked, looked, chunk, column, darkened, lit, ticks;
+	private CompletableFuture<?> dark, light;
 	private long longest, spent;
 
 	private CityBuilding(ArenaWorld arena, City city, Consumer<String> done) {
@@ -63,7 +76,7 @@ final class CityBuilding {
 
 	/** Starts, or starts again. {@code done} hears what went wrong, or null, when it's over. */
 	static void begin(ArenaWorld arena, City city, Consumer<String> done) {
-		if (held != arena) release();
+		if (held != null && !held.origin().equals(arena.origin())) release();
 		held = arena;
 		now = new CityBuilding(arena, city, done);
 	}
@@ -83,7 +96,7 @@ final class CityBuilding {
 
 	private int percent() {
 		// Looking whether there's room is quick once a chunk is there, so making the chunks counts for a third.
-		return (looked + chunk * 2) * 100 / (chunks.size() * 3);
+		return Math.min(99, (looked + chunk * 2) * 100 / (chunks.size() * 3));
 	}
 
 	static void clear() {
@@ -132,22 +145,82 @@ final class CityBuilding {
 		if (looked == chunks.size() && city != null) {
 			if (chunk == 0 && column == 0) arena.startedCity();
 			while (chunk < chunks.size() && System.nanoTime() - start < SLICE) {
-				arena.column(city, states, chunks.get(chunk).getMinBlockX() + (column & 15), chunks.get(chunk).getMinBlockZ() + (column >> 4));
+				fill(source.getChunkNow(chunks.get(chunk).x(), chunks.get(chunk).z()), column & 15, column >> 4);
 				if (++column < 256) continue;
 				column = 0;
 				chunk++;
 			}
+			if (chunk == chunks.size()) shine(level, start);
 		}
 		long took = System.nanoTime() - start;
 		longest = Math.max(longest, took);
 		spent += took;
-		if (looked == chunks.size() && (city == null || chunk == chunks.size())) {
+		if (looked == chunks.size() && (city == null || light != null && light.isDone())) {
+			if (city != null) show(level);
 			if (city != null) DhgServer.LOG.info("Deadcraft: the city took {} ms, {} ticks; at most {} ms of one, {} ms in all", (System.nanoTime() - began) / 1_000_000, ticks, longest / 1_000_000, spent / 1_000_000);
 			end(null);
 		} else if (ticks % 20 == 0) {
 			var said = Component.literal(said()).withStyle(ChatFormatting.GRAY);
 			for (var player : level.getServer().getPlayerList().getPlayers()) player.sendOverlayMessage(said);
 		}
+	}
+
+	/** One column of a chunk, into its sections as they are: nobody has to hear of each block, and nothing next to it changes. */
+	private void fill(LevelChunk to, int cx, int cz) {
+		var from = arena.layout().from();
+		var end = arena.layout().to();
+		int wx = to.getPos().getBlockX(cx), wz = to.getPos().getBlockZ(cz), x = wx - arena.origin().getX(), z = wz - arena.origin().getZ();
+		if (x < from.x() || x >= end.x() || z < from.z() || z >= end.z()) return;
+		for (int y = from.y(); y < end.y(); y++) {
+			int wy = arena.origin().getY() + y;
+			var section = to.getSection(to.getSectionIndex(wy));
+			var now = section.getBlockState(cx, wy & 15, cz);
+			var next = states.of(city.block(x, y, z));
+			if (now == next) continue;
+			if (more(now) || more(next)) arena.level().setBlock(new BlockPos(wx, wy, wz), next, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
+			else section.setBlockState(cx, wy & 15, cz, next, false);
+		}
+	}
+
+	/** Whether Minecraft keeps more about it than the block. */
+	private static boolean more(BlockState state) {
+		return state.hasBlockEntity() || PoiTypes.hasPoi(state);
+	}
+
+	/** All its light, made afresh as for a new chunk: first every chunk goes dark, then each one's sky and lamps shine, so none shines into one that isn't there yet. */
+	private void shine(ServerLevel level, long start) {
+		var engine = level.getChunkSource().getLightEngine();
+		int low = SectionPos.blockToSectionCoord(arena.at(arena.layout().from()).getY()) - 1, high = SectionPos.blockToSectionCoord(arena.at(arena.layout().to()).getY()) + 1;
+		for (; darkened < chunks.size() && System.nanoTime() - start < SLICE; darkened++) {
+			var pos = chunks.get(darkened);
+			var c = level.getChunkSource().getChunkNow(pos.x(), pos.z());
+			Heightmap.primeHeightmaps(c, EnumSet.of(Heightmap.Types.WORLD_SURFACE, Heightmap.Types.OCEAN_FLOOR, Heightmap.Types.MOTION_BLOCKING, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES));
+			c.initializeLightSources();
+			c.markUnsaved();
+			for (int y = low; y <= high; y++) {
+				var at = SectionPos.of(pos, y);
+				if (y >= level.getMinSectionY() && y <= level.getMaxSectionY()) engine.updateSectionStatus(at, c.getSection(c.getSectionIndexFromSectionY(y)).hasOnlyAir());
+				for (var layer : LightLayer.values()) engine.queueSectionData(layer, at, new DataLayer());
+			}
+		}
+		if (darkened < chunks.size()) return;
+		// Darkness only comes over a chunk at the end of a round of the light's own thread: whatever shone in the same round would be gone again.
+		if (dark == null) dark = settled(engine);
+		if (!dark.isDone()) return;
+		for (; lit < chunks.size() && System.nanoTime() - start < SLICE; lit++) engine.propagateLightSources(chunks.get(lit));
+		if (lit == chunks.size() && light == null) light = settled(engine);
+	}
+
+	/** Done when all that's been asked of the light so far is. */
+	private CompletableFuture<?> settled(ThreadedLevelLightEngine engine) {
+		return CompletableFuture.allOf(chunks.stream().map(c -> engine.waitForPendingTasks(c.x(), c.z())).toArray(CompletableFuture[]::new));
+	}
+
+	/** Whoever was near while it went up gets it whole. */
+	private void show(ServerLevel level) {
+		var source = level.getChunkSource();
+		for (var pos : chunks) for (var player : source.chunkMap.getPlayers(pos, false))
+			player.connection.send(new ClientboundLevelChunkWithLightPacket(source.getChunkNow(pos.x(), pos.z()), source.getLightEngine(), null, null));
 	}
 
 	private void end(String problem) {

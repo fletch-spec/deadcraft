@@ -74,11 +74,13 @@ public final class PlayCity implements ClientModInitializer {
 		}
 		switch (step) {
 			case "wait" -> {
+				if (t == 5) say(mc, "gamerule send_command_feedback false");
 				if (t == 1) {
 					mc.options.enableVsync().set(false);
 					mc.options.framerateLimit().set(260);
 					mc.options.inactivityFpsLimit().set(InactivityFpsLimit.MINIMIZED);
 					mc.options.guiScale().set(Integer.getInteger("deadcraft.scale", 2));
+					if (Boolean.getBoolean("deadcraft.big")) mc.getWindow().setWindowed(1920, 1080);
 					mc.resizeGui();
 				}
 				for (long tick : server.getTickTimesNanos()) if (t > 100) longest = Math.max(longest, tick);
@@ -115,9 +117,9 @@ public final class PlayCity implements ClientModInitializer {
 				if (NightFog.on() && NightFog.blocks() < 60) next("fight");
 			}
 			case "fight" -> {
-				// All six in the square before the cathedral, the busiest there is.
-				if (in == 1) for (int i = 1; i <= 5; i++) say(mc, "tp Bot" + i + " " + (X - 12 + i * 4) + " " + (Y + 1) + " " + (Z - 30 - i % 2 * 5));
-				if (in == 1) say(mc, "tp @s " + X + " " + (Y + 1) + " " + (Z - 22) + " 180 -5");
+				// All six before the cathedral, where the most is in sight.
+				if (in == 1) for (int i = 1; i <= 5; i++) say(mc, "tp Bot" + i + " " + (X - 9 + i * 3) + " " + (Y + 6) + " " + (Z - 46 - i % 2 * 3));
+				if (in == 1) say(mc, "tp @s " + X + " " + (Y + 6) + " " + (Z - 38) + " 180 -5");
 				if (in > 20 && in % 20 == 0) frames.add(mc.getFps());
 				if (in % 100 == 0) shot(mc, "3-fight" + in);
 				if (in == 130) KeyMapping.set(map(), true);

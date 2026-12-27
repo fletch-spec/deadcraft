@@ -62,6 +62,7 @@ public final class City implements Plan {
 		lobby = new CityLobby(b);
 		b.join();
 		new CityFinds(this, starts, chests, places, kept).find();
+		CityLight.shine(b, HALF);
 	}
 
 	@Override

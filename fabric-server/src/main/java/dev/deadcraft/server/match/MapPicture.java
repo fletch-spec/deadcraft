@@ -25,7 +25,7 @@ public final class MapPicture {
 		for (int i = 0; i < top.length; i++) {
 			int x = x0 + i % wide, z = z0 + i / wide, y = l.to().y() - 1;
 			String block = null;
-			while (y >= l.from().y() && (block = plan.block(x, y, z)) == null) y--;
+			while (y >= l.from().y() && ((block = plan.block(x, y, z)) == null || CityLight.is(block))) y--;
 			top[i] = block == null ? NONE : y;
 			water[i] = block != null && block.contains("waterlogged=true") && block.contains("barrier");
 			own[i] = block == null ? 0 : colour.applyAsInt(block);

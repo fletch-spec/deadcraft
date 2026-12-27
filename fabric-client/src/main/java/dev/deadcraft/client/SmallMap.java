@@ -32,7 +32,8 @@ final class SmallMap {
 
 	static void register() {
 		KeyMappingHelper.registerKeyMapping(KEY);
-		HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Identifier.fromNamespaceAndPath("deadcraft", "map"), (g, delta) -> draw(g));
+		// Over the chat.
+		HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.fromNamespaceAndPath("deadcraft", "map"), (g, delta) -> draw(g));
 	}
 
 	static void set(Payloads.Ground now) {
@@ -60,8 +61,9 @@ final class SmallMap {
 		double x = mc.player.getX() - ground.x(), z = mc.player.getZ() - ground.z();
 		if (x < -OFF || z < -OFF || x > ground.wide() + OFF || z > ground.deep() + OFF) return;
 		if (KEY.isDown()) {
-			int size = Math.min(g.guiWidth(), g.guiHeight()) - 36, wide = ground.wide() >= ground.deep() ? size : size * ground.wide() / ground.deep(), deep = size * ground.deep() / Math.max(ground.wide(), ground.deep());
-			new View(g, (g.guiWidth() - wide) / 2, (g.guiHeight() - deep) / 2 + 4, wide, deep, 0, 0, (double) wide / ground.wide()).draw(mc, true);
+			// Under the boss bar.
+			int size = Math.min(g.guiWidth() - 12, g.guiHeight() - 42), wide = ground.wide() >= ground.deep() ? size : size * ground.wide() / ground.deep(), deep = size * ground.deep() / Math.max(ground.wide(), ground.deep());
+			new View(g, (g.guiWidth() - wide) / 2, 36, wide, deep, 0, 0, (double) wide / ground.wide()).draw(mc, true);
 			return;
 		}
 		// The boss bar in the middle is 182 wide; a narrow screen has little beside it.

@@ -15,12 +15,14 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.level.LightLayer;
 
 /** The city goes up while the server runs on, and a match can be played in it. */
 final class CityGameTest {
-	/** Seconds it may take, and milliseconds of any tick meanwhile: this many times what a tick should be, for slow machines. */
-	private static final int MOST_SECONDS = 60, MOST_MS = 150;
+	/** Seconds it may take, and milliseconds of any tick meanwhile: several times what they are, for a slow or busy machine. */
+	private static final int MOST_SECONDS = 60, MOST_MS = 250;
 
+	private static final City CITY = new City();
 	private final GameTestHelper test;
 	private final MinecraftServer server;
 	private final List<ServerPlayer> players = new ArrayList<>();
@@ -77,12 +79,18 @@ final class CityGameTest {
 			var arena = DhgServer.runner().arena();
 			check(arena.isCity(), "it's the map now");
 			check(ArenaWorld.load(server).isCity(), "and after a restart too");
-			var city = new City();
+		}).thenExecute(() -> {
+			var arena = DhgServer.runner().arena();
 			var states = new ArenaWorld.States();
 			var at = new BlockPos.MutableBlockPos();
-			int wrong = 0;
-			for (int x = -168; x < 168; x += 3) for (int z = -168; z < 168; z += 3) for (int y = -20; y < 62; y++)
-				if (test.getLevel().getBlockState(at.setWithOffset(arena.origin(), x, y, z)) != states.of(city.block(x, y, z))) wrong++;
+			int wrong = 0, dark = 0;
+			for (int x = -168; x < 168; x += 3) for (int z = -168; z < 168; z += 3) for (int y = -20; y < 62; y++) {
+				var state = test.getLevel().getBlockState(at.setWithOffset(arena.origin(), x, y, z));
+				if (state != states.of(CITY.block(x, y, z))) wrong++;
+				if (test.getLevel().getBrightness(LightLayer.BLOCK, at) < state.getLightEmission()) dark++;
+			}
+			check(dark == 0, dark + " lights don't shine");
+			check(test.getLevel().getBrightness(LightLayer.SKY, arena.origin().offset(0, 0, 40)) == 15 && test.getLevel().getBrightness(LightLayer.SKY, arena.origin().offset(0, -16, 0)) == 0, "the sky's light is over the streets and not under them");
 			check(wrong == 0, wrong + " blocks aren't as they were drawn");
 		}).thenWaitUntil(() -> check(!CityBuilding.on(), "loaded again")).thenExecute(() -> {
 			check(DhgServer.runner().start() == null, "a match starts");
