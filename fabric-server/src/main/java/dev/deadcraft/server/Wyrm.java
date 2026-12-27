@@ -22,7 +22,7 @@ import net.minecraft.world.phys.Vec3;
  * every second swoop settles in the middle for a while and breathes at them. That's when the short guns have it.
  */
 final class Wyrm extends Bosses.Boss implements Drake.Mind {
-	private static final double SWOOP = 135, FIRE = 40, POOL = 14, BREATH = 13, POOL_WIDE = 2.6, BREATH_FAR = 11;
+	private static final double SWOOP = 95, FIRE = 30, POOL = 8, BREATH = 7, POOL_WIDE = 2.6, BREATH_FAR = 11;
 	private static final double CIRCLES = 0.62, SWOOPS = 1.05;
 	private static final int CIRCLING = 130, SETTLED = 130, POOL_TICKS = 100;
 	private static final PowerParticleOption MIST = PowerParticleOption.create(ParticleTypes.DRAGON_BREATH, 1);
@@ -36,7 +36,7 @@ final class Wyrm extends Bosses.Boss implements Drake.Mind {
 	private final Map<UUID, Integer> met = new HashMap<>();
 
 	Wyrm(MapLife life, Place p) {
-		super(life, p, "The Ender Dragon", 11, 4600, 900, BossEvent.BossBarColor.PINK);
+		super(life, p, "The Ender Dragon", 11, 4300, 900, BossEvent.BossBarColor.PINK);
 	}
 
 	@Override

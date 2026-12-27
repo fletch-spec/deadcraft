@@ -12,14 +12,14 @@ import net.minecraft.world.phys.Vec3;
 
 /** The Wither: drifts about above its square and shoots skulls that burst, hurting only heroes; from half its health it comes down and shoots three at once. */
 final class Withered extends Bosses.Walker {
-	private static final double SKULL = 42, BURST = 28, WIDE = 2.4, SKULL_SPEED = 0.95;
+	private static final double SKULL = 25, BURST = 16, WIDE = 2.4, SKULL_SPEED = 0.75;
 	private static final int APPEARS = 60;
 
 	private int nextSkull;
 	private double around;
 
 	Withered(MapLife life, Place p) {
-		super(life, p, "The Wither", 9, 4000, 750, BossEvent.BossBarColor.PURPLE);
+		super(life, p, "The Wither", 9, 3700, 750, BossEvent.BossBarColor.PURPLE);
 	}
 
 	@Override

@@ -164,9 +164,12 @@ public class MatchGameTest {
 		if (which.test("haze")) new HazeGameTest(helper).fights(play);
 		if (which.test("creatures")) new CreaturesGameTest(helper).fights(play);
 		if (which.test("bosses")) new CreaturesGameTest(helper).bosses(play);
+		if (which.test("round")) new CreaturesGameTest(helper).round(play);
+		if (which.test("cost")) new CreaturesGameTest(helper).cost(play);
+		if (which.test("pace")) new CreaturesGameTest(helper).pace(play);
 	}
 
-	@GameTest(maxTicks = 40000)
+	@GameTest(maxTicks = 200000)
 	public void matchesPlayFromLobbyToWinner(GameTestHelper helper) {
 		test = helper;
 		String only = System.getenv("DEADCRAFT_TESTS");

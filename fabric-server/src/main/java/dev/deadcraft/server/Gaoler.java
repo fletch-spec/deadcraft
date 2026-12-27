@@ -12,7 +12,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** The Warden: comes out of the ground, strikes hard close by, and its shriek goes through walls, but only the way it had made up its mind to. */
 final class Gaoler extends Bosses.Walker {
-	private static final double SMASH = 125, SHRIEK = 105, FAR = 24;
+	private static final double SMASH = 75, SHRIEK = 65, FAR = 24;
 	private static final int EMERGES = 134, CHARGES = 34, DECIDES = 24;
 
 	private int nextSmash, nextShriek;
@@ -31,7 +31,7 @@ final class Gaoler extends Bosses.Walker {
 		boolean first = left >= 1;
 		body = new Beast(EntityTypes.WARDEN, life.level, this, new Beast.Voice(SoundEvents.WARDEN_AMBIENT, SoundEvents.WARDEN_HURT, SoundEvents.WARDEN_DEATH), square(1), true, WHOLE);
 		body.setHealth((float) (left * WHOLE));
-		body.speed(0.4);
+		body.speed(0.34);
 		body.snapTo(middle, 0, 0);
 		life.add(body);
 		if (!first) return;

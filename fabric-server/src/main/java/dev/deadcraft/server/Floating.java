@@ -26,4 +26,10 @@ final class Floating extends Display.ItemDisplay {
 	public boolean shouldBeSaved() {
 		return false;
 	}
+
+	/** Nor with the player who carries it. */
+	@Override
+	public boolean saveAsPassenger(net.minecraft.world.level.storage.ValueOutput out) {
+		return false;
+	}
 }

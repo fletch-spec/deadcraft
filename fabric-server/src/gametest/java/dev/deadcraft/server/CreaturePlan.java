@@ -23,6 +23,8 @@ final class CreaturePlan implements Plan {
 		for (int x = -HALF; x < HALF; x++) for (int z = -HALF; z < HALF; z++) {
 			blocks.put(new Pos(x, -2, z), Kind.STONE);
 			blocks.put(new Pos(x, -1, z), Kind.GRASS);
+			// Nobody is to be thrown off it.
+			if (x == -HALF || x == HALF - 1 || z == -HALF || z == HALF - 1) for (int y = 0; y < 20; y++) blocks.put(new Pos(x, y, z), Kind.BARRIER);
 		}
 		String[] names = {"captain", "warden", "wither", "dragon"};
 		for (int i = 0; i < 4; i++) {

@@ -81,12 +81,16 @@ final class Bosses {
 		return bosses.getLast();
 	}
 
+	List<Boss> all() {
+		return bosses;
+	}
+
 	/** One of them; its bodies are made while someone is near, and its health is kept here. */
 	abstract static class Boss {
 		/** What its body's health is counted in, whatever it stands for: Minecraft allows no more than 1024. */
 		static final double WHOLE = 1000;
 		/** Each player more in the match makes it this much tougher. */
-		private static final double EACH = 0.6;
+		private static final double EACH = 0.7;
 		private static final double THERE = 96, GONE = 112, BAR = 48;
 		/** It goes for those this far outside its square, and only they can hurt it. */
 		static final double OUTSIDE = 10;

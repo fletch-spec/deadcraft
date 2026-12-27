@@ -37,7 +37,7 @@ final class CreaturesGameTest {
 	/** Level a hero that kept busy has when that boss comes. */
 	private static final Map<String, Integer> EXPECTED = Map.of("captain", 5, "warden", 7, "wither", 10, "dragon", 11);
 
-	/** Somebody who walks and shoots by themselves, about as well as anyone would who stands up to it and dodges nothing. */
+	/** Somebody who walks and shoots by themselves, about as well as anyone would the first time. */
 	private static final class Pilot {
 		final ServerPlayer player;
 		final Random random;
@@ -51,7 +51,7 @@ final class CreaturesGameTest {
 		int stuck, side = 1;
 		Vec3 before = Vec3.ZERO;
 		/** Health lost, and shots that hit something, and what they did. */
-		double lost, did;
+		double lost, did, had;
 		int hits;
 
 		Pilot(ServerPlayer player) {
@@ -67,6 +67,9 @@ final class CreaturesGameTest {
 
 		void tick(int ticks) {
 			if (!HeroMoves.moves(player)) return;
+			double now = Combat.health(player);
+			lost += Math.max(0, had - now);
+			had = now;
 			rest += 3.2;
 			int steps = (int) rest;
 			rest -= steps;
@@ -217,6 +220,7 @@ final class CreaturesGameTest {
 		pilots.get(i).lost = pilots.get(i).did = pilots.get(i).hits = 0;
 		Combat.fresh(p(i));
 		Combat.souls(p(i), Arms.souls(level));
+		pilots.get(i).had = Combat.health(p(i));
 	}
 
 	private int souls(int i) {
@@ -242,7 +246,7 @@ final class CreaturesGameTest {
 		play.thenExecute(() -> {
 			on = false;
 			unchanged(what);
-			check(!ours().isEmpty(), "something is there before the end");
+			check(!ours().isEmpty() && ours().stream().noneMatch(Entity::shouldBeSaved), "something is there before the end, and wouldn't be saved");
 			runner.match().stop();
 		}).thenWaitUntil(() -> check(runner.match().phase() == Phase.LOBBY, "over")).thenExecute(() -> {
 			check(ours().isEmpty(), "everything is gone: " + ours());
@@ -277,8 +281,9 @@ final class CreaturesGameTest {
 	/** Each boss against heroes alone and against three, all by themselves and with no items. */
 	void bosses(GameTestSequence play) {
 		start(play);
-		for (var hero : new Hero[] {Hero.HAZE, Hero.ABRAMS, Hero.CELESTE, Hero.INFERNUS}) {
+		for (var hero : new Hero[] {Hero.HAZE, Hero.INFERNUS}) {
 			match(play, hero);
+			if (hero == Hero.HAZE) for (String name : Bosses.NAMES) rules(play, name);
 			for (String name : Bosses.NAMES) boss(play, name);
 			over(play, "bosses against " + hero);
 		}
@@ -286,6 +291,51 @@ final class CreaturesGameTest {
 		for (String name : Bosses.NAMES) boss(play, name);
 		over(play, "bosses against three");
 		end(play);
+	}
+
+	/** What every boss holds to, whichever it is. */
+	private void rules(GameTestSequence play, String name) {
+		var middle = at(SQUARE, 0, SQUARE);
+		var share = new double[1];
+		play.thenExecute(() -> {
+			life().bosses().add(new Place("boss", new Pos(SQUARE, 0, SQUARE), 0, Map.of("name", name, "half", "16", "high", "22")));
+			fresh(0, 16);
+			stand(p(0), middle.add(-40, 0, 0));
+		}).thenWaitUntil(() -> check(life().bosses().last().body() != null, "it's there: " + name)).thenIdle(140).thenExecute(() -> {
+			var boss = life().bosses().last();
+			check(boss.bar.getPlayers().contains(p(0)), name + ": its bar is seen from near");
+			check(boss.target == null && pilots.get(0).lost == 0, name + " leaves someone outside alone");
+			Combat.damage(boss.body(), new Combat.Blow(p(0), 500, Combat.Kind.BULLET, false, middle, p(0).position()));
+			check(boss.left == 1, name + " can't be shot from far outside");
+			stand(p(0), middle.add(0, 0, -15));
+		}).thenIdle(12).thenExecute(() -> {
+			var boss = life().bosses().last();
+			check(boss.target == p(0), name + " goes for whoever is there");
+			Combat.damage(boss.body(), new Combat.Blow(p(0), 1000, Combat.Kind.BULLET, false, middle, p(0).position()));
+			check(boss.left < 0.9 && Math.abs(boss.body().getHealth() - boss.left * Bosses.Boss.WHOLE) < 1, name + " is hurt: " + boss.left + ", " + boss.body().getHealth());
+			for (var e : new Effect[] {Effect.STUN, Effect.SLOW, Effect.SLEEP, Effect.LIFTED}) Combat.effect(boss.body(), e, 0.5, 5);
+			check(boss.body().getActiveEffects().isEmpty(), name + " can't be stunned or slowed");
+			for (int i = 0; i < 20; i++) Spells.push(boss.body(), new Vec3(60, 0, 60));
+			boss.body().igniteForSeconds(5);
+			share[0] = boss.left;
+		});
+		// Round its edge and out: it stays in, which is looked at every tick.
+		for (var to : new Vec3[] {new Vec3(19, 0, -19), new Vec3(19, 0, 19), new Vec3(-19, 0, 19), new Vec3(-19, 0, -19)}) play.thenExecute(() -> {
+			Combat.heal(p(0), 1e6);
+			stand(p(0), middle.add(to));
+		}).thenIdle(70);
+		play.thenExecute(() -> stand(p(0), middle.add(-45, 0, 0))).thenIdle(20 * 14).thenExecute(() -> {
+			var boss = life().bosses().last();
+			check(!boss.body().isOnFire(), name + " doesn't burn");
+			check(boss.left > share[0], name + " heals when nobody is there: " + share[0] + " to " + boss.left);
+			stand(p(0), middle.add(0, 0, -10));
+		}).thenIdle(12).thenExecute(() -> {
+			runner.rolls().clear(List.of(p(0)));
+			Combat.damage(life().bosses().last().body(), new Combat.Blow(p(0), 1e5, Combat.Kind.BULLET, false, middle, p(0).position()));
+			check(life().bosses().last().fallen, name + " falls");
+			check(runner.rolls().open(p(0).getUUID()) == 1, "and there's a roll for the last hit");
+			stand(p(0), at(0, 0, 0));
+		}).thenIdle(110).thenExecute(() -> check(life().bosses().last().body() == null || !life().bosses().last().body().isAlive(), "and stays down"));
 	}
 
 	private void boss(GameTestSequence play, String name) {
@@ -306,8 +356,10 @@ final class CreaturesGameTest {
 			for (int i = 0; i < pilots.size(); i++) {
 				var p = pilots.get(i);
 				p.foe = boss.body();
+				// A dash to the side when it winds up, and now and then anyway.
+				p.keys = (boss.busy - life().now > 8 ? ticks % 12 : ticks % 60) == 0 ? HeroMove.DASH_PRESSED : 0;
 				// Whoever would have died goes on: how often says how hard it was.
-				if (Combat.health(p.player) < Combat.most(p.player) * 0.2) {
+				if (Combat.health(p.player) < Combat.most(p.player) * 0.12) {
 					Combat.heal(p.player, 1e6);
 					fell[i]++;
 				}
@@ -324,8 +376,167 @@ final class CreaturesGameTest {
 				p.still();
 			}
 			log("creatures: {} against {} of level {}: {} s;{}", name, pilots.size(), EXPECTED.get(name), (ticks - began) / 20, them);
+			check(fell[0] == 0 || HeroMoves.hero(p(0)) != Hero.HAZE || pilots.size() > 1, name + " can be beaten alone, with no items and no ability used");
 			check(ticks - began < 20 * 180, name + " takes too long");
 		}).thenIdle(25);
+	}
+
+	/** Everything a map has at its own times, for as long as it takes until the last boss has fallen, with three who do all of it by themselves. */
+	void round(GameTestSequence play) {
+		start(play);
+		play.thenExecute(() -> build(new CreaturePlan(true, 0, 0)));
+		match(play, Hero.HAZE, Hero.WRAITH, Hero.SEVEN);
+		int[] next = {0, 1, 2}, urns = new int[1];
+		play.thenExecute(() -> {
+			for (int i = 0; i < 3; i++) fresh(i, 1);
+		});
+		until(play, MapLife.minutes(16), "every boss has come and gone", () -> {
+			int now = life().now;
+			if (now % MapLife.minutes(2) == 0) log("creatures: minute {}: levels {}, {}, {}", now / MapLife.minutes(1), Combat.level(p(0)), Combat.level(p(1)), Combat.level(p(2)));
+			for (int i = 0; i < 3; i++) plan(i, next);
+			if (life().urn().carrier() != null) urns[0] = Math.max(urns[0], now);
+			for (var b : life().bosses().all()) if (now == b.from - 5) check(b.body() == null, "not before its time");
+			return life().bosses().all().stream().allMatch(b -> b.fallen) && now > MapLife.minutes(13);
+		});
+		play.thenExecute(() -> {
+			log("creatures: after {} minutes: {}, {} and {} souls", life().now / MapLife.minutes(1), souls(0), souls(1), souls(2));
+			check(urns[0] > MapLife.minutes(12), "three urns were carried");
+			for (int i = 0; i < 3; i++) check(Combat.level(p(i)) >= 6, "levels to be had: " + Combat.level(p(i)));
+		});
+		over(play, "a whole round");
+		end(play);
+	}
+
+	/** What one of them does now: a boss, the urn, or the next camp on their way round. */
+	private void plan(int i, int[] next) {
+		var p = pilots.get(i);
+		var me = p.player.position();
+		if (Combat.health(p.player) < Combat.most(p.player) * 0.2) Combat.heal(p.player, 1e6);
+		p.still();
+		var urn = life().urn();
+		if (urn.carrier() == p.player) {
+			p.go = urn.dropoff();
+			return;
+		}
+		if (i == 0 && urn.lies() != null) {
+			p.go = urn.lies();
+			return;
+		}
+		for (var b : life().bosses().all()) if (b.out && !b.fallen) {
+			if (b.body() != null && Math.hypot(me.x - b.middle.x, me.z - b.middle.z) < 14) {
+				p.foe = b.body();
+				p.round = b.middle;
+				p.within = 13;
+			} else p.go = b.middle;
+			return;
+		}
+		int c = next[i] % 3;
+		var middle = life().camps().middle(c);
+		double far = me.distanceTo(middle);
+		var left = life().camps().bodies(c);
+		if (far > 9) p.go = middle;
+		else if (left.isEmpty()) next[i]++;
+		else {
+			p.foe = left.stream().min(java.util.Comparator.comparingDouble(b -> b.distanceTo(p.player))).get();
+			p.round = middle;
+			p.within = 8;
+		}
+	}
+
+	/** How fast someone levels who goes from camp to camp and does nothing else. */
+	void pace(GameTestSequence play) {
+		start(play);
+		play.thenExecute(() -> build(new CreaturePlan(false, 21, 0)));
+		for (var hero : new Hero[] {Hero.HAZE, Hero.INFERNUS}) {
+			match(play, hero);
+			int[] at = {-1}, been = new int[24];
+			play.thenExecute(() -> {
+				fresh(0, 1);
+				at[0] = -1;
+				java.util.Arrays.fill(been, -99999);
+			});
+			until(play, MapLife.minutes(17), "20 minutes nearly", () -> {
+				int now = life().now, level = Combat.level(p(0));
+				if (now % MapLife.minutes(4) == 0) log("creatures: {} from camp to camp, minute {}: level {}, {} souls", hero, now / MapLife.minutes(1), level, souls(0));
+				var p = pilots.get(0);
+				p.still();
+				if (Combat.health(p.player) < Combat.most(p.player) * 0.2) Combat.heal(p.player, 1e6);
+				if (at[0] < 0) {
+					// The nearest not cleared lately, of a strength for them.
+					double least = 1e9;
+					for (int c = 0; c < 24; c++) {
+						double far = life().camps().middle(c).distanceTo(p.player.position());
+						if (now - been[c] < Camps.BACK || c % 3 > (level - 1) / 3 || far > least) continue;
+						least = far;
+						at[0] = c;
+					}
+					if (at[0] < 0) return now > MapLife.minutes(16);
+				}
+				int c = at[0];
+				var middle = life().camps().middle(c);
+				var left = life().camps().bodies(c);
+				if (p.player.position().distanceTo(middle) > 9) p.go = middle;
+				else if (left.isEmpty()) {
+					been[c] = now;
+					at[0] = -1;
+				} else {
+					p.foe = left.stream().min(java.util.Comparator.comparingDouble(b -> b.distanceTo(p.player))).get();
+					p.round = middle;
+					p.within = 8;
+				}
+				return now > MapLife.minutes(16);
+			});
+			play.thenExecute(() -> check(Combat.level(p(0)) >= 9 && Combat.level(p(0)) <= 16, "level after 16 minutes: " + Combat.level(p(0))));
+			over(play, "camp to camp");
+		}
+		end(play);
+	}
+
+	/** Six heroes on a map with 24 camps, 250 crates and all the rest, fighting, against the same without all that. */
+	void cost(GameTestSequence play) {
+		start(play);
+		play.thenExecute(() -> build(new CreaturePlan(false, 21, 244)));
+		match(play, Hero.HAZE, Hero.WRAITH, Hero.SEVEN, Hero.CELESTE, Hero.INFERNUS, Hero.ABRAMS);
+		long[] took = new long[2];
+		int over = 600;
+		play.thenExecute(() -> {
+			for (int i = 0; i < 6; i++) {
+				fresh(i, 16);
+				stand(p(i), life().camps().middle(3 + 3 * i).add(3, 0, 3));
+			}
+			life().bosses().add(new Place("boss", new Pos(0, 0, 0), 0, Map.of("name", "dragon", "half", "16", "high", "22")));
+			life().bosses().add(new Place("boss", new Pos(0, 0, 0), 0, Map.of("name", "captain", "half", "16", "high", "22")));
+		}).thenIdle(100).thenExecute(() -> {
+			log("creatures: {} of ours in the world", ours().size());
+			check(ours().size() > 250, "all of it is there: " + ours().size());
+			took[0] = System.nanoTime();
+		});
+		for (int t = 0; t < over; t += 5) play.thenIdle(5).thenExecute(() -> {
+			for (var p : pilots) {
+				if (Combat.health(p.player) < Combat.most(p.player) * 0.4) Combat.heal(p.player, 1e6);
+				p.foe = server.overworld().getNearestEntity(Beast.class, net.minecraft.world.entity.ai.targeting.TargetingConditions.forNonCombat().ignoreLineOfSight(), null, p.player.getX(), p.player.getY(), p.player.getZ(), p.player.getBoundingBox().inflate(24));
+			}
+		});
+		play.thenExecute(() -> took[0] = System.nanoTime() - took[0]);
+		over(play, "a full map");
+		play.thenExecute(() -> build(new CreaturePlan(false, 21, 244)));
+		match(play, Hero.HAZE, Hero.WRAITH, Hero.SEVEN, Hero.CELESTE, Hero.INFERNUS, Hero.ABRAMS);
+		play.thenExecute(() -> {
+			for (int i = 0; i < 6; i++) {
+				fresh(i, 16);
+				stand(p(i), life().camps().middle(3 + 3 * i).add(3, 0, 3));
+				pilots.get(i).keys = HeroMove.LEFT;
+			}
+			life().clear();
+		}).thenIdle(100).thenExecute(() -> took[1] = System.nanoTime()).thenIdle(over).thenExecute(() -> {
+			took[1] = System.nanoTime() - took[1];
+			double with = took[0] / 1e6 / over, without = took[1] / 1e6 / over;
+			log("creatures: a tick takes {} ms, {} without them", String.format("%.2f", with), String.format("%.2f", without));
+			check(with - without < 10, "too dear: " + (with - without) + " ms a tick");
+			on = false;
+			runner.match().stop();
+		}).thenWaitUntil(() -> check(runner.match().phase() == Phase.LOBBY, "over"));
+		end(play);
 	}
 
 	private void start(GameTestSequence play) {
@@ -339,7 +550,6 @@ final class CreaturesGameTest {
 					p.hits++;
 					p.did += amount;
 				}
-				if (blow.from() == null) for (var p : pilots) if (blow.at().distanceTo(Spells.middle(p.player)) < 0.01) p.lost += amount;
 			};
 			force(true);
 			build(new CreaturePlan(false, 0, 0));

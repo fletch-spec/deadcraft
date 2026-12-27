@@ -16,9 +16,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
-/** An illager captain on a Ravager. It bites, he shoots, and now and then they charge: Deadlock's Mid Boss does it with the same numbers. */
+/** An illager captain on a Ravager. It bites, he shoots, and now and then they charge: Deadlock's Mid Boss does it just as fast and stuns as long, but hurts more. */
 final class Captain extends Bosses.Walker {
-	private static final double BITE = 80, BOLT = 26, CHARGE = 156, CHARGE_SPEED = 1000.0 / 64 / 20;
+	private static final double BITE = 38, BOLT = 12, CHARGE = 80, CHARGE_SPEED = 1000.0 / 64 / 20;
 	private static final int PREPARES = 16, CHARGES = 20;
 
 	private Beast rider;
@@ -37,7 +37,7 @@ final class Captain extends Bosses.Walker {
 	void make() {
 		body = new Beast(EntityTypes.RAVAGER, life.level, this, new Beast.Voice(SoundEvents.RAVAGER_AMBIENT, SoundEvents.RAVAGER_HURT, SoundEvents.RAVAGER_DEATH), square(2), true, WHOLE);
 		body.setHealth((float) (left * WHOLE));
-		body.speed(0.36);
+		body.speed(0.31);
 		body.snapTo(middle, 0, 0);
 		life.add(body);
 		rider = new Beast(EntityTypes.PILLAGER, life.level, this, new Beast.Voice(SoundEvents.PILLAGER_AMBIENT, SoundEvents.PILLAGER_HURT, SoundEvents.PILLAGER_DEATH), square(1), true, WHOLE);
