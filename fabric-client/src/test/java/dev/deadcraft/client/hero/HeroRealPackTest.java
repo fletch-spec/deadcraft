@@ -105,9 +105,35 @@ class HeroRealPackTest {
 				highestFeet = Math.max(highestFeet, feet);
 			}
 		}
-		assertTrue(standingHips - lowestHips > 0.12, "the hips only dropped " + (standingHips - lowestHips) + " m");
+		// The feet used to sink 1.5 cm into the ground with them.
+		assertTrue(standingHips - lowestHips > 0.1, "the hips only dropped " + (standingHips - lowestHips) + " m");
 		assertTrue(highestFeet - standingFeet < 0.12, "the feet rose " + (highestFeet - standingFeet) + " m off the ground");
 	}
+
+	/** On the ground, nothing of any hero is under it: feet, coats, chains and sleeves used to be, up to 0.9 m. */
+	@Test
+	void staysAboveTheFloor() throws Exception {
+		for (String hero : HEROES) {
+			Path file = HeroRenderer.heroFile(hero + ".dchero");
+			assumeTrue(Files.exists(file), "no exported " + hero + " on this machine");
+			HeroModel m = HeroModel.load(file);
+			HeroCpu cpu = new HeroCpu(m);
+			for (String how : new String[] {"run", "slide", "crouch"}) {
+				var anim = new HeroAnimator(m, HeroData.load(HeroRenderer.heroFile(hero + ".json"), hero));
+				double lowest = 0;
+				for (int i = 0; i < 160; i++) {
+					boolean now = i >= 40;
+					anim.update(new HeroAnimator.Input(now ? 5 : 0, 0, 0, true, now && how.equals("crouch") ? 55 : 86, now && !how.equals("run") ? 64 : 112, HeroAnimator.Wall.NONE), 1 / 60f);
+					if (i % 4 != 0) continue;
+					cpu.skin(anim.lastSkin());
+					for (int v = 0; v < m.vertexCount(); v++) lowest = Math.min(lowest, cpu.skinned[v * 3 + 1]);
+				}
+				assertTrue(lowest > -0.04, hero + " in a " + how + " goes " + -lowest + " m into the ground");
+			}
+		}
+	}
+
+	private static final String[] HEROES = {"unicorn", "atlas", "haze", "inferno", "gigawatt", "wraith"};
 
 	/** Walk off an edge, fall a second, land standing still: the landing impact and the fades around it. */
 	@Test

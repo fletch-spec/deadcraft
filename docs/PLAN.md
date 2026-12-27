@@ -1,6 +1,10 @@
-# Plan to 1.0: Deadcraft Hunger Games
+# Plan: Deadlock's movement in a Minecraft world
 
-Written 2026-12-26. Goal: a v1.0 release on GitHub to share with friends. A traditional Minecraft hunger games match, played as Deadlock heroes (6 for v1), with Deadlock items in the chests.
+Written 2026-12-26 as the plan to a Hunger Games v1.0; the goal changed on 2026-12-27.
+
+**Goal: Deadlock's movement and its feel, inside a Minecraft world, with friends.** Light enough to run with no delay and no lost frames. On top of it, worlds that can be anything: a big open one that can be built on and extended freely, and tight arenas for fast play. Hunger Games is the first thing to do with it, and what brings friends in; it isn't the goal itself.
+
+**Since 2026-12-28 the way to 1.0 is [V1.md](V1.md).** What follows is how it got there, and the older plans it replaces where they disagree.
 
 [STATUS.md](STATUS.md) says how the current singleplayer build works. Where the two disagree about multiplayer, this file is newer.
 
@@ -8,8 +12,25 @@ Written 2026-12-26. Goal: a v1.0 release on GitHub to share with friends. A trad
 
 Updated 2026-12-27. Done so far: one person has played v0.1.1 on the dedicated server with the real installer and launcher. The Minecraft-only game below has been tried by one person; v0.2.2 answers what they found and has been played only by scripted clients.
 
-### Now: the friends' test, with v0.2.6
-Before it:
+### Now: the movement test
+Decided 2026-12-27. It comes before any more Hunger Games features. The question: can Minecraft move a hero the way Deadlock does, **without Deadlock running**?
+
+**Why this way.** In October Deadlock moved the player and Minecraft drew the world. It felt right, but it needs both games at once (Deadlock at 122 fps took Minecraft from about 460 to 350 fps; uncapped, to 70), Deadworks has to support each Deadlock update, and with friends every move would wait for the host. Moving the hero in the mod itself has none of that. What it may lack is the feel, so that is what gets tested first, and alone.
+
+[movement-test.md](movement-test.md) has the numbers, where each comes from, and how to try it.
+
+1. **Built:** the movement itself (`HeroMove`): running, jump, air jump, dash, air dash, dash jump, slide, wall jump and climbing, 64 steps a second as in Deadlock, drawn at the exact moment of each frame. Its numbers are Deadlock's own where its files have them, and measured in real matches where they don't.
+2. **Built:** a course to try it on, in any world of your own: `/deadcraft move course`.
+3. **Next: play it.** First alone, against how you remember Deadlock, or right after a few minutes of real Deadlock. Numbers can be changed while playing.
+4. **Done:** compared with three replays of real matches, tick by tick. Most of it matched; gravity, steering in the air, air dashes and dash jumps were wrong for most heroes and are corrected.
+5. With a friend: the server has to accept these moves (today it's only for a world of your own), and others have to see them smoothly.
+
+**It passes when** you'd happily play on it, and a friend 20 to 50 ms away says the same. Then everything is built on it. **If it still feels wrong after tuning,** the two games together stay as the way to play the tight mode.
+
+**What follows from a pass, in this order:** movement on the server and between players; the Hunger Games on it; then the first open world. One movement, with worlds and modes on top: a mode never changes how a hero moves, only where and what for.
+
+### Meanwhile: the friends' test, with v0.2.6
+It doesn't wait for the movement test: v0.2.6 is what friends play until then. Before it:
 - [ ] Put v0.2.6 on the server, and send everyone the same `Deadcraft-Setup.exe`. Both sides must match: v0.1.1 can't see the new game.
 - [ ] Put their exact Minecraft names on the invite list.
 - [ ] One friend tries the public address from their own home. Nobody has joined from outside yet.
@@ -26,7 +47,7 @@ The server's `deadcraft-matches.jsonl` records the rest: what was offered and pi
 
 **Done when:** three people on three PCs have finished a match.
 
-### Then: v0.2.7
+### v0.2.7, after the friends' test
 1. Fix what the friends' test finds. Those come first.
 2. Live match status for the host's control panel: the server writes `deadcraft-status.json` in its folder about once a second (phase, clock, border, each player's hero, ready, alive and kills, last winner). The panel already reads it.
 3. `/dhg` says the arena is still loading, in place of an error in the first seconds after a start.
@@ -93,6 +114,7 @@ What this changes now, and no more than this:
 - `Match.java` stays the Hunger Games' own rules. The common part is split out when the second mode is written, not before.
 
 ### When Deadworks supports the installed Deadlock
+**No longer the main road** (2026-12-27): it is what our own movement is measured against, and the fallback if that fails its test. The first use of it is to record the same moves in both. The rest below is only for the fallback.
 1. Pin the version and its checksum, then check the two functions v0.6.9 had trouble with: `CreateAndRegisterAbility` and `GetAbilityBySlot`. If either is still broken, look for another way or report it to them before going on.
 2. Stage 1 below: Celeste again, then the feel test at the friends' real ping. It decides between one shared server and one each, so it comes before stage 2 goes any further.
 3. Walk the compiled arena in Deadlock: stairs, lone slabs, and how it runs.
@@ -111,7 +133,7 @@ What this changes now, and no more than this:
 - **Repo:** stays public.
 - **Deadworks:** install the first release that supports the installed Deadlock build (approved 2026-12-26).
 
-**One shared Deadlock server** (2026-12-26). Every player's Deadlock joins the host's Deadworks server, instead of each player running their own.
+**One shared Deadlock server** (2026-12-26; only if the movement test fails). Every player's Deadlock joins the host's Deadworks server, instead of each player running their own.
 
 ```
  each player's PC                                host's PC
@@ -142,7 +164,7 @@ What this changes now, and no more than this:
 
 ## Stages
 
-Each stage ends in something playable.
+Each stage ends in something playable. Written for the two games together: stages 1 and 2 are needed only if the movement test fails, and the rest will be rewritten once it has passed.
 
 ### v0.1, before Deadworks: heroes and fists
 Added 2026-12-26 while Deadworks catches up: friends connect, see each other as heroes and play a match with their fists. [PLAYING.md](PLAYING.md) is what they read.
@@ -222,6 +244,7 @@ The host also runs the Deadlock and Minecraft servers. Drawing six heroes takes 
 - Real ping to the host hasn't been measured.
 
 ## Unverified risks
+0. **Our own movement's feel.** The movement test.
 1. **Feel at real ping.** Stage 1.
 2. **The Deadworks animation API.** Read in source, never run here. It is days old.
 3. **Arena size.** The void map's slab is 8192 units, 128 blocks. A made-up 500-block landscape compiled in 8 seconds with its collision intact (2026-12-26); how Deadlock runs on it is untested.

@@ -141,6 +141,10 @@ public final class HeroAnimator {
 
 	private final HeroModel model;
 	private final HeroData data;
+	private final Floor floor;
+	/** 1 on the ground, 0 in the air, eased between. */
+	private float onFloor = 1;
+	private static final float FLOOR_EASE_S = 0.08f;
 	/** The model's clips, and under a shared name the hero lacks, its own clip that stands in ({@link HeroData#standIns}). */
 	private final java.util.Map<String, HeroModel.Clip> clips;
 	private final HeroModel.Pose pose, previous, shown, steps;
@@ -234,6 +238,7 @@ public final class HeroAnimator {
 	public HeroAnimator(HeroModel model, HeroData data) {
 		this.model = model;
 		this.data = data;
+		floor = model.floor();
 		clips = new java.util.HashMap<>(model.clips);
 		data.standIns().forEach((shared, own) -> {
 			if (model.clips.containsKey(own)) clips.putIfAbsent(shared, model.clips.get(own));
@@ -312,8 +317,37 @@ public final class HeroAnimator {
 		return world;
 	}
 
+	float[] lastSkin() {
+		return skin;
+	}
+
 	public State state() {
 		return state;
+	}
+
+	/**
+	 * What plays of the movement, for the sounds that go with it: {@code entry} counts the moves begun, {@code phase} is how far
+	 * through the clip it is (0 to 1; past 1 once it's over). An empty clip has none.
+	 */
+	public record Playing(int entry, String clip, float phase, boolean loops) {}
+
+	private int entries;
+
+	public Playing playing() {
+		return switch (state) {
+			case RUN, CROUCH_RUN -> new Playing(entries, blend < 0.5f ? clipA : clipB, runPhase, true);
+			case JUMP -> once("jump_ground", stateTime);
+			case AIR_JUMP -> once("jump_air", stateTime);
+			case DASH -> once(dashClip, stateTime);
+			case MANTLE -> once(mantleClip, stateTime * MANTLE_RATE);
+			case STOP -> once("run_to_stop_stand", stateTime);
+			case SLIDE -> once("slide_start", stateTime);
+			default -> new Playing(entries, "", 0, false);
+		};
+	}
+
+	private Playing once(String clip, float time) {
+		return new Playing(entries, clip, time / Math.max(0.01f, clipDuration(clip)), false);
 	}
 
 	public boolean sliding() {
@@ -480,6 +514,7 @@ public final class HeroAnimator {
 			String.format("%.0f", hull), next == State.MANTLE ? " " + mantleClip : "");
 		previous.copyFrom(shown);
 		state = next;
+		entries++;
 		stateTime = 0;
 		fade = 0;
 		// Bracing against a wall eases in more slowly: snapping the feet round looked abrupt.
@@ -556,6 +591,10 @@ public final class HeroAnimator {
 		hairSwing += (hairTarget - hairSwing) * (1 - (float) Math.exp(-dt / HAIR_EASE_S));
 		rig.swing = (float) Math.toRadians(hairSwing);
 		model.skin(top, world, rig, skin);
+		// Climbing, the feet are meant to be lower than the ledge.
+		boolean standing = in.grounded() && state != State.MANTLE;
+		onFloor = Math.clamp(onFloor + (standing ? dt : -dt) / FLOOR_EASE_S, 0, 1);
+		floor.apply(onFloor, world, skin);
 		return skin;
 	}
 

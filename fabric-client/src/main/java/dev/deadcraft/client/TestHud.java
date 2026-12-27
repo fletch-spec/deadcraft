@@ -109,7 +109,7 @@ final class TestHud {
 	 * the Deadlock camera is third person. Deadlock aims along its camera's ray through the same point.
 	 */
 	static void crosshair(GuiGraphicsExtractor g) {
-		if (!Follow.linked() || !DeadlockCamera.enabled() || Minecraft.getInstance().gui.screen() != null) return;
+		if (!Follow.steered() || !DeadlockCamera.enabled() || Minecraft.getInstance().gui.screen() != null) return;
 		int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
 		g.fill(cx - 5, cy - 1, cx + 6, cy + 2, 0x90000000);
 		g.fill(cx - 1, cy - 5, cx + 2, cy + 6, 0x90000000);

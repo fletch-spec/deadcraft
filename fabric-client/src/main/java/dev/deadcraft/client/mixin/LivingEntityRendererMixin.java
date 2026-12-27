@@ -34,7 +34,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
 		CameraRenderState camera, CallbackInfo ci) {
 		if (!(state instanceof AvatarRenderState avatar)) return;
 		var player = Minecraft.getInstance().player;
-		if (Follow.linked() && player != null && avatar.id == player.getId() && HeroRenderer.ready()) {
+		if (Follow.steered() && player != null && avatar.id == player.getId() && HeroRenderer.ready()) {
 			HeroRenderer.submit(state, poseStack, collector);
 			ci.cancel();
 		} else if (PlayerHeroes.submit(avatar, poseStack, collector)) {

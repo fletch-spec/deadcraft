@@ -7,6 +7,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Deadcraft.Setup</RootNamespace>
     <AssemblyName>Deadcraft-Setup</AssemblyName>
     <Version>0.2.6</Version>

@@ -120,6 +120,10 @@ final class Moves {
 		return stamina;
 	}
 
+	static boolean dashDown() {
+		return KEY.isDown();
+	}
+
 	static String key() {
 		return KEY.getTranslatedKeyMessage().getString();
 	}

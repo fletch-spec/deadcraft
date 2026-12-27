@@ -32,7 +32,10 @@ public abstract class ServerGamePacketListenerImplMixin {
 	 */
 	@Inject(method = "handleMovePlayer", at = @At("HEAD"))
 	private void deadcraft$trustDeadlockMovement(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
-		if (deadcraft$isLinkedHost()) player.noPhysics = true;
+		if (!deadcraft$isLinkedHost()) return;
+		player.noPhysics = true;
+		// Falling doesn't hurt in Deadlock.
+		player.resetFallDistance();
 	}
 
 	@Inject(method = "forceSendPlayerSupportBlocks", at = @At("HEAD"), cancellable = true)
@@ -43,6 +46,6 @@ public abstract class ServerGamePacketListenerImplMixin {
 	/** Whoever runs this game, not friends who joined it: their movement is checked as usual. */
 	@Unique
 	private boolean deadcraft$isLinkedHost() {
-		return Follow.linked() && player.level().getServer().isSingleplayerOwner(player.nameAndId());
+		return Follow.steered() && player.level().getServer().isSingleplayerOwner(player.nameAndId());
 	}
 }

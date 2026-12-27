@@ -105,6 +105,11 @@ public final class HeroRenderer {
 		return drawn != null && drawn.animator.sliding();
 	}
 
+	/** What the drawn hero's movement plays; null if there's no hero to draw. */
+	public static HeroAnimator.Playing playing() {
+		return drawn == null || !enabled ? null : drawn.animator.playing();
+	}
+
 	/** The server fired one of the hero's shots. */
 	public static void shot() {
 		if (drawn != null) drawn.animator.shot();

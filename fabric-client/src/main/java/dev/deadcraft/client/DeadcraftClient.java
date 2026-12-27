@@ -27,6 +27,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(ArenaProps::tick);
 		ClientTickEvents.START_CLIENT_TICK.register(RollHud::keys);
 		ClientTickEvents.START_CLIENT_TICK.register(Moves::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(HeroMovement::tick);
 		LevelRenderEvents.COLLECT_SUBMITS.register(ArenaProps::render);
 		LevelRenderEvents.COLLECT_SUBMITS.register(dev.deadcraft.client.hero.BorderWall::render);
 		Payloads.register();
@@ -51,6 +52,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 			RollHud.clear();
 			Moves.clear();
 			NightFog.clear();
+			HeroMovement.clear();
 		}));
 		GuideScreen.register();
 		Moves.register();
@@ -60,12 +62,24 @@ public final class DeadcraftClient implements ClientModInitializer {
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "roll"), (graphics, delta) -> RollHud.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "stamina"), (graphics, delta) -> Moves.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "test_hud"), (graphics, delta) -> TestHud.draw(graphics));
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "movement"), (graphics, delta) -> HeroMovement.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "crosshair"), (graphics, delta) -> TestHud.crosshair(graphics));
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(
 			ClientCommands.literal("deadcraft")
 				.then(ClientCommands.literal("anchor").executes(c -> reply(c.getSource(), Follow.anchor())))
 				.then(ClientCommands.literal("on").executes(c -> reply(c.getSource(), Follow.setEnabled(true))))
 				.then(ClientCommands.literal("off").executes(c -> reply(c.getSource(), Follow.setEnabled(false))))
+				.then(ClientCommands.literal("move")
+					.then(ClientCommands.literal("on").executes(c -> reply(c.getSource(), HeroMovement.turn(true))))
+					.then(ClientCommands.literal("off").executes(c -> reply(c.getSource(), HeroMovement.turn(false))))
+					.then(ClientCommands.literal("course").executes(c -> reply(c.getSource(), HeroMovement.course())))
+					.then(ClientCommands.literal("reset").executes(c -> reply(c.getSource(), HeroMovement.reset())))
+					.then(ClientCommands.literal("set").then(ClientCommands.argument("number", StringArgumentType.word())
+						.suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(dev.deadcraft.client.move.Feel.names(), b))
+						.executes(c -> reply(c.getSource(), HeroMovement.number(StringArgumentType.getString(c, "number"), null)))
+						.then(ClientCommands.argument("value", FloatArgumentType.floatArg(0, 10000))
+							.executes(c -> reply(c.getSource(), HeroMovement.number(StringArgumentType.getString(c, "number"), (double) FloatArgumentType.getFloat(c, "value")))))))
+					.executes(c -> reply(c.getSource(), HeroMovement.status())))
 				.then(ClientCommands.literal("camera")
 					.then(ClientCommands.literal("on").executes(c -> reply(c.getSource(), Follow.camera(true))))
 					.then(ClientCommands.literal("off").executes(c -> reply(c.getSource(), Follow.camera(false))))

@@ -23,7 +23,7 @@ public final class CrosshairPick {
 	/** After Minecraft's own pick: replaces {@code hitResult} and {@code crosshairPickEntity} with the camera ray's. */
 	public static void pick(Minecraft mc) {
 		var player = mc.player;
-		if (!Follow.linked() || !DeadlockCamera.enabled() || player == null || mc.level == null) return;
+		if (!Follow.steered() || !DeadlockCamera.enabled() || player == null || mc.level == null) return;
 		var camera = mc.gameRenderer.mainCamera();
 		var f = camera.forwardVector();
 		Vec3 from = camera.position(), dir = new Vec3(f.x(), f.y(), f.z()).normalize();

@@ -57,6 +57,25 @@ public sealed class Exporter : IDisposable
 		return true;
 	}
 
+	/// <summary>Whether the sounds of moving are all there, for these heroes.</summary>
+	public static bool HasSounds(string folder, IEnumerable<string> names) => names.Prepend("movement").All(n => SoundPack.IsCurrent(Path.Combine(folder, n + ".dcsounds")));
+
+	/// <summary>
+	/// Writes the sounds of moving (see <see cref="SoundPack"/>): what everyone shares and these heroes' own. Those already there stay,
+	/// unless <paramref name="all"/>.
+	/// </summary>
+	public void ExportSounds(string outDir, IEnumerable<string> names, bool all)
+	{
+		Directory.CreateDirectory(outDir);
+		string shared = Path.Combine(outDir, SoundPack.Shared);
+		if (all || !SoundPack.IsCurrent(shared)) SoundPack.WriteShared(package, loader, shared);
+		foreach (string name in names)
+		{
+			string own = Path.Combine(outDir, name + ".dcsounds");
+			if ((all || !SoundPack.IsCurrent(own)) && heroes.TryGetValue("hero_" + name, out var data)) SoundPack.Write(package, loader, name, (string)data["m_strModelName"], own);
+		}
+	}
+
 	/// <summary>
 	/// Writes a hero's files to <paramref name="outDir"/>, by way of a full .glb (a few hundred MB, with its textures) in
 	/// <paramref name="glbDir"/>. False (having said why) if there is no such hero.

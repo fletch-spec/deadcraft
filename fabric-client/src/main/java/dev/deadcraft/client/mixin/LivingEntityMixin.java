@@ -13,6 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class LivingEntityMixin {
 	@Inject(method = "travel", at = @At("HEAD"), cancellable = true)
 	private void deadcraft$noVanillaMovement(net.minecraft.world.phys.Vec3 input, CallbackInfo ci) {
-		if (Follow.linked() && (Object) this instanceof LocalPlayer) ci.cancel();
+		if (Follow.steered() && (Object) this instanceof LocalPlayer) ci.cancel();
 	}
 }

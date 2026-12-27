@@ -11,6 +11,7 @@ Minecraft Hunger Games with Deadlock's machines, statues and item roll, on the w
 | **Works** | A whole match on plain Minecraft: glide in, break golden statues and Sinner's Sacrifice machines, pick one of three items from Street Brawl's roll, closing border, a winner. Tested with scripted players; friends are next. |
 | **Works, no items** | The same match as heroes (`/dhg play heroes`): everyone is drawn and animated as Celeste, Haze, Infernus, Abrams, Seven or Wraith, and fights with fists. |
 | **Works, one player** | Celeste moved by Deadlock itself in a Minecraft world, with her abilities, gun and effects. Paused: Deadworks, which it runs on, doesn't support the current Deadlock yet. |
+| **Being tested** | Deadlock's movement in Minecraft without Deadlock running: `/deadcraft move course` in a world of your own ([how and why](docs/movement-test.md)). Not in a release yet. |
 | **Not yet** | Deadlock's movement, guns and abilities in a match. |
 
 Windows only. Players need Minecraft: Java Edition and their own Deadlock from Steam, which the looks are read from.

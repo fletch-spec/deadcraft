@@ -78,6 +78,14 @@ public final class HeroModel {
 		this.clips = clips;
 	}
 
+	private Floor floor;
+
+	/** Made once for everyone drawn as this hero. */
+	synchronized Floor floor() {
+		if (floor == null) floor = new Floor(this);
+		return floor;
+	}
+
 	public int vertexCount() {
 		return positions.length / 3;
 	}

@@ -7,7 +7,7 @@ namespace Deadcraft.Setup;
 /// <summary>Makes the hero files from the player's own Deadlock.</summary>
 public static partial class Heroes
 {
-	private const string Arena = "arena";
+	private const string Arena = "arena", Sounds = "sounds";
 	private static readonly Dictionary<string, string> Names = new()
 	{
 		["unicorn"] = "Celeste", ["haze"] = "Haze", ["inferno"] = "Infernus", ["atlas"] = "Abrams", ["gigawatt"] = "Seven", ["wraith"] = "Wraith",
@@ -20,7 +20,8 @@ public static partial class Heroes
 		// The .dcfx is written last: with it, the hero is complete.
 		var toMake = HeroData.Heroes.Where(h => all || !HeroPack.IsCurrent(Path.Combine(folder, h + ".dchero")) || !File.Exists(Path.Combine(folder, h + ".dcfx"))).ToList();
 		bool arena = all || !ArenaPack.IsCurrent(folder);
-		if (toMake.Count == 0 && !arena)
+		bool sounds = all || !Exporter.HasSounds(folder, HeroData.Heroes);
+		if (toMake.Count == 0 && !arena && !sounds)
 		{
 			Console.WriteLine("Files from Deadlock: all there.");
 			return true;
@@ -46,11 +47,20 @@ public static partial class Heroes
 		{
 			using var exporter = new Exporter(deadlock);
 			// Machines, statues and the item roll first: today's game needs those most.
-			foreach (string hero in arena ? toMake.Prepend(Arena) : toMake)
+			var steps = new List<string>(toMake);
+			if (sounds) steps.Insert(0, Sounds);
+			if (arena) steps.Insert(0, Arena);
+			foreach (string hero in steps)
 			{
-				output.Write($"  {(hero == Arena ? "Machines, statues and the item roll" : Names.GetValueOrDefault(hero, hero))}... ");
+				output.Write($"  {(hero == Arena ? "Machines, statues and the item roll" : hero == Sounds ? "Sounds of moving" : Names.GetValueOrDefault(hero, hero))}... ");
 				try
 				{
+					if (hero == Sounds)
+					{
+						exporter.ExportSounds(folder, HeroData.Heroes, all);
+						output.WriteLine("done");
+						continue;
+					}
 					string glb = Path.Combine(work, hero);
 					bool made = hero == Arena ? exporter.ExportArena(folder, glb) : exporter.Export(hero, folder, glb);
 					Directory.Delete(glb, true);  // some 300 MB nobody needs now

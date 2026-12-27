@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 /**
  * Settings for the Deadlock-style third-person camera ({@code CameraMixin}). Distances are Source
  * units, converted with the protocol's units per block. Deadlock's defaults per Deadworks'
- * CameraSetting: distance 150, FOV 90 (horizontal). The shoulder offsets are starting values to tune by
+ * CameraSetting: distance 150, FOV 90 (see {@link #vertical}). The shoulder offsets are starting values to tune by
  * eye with {@code /deadcraft camera}, until Minecraft's crosshair sits where Deadlock's would.
  */
 public final class DeadlockCamera {
@@ -118,6 +118,7 @@ public final class DeadlockCamera {
 		float target = sliding ? Math.min(units, standingEye * 0.64f) : units;  // crouch is 55 of 86 for Celeste
 		double dt = lastEyeTime == 0 ? 1 : Math.min(1, now - lastEyeTime);
 		lastEyeTime = now;
+		slideFov(sliding, dt);
 		eyeHeight += (float) ((target - eyeHeight) * (1 - Math.exp(-dt / EYE_EASE_S)));
 	}
 
@@ -127,7 +128,7 @@ public final class DeadlockCamera {
 			savedType = mc.options.getCameraType();
 			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
 			savedFov = mc.options.fov().get();
-			mc.options.fov().set(matchDeadlockFov(mc));
+			mc.options.fov().set(matchDeadlockFov());
 		} else if (savedType != null) {
 			mc.options.setCameraType(savedType);
 			savedType = null;
@@ -136,29 +137,88 @@ public final class DeadlockCamera {
 		}
 	}
 
-	/** Minecraft's FOV option is vertical; Deadlock's 90 is horizontal. Convert for this window's shape. */
-	private static int matchDeadlockFov(Minecraft mc) {
-		double aspect = (double) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
-		double vertical = Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(90) / 2) / aspect));
-		return (int) Math.round(Math.max(30, Math.min(110, vertical)));
+	/**
+	 * Minecraft's field of view is vertical, Deadlock's 90 is across a 4:3 picture whatever the window's shape (as its own code
+	 * for cinematic cameras turns one into the other; that the player's camera does the same is likely, not proven): 74 up and
+	 * down, 106 across a 16:9 screen.
+	 */
+	private static double vertical(double deadlock) {
+		return Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(deadlock) / 2) * 3 / 4));
 	}
 
-	// ---- dash FOV kick: Deadlock widens its view for a moment when the hero dashes ----
-	/** Peak widening, as a factor on the field of view. Tuned by eye; not read from Deadlock. */
-	private static final float KICK = 0.12f, KICK_RISE_S = 0.06f, KICK_FALL_S = 0.35f;
-	private static long kickStart = Long.MIN_VALUE;
+	private static final double FOV = 90;
 
-	static void dashKick() {
-		kickStart = System.nanoTime();
+	private static int matchDeadlockFov() {
+		return (int) Math.round(vertical(FOV));
+	}
+
+	// ---- how the camera answers a slide and a dash: Deadlock's own numbers (abilities.vdata) ----
+	/** A slide widens the view by this many degrees, at up to so many a second; afterwards it springs back. */
+	private static final double SLIDE_FOV = 5, SLIDE_FOV_SPEED = 50, SLIDE_FOV_ACCEL = 100, SLIDE_FOV_BACK = 6;
+	/** An air dash narrows it, and lets go again. */
+	private static final double AIR_DASH_FOV = -5, AIR_DASH_IN_S = 0.4, AIR_DASH_OUT_S = 0.5;
+	private static double slideFov, slideFovSpeed;
+	private static long airDashAt = Long.MIN_VALUE;
+
+	static void airDash() {
+		airDashAt = System.nanoTime();
+	}
+
+	private static void slideFov(boolean sliding, double dt) {
+		if (sliding) {
+			slideFovSpeed = Math.min(SLIDE_FOV_SPEED, slideFovSpeed + SLIDE_FOV_ACCEL * dt);
+			slideFov = Math.min(SLIDE_FOV, slideFov + slideFovSpeed * dt);
+		} else {
+			slideFovSpeed = 0;
+			slideFov *= Math.exp(-SLIDE_FOV_BACK * dt);
+		}
 	}
 
 	/** The factor to apply to Minecraft's field of view this frame. */
 	public static float fovScale() {
-		if (!enabled || kickStart == Long.MIN_VALUE) return 1f;
-		float t = (System.nanoTime() - kickStart) / 1e9f;
-		if (t >= KICK_RISE_S + KICK_FALL_S) return 1f;
-		float x = t < KICK_RISE_S ? t / KICK_RISE_S : 1 - (t - KICK_RISE_S) / KICK_FALL_S;
-		return 1f + KICK * x * x * (3 - 2 * x);
+		if (!enabled) return 1f;
+		double more = slideFov, t = airDashAt == Long.MIN_VALUE ? 99 : (System.nanoTime() - airDashAt) / 1e9;
+		if (t < AIR_DASH_IN_S) more += AIR_DASH_FOV * smooth(t / AIR_DASH_IN_S);
+		else if (t < AIR_DASH_IN_S + AIR_DASH_OUT_S) more += AIR_DASH_FOV * (1 - smooth((t - AIR_DASH_IN_S) / AIR_DASH_OUT_S));
+		return (float) (vertical(FOV + more) / vertical(FOV));
+	}
+
+	private static double smooth(double x) {
+		return x * x * (3 - 2 * x);
+	}
+
+	/** While the hero dashes away, the camera keeps up only so fast for a moment, then springs after it. Units, seconds. */
+	private static double lagFor, lagSpeed, lagSpring = 10, lagX, lagZ;
+
+	static void lag(boolean air) {
+		lagFor = air ? 0.1 : 0.2;
+		lagSpeed = air ? 50 : 150;
+		lagSpring = air ? 5 : 10;
+	}
+
+	/** Every frame of Deadcraft's own movement: how far the hero has moved since the last, units. */
+	static void moved(double x, double z, double dt) {
+		double far = Math.hypot(x, z), held = Math.min(lagFor, dt);
+		lagFor -= held;
+		double keep = Math.exp(-lagSpring * (dt - held));
+		lagX *= keep;
+		lagZ *= keep;
+		if (held <= 0 || far == 0) return;
+		double behind = Math.max(0, far * held / dt - lagSpeed * held) / far;
+		lagX -= x * behind;
+		lagZ -= z * behind;
+	}
+
+	static void caughtUp() {
+		lagFor = lagX = lagZ = 0;
+	}
+
+	public static double lagXBlocks() {
+		return lagX / Proto.UNITS_PER_BLOCK;
+	}
+
+	public static double lagZBlocks() {
+		return lagZ / Proto.UNITS_PER_BLOCK;
 	}
 
 	static String set(float newDistance, float newRight, float newUp) {

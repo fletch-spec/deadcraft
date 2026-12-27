@@ -19,5 +19,6 @@ public abstract class MinecraftMixin {
 	@Inject(method = "runTick", at = @At("HEAD"))
 	private void deadcraft$beginFrame(boolean advanceGameTime, CallbackInfo ci) {
 		Follow.beginFrame();
+		dev.deadcraft.client.HeroMovement.beginFrame((Minecraft) (Object) this);
 	}
 }

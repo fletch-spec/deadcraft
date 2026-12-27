@@ -83,6 +83,11 @@ public final class Follow {
 		return linked;
 	}
 
+	/** Someone other than Minecraft moves the player: Deadlock, or {@link HeroMovement}. */
+	public static boolean steered() {
+		return linked || HeroMovement.moving();
+	}
+
 	/** Every client tick: heartbeat and block export to Deadlock. */
 	public static void clientTick(Minecraft mc) {
 		if (linked && mc.player != null && lastState != null) {
@@ -263,7 +268,7 @@ public final class Follow {
 	 * In the air, a wall right beside the player (in front, to the left or to the right of the body),
 	 * from Minecraft's own blocks: Deadlock lets the hero bounce off it, and shows it bracing.
 	 */
-	private static HeroAnimator.Wall wallBeside(Minecraft mc, LocalPlayer player, double fx, double fz) {
+	static HeroAnimator.Wall wallBeside(Minecraft mc, LocalPlayer player, double fx, double fz) {
 		if (player.onGround() || mc.level == null) return HeroAnimator.Wall.NONE;
 		var box = player.getBoundingBox().deflate(0.05, 0.1, 0.05);
 		double reach = 0.45;
@@ -327,7 +332,7 @@ public final class Follow {
 				}
 				HeroRenderer.ability(e.abilityName, e.abilityName.contains("mantle") ? ledgeAhead() : Double.NaN);
 				Effects.ability(e.abilityName);
-				if (e.abilityName.toLowerCase().contains("dash") && HeroRenderer.data().slot(e.abilityName) < 0) DeadlockCamera.dashKick();
+				if (e.abilityName.toLowerCase().contains("dash") && HeroRenderer.data().slot(e.abilityName) < 0 && !Minecraft.getInstance().player.onGround()) DeadlockCamera.airDash();
 			});
 		}
 		lastAbilitySerial = newest;
