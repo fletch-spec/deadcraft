@@ -100,8 +100,58 @@ final class CityGameTest {
 			for (var p : players) check(DhgServer.runner().arena().inBorder(p) && !test.getLevel().getBlockState(p.blockPosition().below()).isAir(), "on a start");
 			command("dhg stop");
 		}).thenWaitUntil(() -> check(DhgServer.runner().match().phase() == Match.Phase.LOBBY, "back in the lobby")).thenExecute(() -> {
-			command("dhg map own");
 			players.forEach(server.getPlayerList()::remove);
+		});
+		for (int i = 0; i < 2; i++) bots(play);
+		play.thenExecute(() -> {
+			Bots.set(server, 0);
+			HeroMoves.clock = () -> System.nanoTime() / 1e9;
+			Combat.watch = (blow, did) -> {};
+			command("dhg map own");
+		});
+	}
+
+	private int seconds, hits, close, blind, blindest;
+	private long shots;
+	private final java.util.Map<UUID, Integer> shot = new java.util.HashMap<>(), dark = new java.util.HashMap<>();
+
+	/** Four bots among all these walls, until one is left: they mustn't hang about round a corner from one another, or shoot at it. */
+	private void bots(GameTestSequence play) {
+		play.thenExecute(() -> {
+			seconds = hits = close = blind = blindest = 0;
+			shots = 0;
+			shot.clear();
+			dark.clear();
+			HeroMoves.clock = () -> seconds / 20.0;
+			Combat.watch = (blow, did) -> hits += blow.kind() == Combat.Kind.BULLET ? 1 : 0;
+			command("dhg bots 4");
+		}).thenIdle(3).thenExecute(() -> check(DhgServer.runner().start() == null, "a match of bots")).thenWaitUntil(() -> {
+			seconds++;
+			var match = DhgServer.runner().match();
+			var solids = new dev.deadcraft.move.BlockSolids(test.getLevel());
+			var alive = match.alive().stream().map(server.getPlayerList()::getPlayer).filter(p -> p != null && HeroMoves.moves(p)).toList();
+			for (var p : alive) {
+				int now = HeroMoves.fighter(p).shots;
+				shots += Math.max(0, now - shot.getOrDefault(p.getUUID(), now));
+				shot.put(p.getUUID(), now);
+				boolean near = false, sees = false;
+				for (var other : alive) if (other != p && other.distanceTo(p) < 16) {
+					near = true;
+					sees |= dev.deadcraft.fight.Shots.ray(solids, Spells.units(p.getEyePosition()), Spells.units(Spells.middle(other))) > 1;
+				}
+				if (near) close++;
+				if (near && !sees) blind++;
+				int lasts = near && !sees ? dark.merge(p.getUUID(), 1, Integer::sum) : 0;
+				if (lasts == 0) dark.remove(p.getUUID());
+				blindest = Math.max(blindest, lasts);
+			}
+			check(match.phase() == Match.Phase.ENDED, "one of the bots wins in the city");
+		}).thenExecute(() -> {
+			DhgServer.LOG.info("Deadcraft: four bots in the city: over in {} s; {} shots, {} hits; near one another {} s, of that without seeing them {} s, {} s at once at most", seconds / 20, shots, hits, close / 20, blind / 20, blindest / 20);
+			check(blindest < 20 * 20, "round a corner from each other for " + blindest / 20 + " s");
+		}).thenWaitUntil(() -> {
+			seconds++;
+			check(DhgServer.runner().match().phase() == Match.Phase.LOBBY, "back");
 		});
 	}
 }

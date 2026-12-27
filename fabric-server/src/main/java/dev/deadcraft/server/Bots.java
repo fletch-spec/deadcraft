@@ -251,7 +251,16 @@ public final class Bots {
 			b.strafe = b.random.nextInt(5) == 0 ? 0 : b.random.nextBoolean() ? 1 : -1;
 			b.strafeFor = 8 + b.random.nextInt(22);
 		}
+		// Not round the corner: from there they'd see nobody, come back, and go again.
+		if (sees && b.strafe != 0 && blind(b, eyes, b.strafe)) b.strafe = blind(b, eyes, -b.strafe) ? 0 : -b.strafe;
 		plan(b, runner, tick);
+	}
+
+	/** Whether a block and a half to that side the one they're after would be out of sight, or there's a wall. */
+	private static boolean blind(Bot b, Shots.Point eyes, int side) {
+		double a = Math.toRadians(b.yaw), x = Math.cos(a) * side * 1.5 * B, z = Math.sin(a) * side * 1.5 * B;
+		var there = new Shots.Point(eyes.x() + x, eyes.y(), eyes.z() + z);
+		return Shots.ray(paths, eyes, there) <= 1 || Shots.ray(paths, there, seen(b.target, SEES).middle(arms(b.target))) <= 1;
 	}
 
 	/** Where to go: into the border, or towards whoever it's after until the gun is good from there. */

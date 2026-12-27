@@ -16,7 +16,7 @@ public final class PlayFight implements ClientModInitializer {
 	private static final Logger LOG = LoggerFactory.getLogger("deadcraft-play");
 	static final boolean TOGETHER = Boolean.getBoolean("deadcraft.fight");
 	private static final int INDEX = Integer.getInteger("deadcraft.index", 0), PLAYERS = TOGETHER ? Integer.getInteger("deadcraft.players", 1) : 1;
-	private int apart;
+	private int apart, seen, watched;
 	private static final int BOTS = Integer.getInteger("deadcraft.bots", TOGETHER ? 0 : 1), LONGEST = 20 * 55;
 	private int t = -1, waited, began, pictures, reloads, melees, over;
 	private double seemed, shot;
@@ -64,6 +64,7 @@ public final class PlayFight implements ClientModInitializer {
 			if (over < 40 && in <= LONGEST) return;
 			LOG.info("PLAY {} after {} s: {} shots drawn, {} hits for {}, {} times hurt, {} reloads, {} melees, {} fps", out ? "out" : in > LONGEST ? "still at it" : "last one standing", in / 20,
 				Fights.shotsDrawn, Fights.struck, Math.round(Fights.dealt), Fights.harmed, reloads, melees, mc.getFps());
+			LOG.info("PLAY in sight of the nearest for {}% of the time", 100 * seen / Math.max(1, watched));
 			LOG.info("PLAY bullets seen to hit for {}, and by the server for {}", Math.round(Fights.seemed - seemed), Math.round(Fights.shot - shot));
 			if (Fights.struck == 0) LOG.error("PLAY FAILED: never hit anybody");
 			if (Fights.harmed == 0) LOG.error("PLAY FAILED: never hurt");
@@ -87,19 +88,26 @@ public final class PlayFight implements ClientModInitializer {
 		double far = at.distanceTo(mc.player.position());
 		PlayAlone.aim(mc, at);
 		// Two scripts don't find their way round a wall.
-		apart = far > 10 ? apart + 1 : 0;
-		if (TOGETHER && INDEX == 0 && in > 200 && apart > 100) {
+		boolean sees = clear(mc, mc.player.getEyePosition(), at);
+		if (sees) seen++;
+		watched++;
+		apart = far > 10 || !sees ? apart + 1 : 0;
+		if (TOGETHER && INDEX == 0 && in > 200 && apart > 60) {
 			apart = 0;
 			for (int i = 1; i < PLAYERS; i++) say(mc, "tp Tester" + i + " Tester0");
 		}
 		if (f.reload() >= 0 && !reloading) reloads++;
 		reloading = f.reload() >= 0;
-		mc.options.keyAttack.setDown(in % 30 < 24 && far < f.arms.gun().far() / 64);
+		mc.options.keyAttack.setDown(sees && in % 30 < 24 && far < f.arms.gun().far() / 64);
 		// Towards them, then from side to side.
-		boolean close = far < 9;
+		boolean close = far < 9 && sees;
+		// Not both to the same side at the same time, and not behind something.
+		boolean left = (in + INDEX * 17) % 60 < 30;
+		if (close && !clear(mc, aside(mc, left ? -90 : 90), at)) left = !left;
+		close &= clear(mc, aside(mc, left ? -90 : 90), at);
 		mc.options.keyUp.setDown((!close || in % 200 > 180) && floor(mc, 0));
-		mc.options.keyLeft.setDown(close && in % 60 < 30 && floor(mc, -90));
-		mc.options.keyRight.setDown(close && in % 60 >= 30 && floor(mc, 90));
+		mc.options.keyLeft.setDown(close && left && floor(mc, -90));
+		mc.options.keyRight.setDown(close && !left && floor(mc, 90));
 		boolean melee = far < 2.6 && in % 50 < (in % 100 < 50 ? 14 : 2);
 		if (melee && !key("melee").isDown()) melees++;
 		key("melee").setDown(melee);
@@ -108,6 +116,15 @@ public final class PlayFight implements ClientModInitializer {
 		if (in % 100 == 0) LOG.info("PLAY {} s: {} of {}, {} blocks away from {} with {}; ammo {}; {} shots, {} hits, {} dealt", in / 20, v == null ? null : v.health(), v == null ? null : v.most(), Math.round(far), near.arms().hero(),
 			theirs == null ? null : theirs.health(), f.ammo(), Fights.shotsDrawn, Fights.struck, Math.round(Fights.dealt));
 		if (in % 230 == 60 || in == 20 || f.reload() > 0 && pictures == 2 || melee && pictures == 3) shot(mc, ++pictures + "-fight");
+	}
+
+	private static net.minecraft.world.phys.Vec3 aside(Minecraft mc, double turn) {
+		double a = Math.toRadians(mc.player.getYRot() + turn);
+		return mc.player.getEyePosition().add(-Math.sin(a) * 1.5, 0, Math.cos(a) * 1.5);
+	}
+
+	private static boolean clear(Minecraft mc, net.minecraft.world.phys.Vec3 from, net.minecraft.world.phys.Vec3 to) {
+		return mc.level.clip(new net.minecraft.world.level.ClipContext(from, to, net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, mc.player)).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
 	}
 
 	private static Others.Shown nearest(Minecraft mc) {
