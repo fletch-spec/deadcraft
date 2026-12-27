@@ -57,7 +57,7 @@ What players send with F6 and F7 is in `deadcraft-feedback.json` in the same fol
 
 `/dhg play heroes` goes back to v0.1's game: chests of Deadlock items. `/dhg play minecraft` returns to this one. Everyone is a hero in both.
 
-Matches are in The City, a map that comes with Deadcraft. The first time a world opens with it, it's built around you while you wait in the lobby, in ten seconds or so; it says how far it is, and a match can start when it's done. Your place in it is on the small map in the corner; hold `M` to see all of it. `/dhg map islands` switches to Floating Islands, `/dhg map own` to the map you downloaded, and `/dhg map city` goes back. A world where you had already chosen a map keeps it. On a downloaded map you are thrown into the air with wings at the start: press jump while falling to glide, and the first landing can't hurt you.
+Matches are on Floating Islands, a map that comes with Deadcraft; the first start takes a few seconds longer while it's built. `/dhg map own` switches to the map you downloaded, and `/dhg map islands` goes back. On a downloaded map you are thrown into the air with wings at the start: press jump while falling to glide, and the first landing can't hurt you.
 
 Matches are at night, in fog: everyone sees equally far. `/dhg night off` makes it day, and `/dhg night on` night again. The world remembers the map and the light you chose. Both are changed in the lobby, not during a match.
 
