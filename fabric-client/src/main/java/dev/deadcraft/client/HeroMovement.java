@@ -606,11 +606,16 @@ public final class HeroMovement {
 		return info ? "Speed, jumps and dashes are on screen." : "Only the stamina ring is on screen.";
 	}
 
+	/** Whether those lines are in the top left corner. */
+	static boolean talks() {
+		return moving && hero != null && (info == null ? !steer.on() : info);
+	}
+
 	static void draw(GuiGraphicsExtractor g) {
 		var mc = Minecraft.getInstance();
 		if (!moving || hero == null) return;
 		StaminaRing.draw(g, hero);
-		if (info == null ? steer.on() : !info) return;
+		if (!talks()) return;
 		String clock = course == null ? "" : courseBegan > 0 ? String.format("course: %.1f s", (System.nanoTime() - courseBegan) / 1e9)
 			: courseTook > 0 ? String.format("course: %.2f s, best %.2f", courseTook, courseBest) : "";
 		String[] lines = {

@@ -262,6 +262,7 @@ final class Props {
 				DhgServer.LOG.warn("Deadcraft: can't put back the blocks in {}", file, e);
 			}
 		}
+		if (arena.isCity() && CityBuilding.on()) return;
 		for (Chest chest : arena.layout().chests()) {
 			var at = arena.at(chest.pos());
 			if (arena.level().getBlockState(at).is(Blocks.BARRIER)) arena.level().setBlock(at, Blocks.CHEST.defaultBlockState(), BLOCK_FLAGS);

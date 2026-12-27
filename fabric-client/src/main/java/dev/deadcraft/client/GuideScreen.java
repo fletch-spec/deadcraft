@@ -96,7 +96,7 @@ final class GuideScreen extends Screen {
 			+ " or " + options.keyHotbarSlots[2].getTranslatedKeyMessage().getString();
 		String[] titles = {HeroMovement.steered() ? "1. Move" : "1. Fly", "2. Break", "3. Pick"};
 		Component[] texts = {
-			Component.literal(HeroMovement.steered() ? "As in Deadlock. " + DashKey.name() + " dashes, " + options.keyShift.getTranslatedKeyMessage().getString() + " crouches and slides, and " + jump + " again in the air goes higher. Look for gold and blue sparks. Falling off the islands means you're out."
+			Component.literal(HeroMovement.steered() ? "As in Deadlock. " + DashKey.name() + " dashes, " + options.keyShift.getTranslatedKeyMessage().getString() + " crouches and slides, and " + jump + " again in the air goes higher. Look for gold and blue sparks. Hold " + SmallMap.key() + " for the map. On the islands, falling off means you're out."
 				: "You're thrown into the air. Press " + jump + " as you fall to open your wings. Look for gold and blue sparks. Your first landing is safe."),
 			Component.literal(HeroMovement.steered()
 				? "Golden statue: shoot it, from anywhere. Machine: four melee hits (" + FightKeys.melee() + "), for better items. Land the last in the light and it's enhanced. " + FightKeys.reload() + " reloads, " + FightKeys.parry() + " parries a melee."

@@ -84,10 +84,12 @@ public final class DhgServer implements ModInitializer {
 		});
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			runner = null;
+			CityBuilding.clear();
 			HeroMoves.clear(server);
 			Bots.clear();
 		});
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			CityBuilding.tick();
 			if (runner != null) {
 				runner.tick();
 				Night.tick(server, runner.sinceGo(), runner.arena().layout().extras().onFoot());
@@ -157,6 +159,7 @@ public final class DhgServer implements ModInitializer {
 				.then(Commands.literal("minecraft").executes(c -> act(c.getSource(), r -> r.play(false), "Matches have machines and statues, and Minecraft's weapons.")))
 				.then(Commands.literal("heroes").executes(c -> act(c.getSource(), r -> r.play(true), "Matches have chests of Deadlock items, and fists."))))
 			.then(Commands.literal("map").executes(c -> maps(c.getSource()))
+				.then(Commands.literal("city").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> city(c.getSource())))
 				.then(Commands.literal("islands").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> map(c.getSource(), true)))
 				.then(Commands.literal("own").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> map(c.getSource(), false))))
 			.then(Commands.literal("night").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
@@ -205,6 +208,7 @@ public final class DhgServer implements ModInitializer {
 	/** Makes {@code arena} the one matches are played in. */
 	static MatchRunner use(MinecraftServer server, ArenaWorld arena, Match.Rules rules) {
 		if (runner != null) runner.close();
+		if (!arena.isCity()) CityBuilding.release();
 		Props.repair(arena);
 		arena.dressLobby();
 		runner = new MatchRunner(server, arena, rules);
@@ -227,8 +231,27 @@ public final class DhgServer implements ModInitializer {
 		String playing = "Playing on: " + (runner == null ? "nothing" : runner.arena().layout().name()) + ". ";
 		// Minecraft hides the rest from everyone else, as if it didn't exist.
 		if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(source)) return reply(source, playing + "Only a server operator can change it: the host types op and your name in the server's console.");
-		return reply(source, playing + "/dhg map islands: Floating Islands."
+		if (CityBuilding.on()) playing += CityBuilding.progress() + " ";
+		return reply(source, playing + "/dhg map city: The City. /dhg map islands: Floating Islands."
 			+ (own == null ? "" : " /dhg map own: " + own.layout().name() + "."));
+	}
+
+	/** The city: built or loaded first, while everyone stays where they are. */
+	private static int city(CommandSourceStack source) {
+		if (runner != null && runner.match().phase() != Match.Phase.LOBBY) return fail(source, "Stop the match first.");
+		if (CityBuilding.on()) return fail(source, CityBuilding.progress());
+		if (runner != null && runner.arena().isCity()) return reply(source, "You're on it.");
+		var server = source.getServer();
+		boolean heroes = runner != null && runner.heroesOn();
+		ArenaWorld.city(server, (arena, problem) -> {
+			if (problem != null) {
+				source.sendFailure(Component.literal(problem));
+				return;
+			}
+			use(server, arena, Match.Rules.DEFAULT).play(heroes);
+			reply(source, "The map is " + arena.layout().name() + ".");
+		});
+		return reply(source, "The city will be ready in a moment. /dhg map says how far it is.");
 	}
 
 	/** The islands, or the map this world came with. */
@@ -240,7 +263,7 @@ public final class DhgServer implements ModInitializer {
 			long began = System.nanoTime();
 			var arena = islands ? ArenaWorld.islands(server) : ArenaWorld.own(server);
 			if (arena == null) return fail(source, "This world has no map of its own.");
-			if (!islands) ArenaWorld.forgetIslandsChoice(server);
+			if (!islands) ArenaWorld.chooseOwn(server);
 			LOG.info("Deadcraft: map ready in {} ms", (System.nanoTime() - began) / 1_000_000);
 			use(server, arena, Match.Rules.DEFAULT).play(heroes);
 			return reply(source, "The map is " + arena.layout().name() + ".");

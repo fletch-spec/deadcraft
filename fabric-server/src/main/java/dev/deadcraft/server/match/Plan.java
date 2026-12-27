@@ -1,12 +1,9 @@
 package dev.deadcraft.server.match;
 
-import dev.deadcraft.server.match.TestArena.Kind;
-import dev.deadcraft.server.match.TestArena.Pos;
-import java.util.Map;
-
-/** An arena of our own, built from code: every block that isn't air, inside its layout's box. */
+/** An arena of our own, built from code, inside its layout's box. */
 public interface Plan {
-	Map<Pos, Kind> blocks();
+	/** The block there, as Minecraft writes it ("stone_brick_slab[type=top]"); null for air. */
+	String block(int x, int y, int z);
 
 	Layout layout();
 }

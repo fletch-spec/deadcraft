@@ -180,8 +180,9 @@ public final class Bots {
 	private static double[] boxes(ServerLevel level, int x, int y, int z) {
 		var at = new BlockPos(x, y, z);
 		var state = level.getBlockState(at);
-		if (!state.getFluidState().isEmpty()) return null;
 		var boxes = state.getCollisionShape(level, at).toAabbs();
+		// Water with something solid in it can be walked on: the city's is a barrier.
+		if (boxes.isEmpty() && !state.getFluidState().isEmpty()) return null;
 		double[] all = new double[boxes.size() * 6];
 		int i = 0;
 		for (var b : boxes) for (double d : new double[] {b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ}) all[i++] = d;

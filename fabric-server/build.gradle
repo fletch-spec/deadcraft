@@ -37,6 +37,7 @@ dependencies {
 // The game tests start a server: run them on their own (runGameTest), not with every unit test run.
 test {
 	useJUnitPlatform()
+	maxHeapSize = '2g'  // the city's walkers each know all of it
 	dependsOn.removeIf { it.toString().contains('runGameTest') }
 }
 

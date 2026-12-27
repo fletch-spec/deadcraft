@@ -107,6 +107,14 @@ public final class MatchRunner {
 	/** Their client has just said it can hear us. */
 	void listening(ServerPlayer player) {
 		props.tell(player, server.getTickCount());
+		sendGround(player);
+	}
+
+	/** The small map, as soon as it's drawn. */
+	private void sendGround(ServerPlayer player) {
+		arena.ground().thenAcceptAsync(ground -> {
+			if (DhgServer.runner() == this && !player.hasDisconnected()) HeroNews.send(player, ground);
+		}, server);
 	}
 
 	String take(ServerPlayer player, int id, int index) {
@@ -165,6 +173,7 @@ public final class MatchRunner {
 
 	void joined(ServerPlayer player) {
 		bar.addPlayer(player);
+		if (HeroNews.listening(player)) sendGround(player);
 		give(player);
 		if (match.phase() == Phase.LOBBY) {
 			toLobby(player);
@@ -242,6 +251,7 @@ public final class MatchRunner {
 
 	/** Starts with whoever is here, those who said they're ready first; past six, the rest watch. Returns why not, or null. */
 	public String start() {
+		if (CityBuilding.on()) return CityBuilding.progress();
 		List<ServerPlayer> players = new ArrayList<>(server.getPlayerList().getPlayers());
 		players.sort(java.util.Comparator.comparing(p -> !ready.contains(p.getUUID())));
 		List<ServerPlayer> playing = players.subList(0, Math.min(players.size(), Match.MAX_PLAYERS));

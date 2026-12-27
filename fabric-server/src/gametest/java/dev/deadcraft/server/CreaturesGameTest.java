@@ -133,6 +133,7 @@ final class CreaturesGameTest {
 	private final List<Pilot> pilots = new ArrayList<>();
 	private int ticks;
 	private boolean on;
+	private String bad;
 	/** Of the tick, ms: what our part of it took. */
 	private double worst;
 	private int began;
@@ -195,7 +196,13 @@ final class CreaturesGameTest {
 		return all;
 	}
 
+	/** Fails the test for good: while it waits for something, a check that fails is only made again. */
+	private void wrong(String what) {
+		if (bad == null) bad = what;
+	}
+
 	private void tick() {
+		if (bad != null) test.fail(bad);
 		ticks++;
 		if (!on || runner.match().phase() != Phase.RUNNING) return;
 		for (var p : pilots) p.tick(ticks);
@@ -257,10 +264,7 @@ final class CreaturesGameTest {
 
 	private GameTestSequence until(GameTestSequence play, int most, String what, BooleanSupplier so) {
 		return play.thenExecute(() -> began = ticks).thenWaitUntil(() -> {
-			if (ticks - began > most) {
-				if (!so.getAsBoolean()) test.fail("not within " + most + " ticks: " + what);
-				return;
-			}
+			if (ticks - began > most && !so.getAsBoolean()) wrong("not within " + most + " ticks: " + what);
 			check(so.getAsBoolean(), what);
 		});
 	}
@@ -379,6 +383,127 @@ final class CreaturesGameTest {
 			check(fell[0] == 0 || HeroMoves.hero(p(0)) != Hero.HAZE || pilots.size() > 1, name + " can be beaten alone, with no items and no ability used");
 			check(ticks - began < 20 * 180, name + " takes too long");
 		}).thenIdle(25);
+	}
+
+	/** The same in the real city: every camp and every boss fought where it stands there, an urn brought home, and no block changed round any of it. */
+	void inCity(GameTestSequence play) {
+		start(play);
+		play.thenExecute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "dhg map city")).thenWaitUntil(() -> check(!CityBuilding.on(), "built")).thenExecute(() -> {
+			arena = DhgServer.runner().arena();
+			check(arena.isCity(), "the city");
+			// As on a server that's played on: this one runs only the very chunk a player stands in.
+			server.getPlayerList().setViewDistance(8);
+			server.getPlayerList().setSimulationDistance(8);
+			runner = DhgServer.use(server, arena, ENDLESS);
+			runner.play(true);
+		});
+		match(play, Hero.HAZE, Hero.ABRAMS, Hero.SEVEN);
+		var states = new java.util.HashMap<BlockPos, BlockState>();
+		int[] at = {-1, -1, -1}, next = {0}, since = new int[3];
+		play.thenExecute(() -> {
+			for (int i = 0; i < 3; i++) fresh(i, 12);
+			var level = server.overworld();
+			for (var kind : List.of("camp", "boss")) for (var place : arena.layout().places(kind)) {
+				var c = arena.at(place.at());
+				int r = kind.equals("boss") ? (int) place.number("half", 16) + 4 : 16;
+				level.getChunk(c);
+				for (var b : BlockPos.betweenClosed(c.offset(-r, -4, -r), c.offset(r, 14, r))) states.put(b.immutable(), level.getBlockState(b));
+			}
+		});
+		int camps = new dev.deadcraft.server.match.City().layout().places("camp").size();
+		until(play, 20 * 60 * 12, "every camp can be found and beaten", () -> {
+			boolean busy = false;
+			for (int i = 0; i < 3; i++) {
+				Combat.heal(p(i), 1e6);
+				if (at[i] < 0 || ticks - since[i] > 30 && life().camps().bodies(at[i]).isEmpty()) {
+					if (next[0] >= camps) {
+						pilots.get(i).still();
+						continue;
+					}
+					if (at[i] >= 0) log("creatures: camp {} beaten by {} in {} s", at[i], HeroMoves.hero(p(i)).fileName(), (ticks - since[i]) / 20);
+					at[i] = next[0]++;
+					since[i] = ticks;
+					stand(p(i), life().camps().middle(at[i]).add(2, 0, 0));
+				}
+				busy = true;
+				// This server's ticks take no time, and the ground there takes some to be loaded.
+				if (ticks - since[i] < 5 && !server.overworld().isPositionEntityTicking(BlockPos.containing(life().camps().middle(at[i])))) since[i] = ticks;
+				if (ticks - since[i] < 25) continue;
+				var bodies = life().camps().bodies(at[i]);
+				if (ticks - since[i] == 25) {
+					if (bodies.isEmpty()) wrong("nobody is at camp " + at[i] + " at " + life().camps().middle(at[i]) + ", " + p(i).position());
+					for (var b : bodies) if (!server.overworld().noBlockCollision(b, b.getBoundingBox().deflate(0.05))) wrong("camp " + at[i] + " stands in something: " + b.position());
+				}
+				if (ticks - since[i] > 20 * 100) wrong("camp " + at[i] + " at " + life().camps().middle(at[i]) + " isn't beaten, left: " + bodies);
+				var one = pilots.get(i);
+				one.still();
+				if (bodies.isEmpty()) continue;
+				one.foe = bodies.stream().min(java.util.Comparator.comparingDouble(b -> b.distanceTo(one.player))).get();
+				one.round = life().camps().middle(at[i]);
+				one.within = 8;
+			}
+			return !busy;
+		});
+		var bosses = new java.util.ArrayList<Bosses.Boss>();
+		play.thenExecute(() -> {
+			log("creatures: {} camps beaten in the city by minute {}", camps, life().now / MapLife.minutes(1));
+			bosses.addAll(life().bosses().all());
+			check(bosses.size() == 4, "four bosses");
+		});
+		for (int k = 0; k < 4; k++) {
+			int which = k;
+			play.thenExecute(() -> {
+				var b = bosses.get(which);
+				b.from = Math.min(b.from, life().now);
+				for (int i = 0; i < 3; i++) {
+					fresh(i, 12);
+					stand(p(i), b.middle.add(3 * i - 3, 0, 5));
+				}
+				began = ticks;
+			});
+			until(play, 20 * 150, "a boss is beaten in its square", () -> {
+				var b = bosses.get(which);
+				for (int i = 0; i < 3; i++) {
+					Combat.heal(p(i), 1e6);
+					var one = pilots.get(i);
+					one.still();
+					if (Math.hypot(p(i).getX() - b.middle.x, p(i).getZ() - b.middle.z) > 20) stand(p(i), b.middle);
+					one.foe = b.body();
+					one.round = b.middle;
+					one.within = 11;
+				}
+				if (b.fallen) log("creatures: {} beaten in the city in {} s; it cost {}", b.name, (ticks - began) / 20, pilots.stream().map(o -> "" + Math.round(o.lost)).toList());
+				return b.fallen;
+			});
+			play.thenExecute(() -> check(pilots.stream().mapToDouble(o -> o.lost).sum() > 100, "and it could hurt them there"));
+		}
+		int[] had = new int[1];
+		until(play, MapLife.minutes(13), "an urn is there", () -> {
+			pilots.forEach(Pilot::still);
+			return life().urn().lies() != null;
+		});
+		play.thenExecute(() -> {
+			had[0] = souls(0);
+			stand(p(0), life().urn().lies());
+		});
+		until(play, 100, "it's carried", () -> life().urn().carrier() == p(0));
+		play.thenExecute(() -> stand(p(0), life().urn().dropoff()));
+		until(play, 100, "and brought home", () -> life().urn().carrier() == null && souls(0) >= had[0] + 500);
+		play.thenExecute(() -> {
+			on = false;
+			int changed = 0;
+			for (var e : states.entrySet()) if (server.overworld().getBlockState(e.getKey()) != e.getValue()) {
+				if (changed++ < 5) log("creatures: {} is {} and was {}", e.getKey(), server.overworld().getBlockState(e.getKey()), e.getValue());
+			}
+			log("creatures: in the city: {} of {} blocks changed", changed, states.size());
+			check(changed == 0, changed + " blocks changed in the city");
+			runner.match().stop();
+		}).thenWaitUntil(() -> check(runner.match().phase() == Phase.LOBBY, "over")).thenExecute(() -> check(ours().isEmpty(), "everything is gone: " + ours()));
+		play.thenExecute(() -> {
+			server.getPlayerList().setViewDistance(0);
+			server.getPlayerList().setSimulationDistance(0);
+		});
+		end(play);
 	}
 
 	/** Everything a map has at its own times, for as long as it takes until the last boss has fallen, with three who do all of it by themselves. */

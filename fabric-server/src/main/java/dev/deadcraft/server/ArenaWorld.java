@@ -1,27 +1,35 @@
 package dev.deadcraft.server;
 
+import dev.deadcraft.net.Payloads;
+import dev.deadcraft.server.match.City;
 import dev.deadcraft.server.match.Islands;
 import dev.deadcraft.server.match.Layout;
 import dev.deadcraft.server.match.Loot;
+import dev.deadcraft.server.match.MapPicture;
 import dev.deadcraft.server.match.Plan;
 import dev.deadcraft.server.match.TestArena;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -30,21 +38,29 @@ import net.minecraft.world.phys.AABB;
 
 /**
  * The arena as it stands in the overworld: the test arena, where a small file in the world folder says it was built,
- * or a match world, with {@link Layout#FILE} in its folder: the islands, or the map it came with. Without either file this mod leaves the world and its
+ * or a match world, with {@link Layout#FILE} in its folder: the city, the islands, or the map it came with. Without either file this mod leaves the world and its
  * players alone.
  */
 public final class ArenaWorld {
-	private static final String FILE = "deadcraft-arena.properties", ISLANDS_FILE = "deadcraft-islands.properties";
+	private static final String FILE = "deadcraft-arena.properties", ISLANDS_FILE = "deadcraft-islands.properties", CITY_FILE = "deadcraft-city.properties";
 	/** Clouds are at 192: these hang just above them. */
 	private static final int ISLANDS_AWAY = 4096, ISLANDS_Y = 214, ISLANDS_TRIES = 4;
+	/** As far away again as the islands are from everything. */
+	private static final BlockPos CITY = new BlockPos(ISLANDS_AWAY, ISLANDS_Y, ISLANDS_AWAY);
 
 	private final ServerLevel level;
 	private final BlockPos origin;
 	private final Layout arena;
 	private final boolean built;
+	/** What it was built from, until its picture is asked for; null for a map someone else built. */
+	private Plan plan;
+	private CompletableFuture<Payloads.Ground> ground;
+	/** The city, when some of it is there already: what stands where it goes is its own. */
+	private boolean stands;
 
-	private ArenaWorld(ServerLevel level, BlockPos origin, Layout arena, boolean built) {
-		this.built = built;
+	private ArenaWorld(ServerLevel level, BlockPos origin, Layout arena, Plan plan) {
+		this.plan = plan;
+		built = plan != null;
 		this.level = level;
 		this.origin = origin;
 		this.arena = arena;
@@ -81,20 +97,83 @@ public final class ArenaWorld {
 		return server.getWorldPath(LevelResource.ROOT).resolve(FILE);
 	}
 
-	/** The map chosen last. With none chosen: the islands in a match world, the test arena where that was built, and otherwise null. */
+	/** The map chosen last. With none chosen: the city in a match world, the test arena where that was built, and otherwise null. */
 	static ArenaWorld load(MinecraftServer server) {
 		var islands = read(server.getWorldPath(LevelResource.ROOT).resolve(ISLANDS_FILE));
-		if (islands != null && "true".equals(islands.getProperty("chosen"))) {
-			var world = islands(server, islands);
-			if (world != null) return world;
-		} else if (islands == null && isMatchWorld(server)) {
-			try {
-				return islands(server);
-			} catch (CantBuild e) {
-				DhgServer.LOG.warn("Deadcraft: {} Using the map this world came with.", e.getMessage());
-			}
+		var city = read(server.getWorldPath(LevelResource.ROOT).resolve(CITY_FILE));
+		if (chosen(city) || city == null && islands == null && isMatchWorld(server)) return city(server);
+		return chosen(islands) ? islands(server, islands) : own(server);
+	}
+
+	private static boolean chosen(Properties p) {
+		return p != null && "true".equals(p.getProperty("chosen"));
+	}
+
+	/**
+	 * The city, to wait in at once while the rest goes up ({@link CityBuilding}): its lobby is finished when this returns. For when the world opens;
+	 * that takes a second or two.
+	 */
+	private static ArenaWorld city(MinecraftServer server) {
+		var city = new City();
+		var world = cityAt(server, city);
+		boolean finished = world.standing();
+		if (!finished) {
+			var states = new States();
+			// The lobby is all there is north of the border.
+			int edge = (int) (world.arena.borderZ() - world.arena.borderSize() / 2);
+			TestArena.Pos from = world.arena.from();
+			world.stands = true;
+			world.startedCity();
+			for (int x = -16; x < 16; x++) for (int z = from.z(); z < edge; z++) world.column(city, states, world.origin.getX() + x, world.origin.getZ() + z);
 		}
-		return own(server);
+		CityBuilding.begin(world, finished ? null : city, problem -> {
+			if (!finished && problem == null) world.finishedCity();
+		});
+		return world;
+	}
+
+	/**
+	 * Builds the city if it isn't there, or loads it, while the game goes on where it is; {@code done} gets it, or why not. It's the map from then on.
+	 */
+	static void city(MinecraftServer server, java.util.function.BiConsumer<ArenaWorld, String> done) {
+		CityBuilding.draw(server, city -> {
+			var world = cityAt(server, city);
+			CityBuilding.begin(world, world.standing() ? null : city, problem -> {
+				if (problem == null) world.finishedCity();
+				done.accept(world, problem);
+			});
+		});
+	}
+
+	private static ArenaWorld cityAt(MinecraftServer server, City city) {
+		var p = read(server.getWorldPath(LevelResource.ROOT).resolve(CITY_FILE));
+		var world = new ArenaWorld(server.overworld(), p == null ? CITY : origin(p), city.layout(), city);
+		world.stands = p != null;
+		return world;
+	}
+
+	/** Whether this version of it is all there. */
+	private boolean standing() {
+		var p = read(folder().resolve(CITY_FILE));
+		return p != null && ("" + City.VERSION).equals(p.getProperty("version"));
+	}
+
+	boolean standsHere() {
+		return stands;
+	}
+
+	/** Notes where it is before the first block, so a server that stops halfway goes on with it. */
+	void startedCity() {
+		var p = read(folder().resolve(CITY_FILE));
+		write(folder().resolve(CITY_FILE), origin, Map.of("version", "0", "chosen", p == null ? "" + isMatchWorld(level.getServer()) : p.getProperty("chosen", "false")));
+	}
+
+	private void finishedCity() {
+		write(folder().resolve(CITY_FILE), origin, Map.of("version", "" + City.VERSION, "chosen", "true"));
+	}
+
+	boolean isCity() {
+		return arena.name().equals(City.NAME);
 	}
 
 	/** Made for matches by Setup. */
@@ -107,14 +186,16 @@ public final class ArenaWorld {
 		Path map = server.getWorldPath(LevelResource.ROOT).resolve(Layout.FILE);
 		if (Files.exists(map)) {
 			try {
-				return new ArenaWorld(server.overworld(), BlockPos.ZERO, newest(Layout.read(Files.readString(map))), false);
+				return new ArenaWorld(server.overworld(), BlockPos.ZERO, newest(Layout.read(Files.readString(map))), null);
 			} catch (IOException | IllegalArgumentException e) {
 				DhgServer.LOG.error("Deadcraft: can't use {}: {}", map, e.getMessage());
 				return null;
 			}
 		}
 		var p = read(file(server));
-		return p == null ? null : new ArenaWorld(server.overworld(), origin(p), new TestArena().layout(), true);
+		if (p == null) return null;
+		var plan = new TestArena();
+		return new ArenaWorld(server.overworld(), origin(p), plan.layout(), plan);
 	}
 
 	/** An arena's file, with a place in it; or null. */
@@ -151,7 +232,7 @@ public final class ArenaWorld {
 	private static ArenaWorld islands(MinecraftServer server, Properties p) {
 		var origin = origin(p);
 		var plan = new Islands();
-		var world = new ArenaWorld(server.overworld(), origin, plan.layout(), true);
+		var world = new ArenaWorld(server.overworld(), origin, plan.layout(), plan);
 		// A newer version of them, in the same place.
 		if (!("" + Islands.VERSION).equals(p.getProperty("version"))) {
 			world.put(plan);
@@ -168,26 +249,32 @@ public final class ArenaWorld {
 		if (world == null) {
 			var plan = new Islands();
 			for (int i = 1; i <= ISLANDS_TRIES && world == null; i++) {
-				var there = new ArenaWorld(server.overworld(), new BlockPos(ISLANDS_AWAY * i, ISLANDS_Y, 0), plan.layout(), true);
+				var there = new ArenaWorld(server.overworld(), new BlockPos(ISLANDS_AWAY * i, ISLANDS_Y, 0), plan.layout(), plan);
 				if (there.highest() < there.at(there.arena.from()).getY()) world = there;
 			}
 			if (world == null) throw new CantBuild("There's no room for the islands in this world.");
 			world.put(plan);
 		}
 		write(file, world.origin, Map.of("version", "" + Islands.VERSION, "chosen", "true"));
+		forget(server, CITY_FILE);
 		return world;
 	}
 
 	/** Any plan of ours, built there at once and not remembered: for tests. */
 	static ArenaWorld built(MinecraftServer server, BlockPos origin, Plan plan) {
-		var world = new ArenaWorld(server.overworld(), origin, plan.layout(), true);
+		var world = new ArenaWorld(server.overworld(), origin, plan.layout(), plan);
 		world.put(plan);
 		return world;
 	}
 
 	/** Goes back to {@link #own} from the next time the world opens. */
-	static void forgetIslandsChoice(MinecraftServer server) {
-		Path file = server.getWorldPath(LevelResource.ROOT).resolve(ISLANDS_FILE);
+	static void chooseOwn(MinecraftServer server) {
+		forget(server, ISLANDS_FILE);
+		forget(server, CITY_FILE);
+	}
+
+	private static void forget(MinecraftServer server, String map) {
+		Path file = server.getWorldPath(LevelResource.ROOT).resolve(map);
 		var p = read(file);
 		if (p != null) write(file, origin(p), Map.of("version", p.getProperty("version", "0"), "chosen", "false"));
 	}
@@ -207,13 +294,37 @@ public final class ArenaWorld {
 
 	/** Its blocks, and air wherever it has none. */
 	private void put(Plan plan) {
-		var blocks = plan.blocks();
-		var air = Blocks.AIR.defaultBlockState();
-		var at = new BlockPos.MutableBlockPos();
+		var states = new States();
 		TestArena.Pos from = arena.from(), to = arena.to();
-		for (int x = from.x(); x < to.x(); x++) for (int z = from.z(); z < to.z(); z++) for (int y = from.y(); y < to.y(); y++) {
-			var kind = blocks.get(new TestArena.Pos(x, y, z));
-			var state = kind == null ? air : state(kind);
+		for (int x = from.x(); x < to.x(); x++) for (int z = from.z(); z < to.z(); z++) column(plan, states, origin.getX() + x, origin.getZ() + z);
+	}
+
+	/** It from above, for players' small map: drawn once, on another thread. An empty one if we don't know its blocks. */
+	CompletableFuture<Payloads.Ground> ground() {
+		if (ground != null) return ground;
+		if (plan == null) return ground = CompletableFuture.completedFuture(Payloads.Ground.NONE);
+		var from = plan;
+		plan = null;
+		return ground = CompletableFuture.supplyAsync(() -> {
+			var states = new States();
+			var colours = new HashMap<String, Integer>();
+			var picture = new MapPicture(from, block -> colours.computeIfAbsent(block, b -> states.of(b).getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col));
+			var names = arena.places("district").stream().map(p -> new Payloads.Named(p.more().get("name"), origin.getX() + p.at().x(), origin.getY() + p.at().y(), origin.getZ() + p.at().z(), (int) p.number("radius", 40))).toList();
+			return new Payloads.Ground(origin.getX() + picture.x0, origin.getZ() + picture.z0, picture.wide, picture.deep, picture.colours, names);
+		}).exceptionally(e -> {
+			DhgServer.LOG.error("Deadcraft: no small map", e);
+			return Payloads.Ground.NONE;
+		});
+	}
+
+	/** One column of it, at that place in the world; nothing if it's outside its box. */
+	void column(Plan plan, States states, int wx, int wz) {
+		TestArena.Pos from = arena.from(), to = arena.to();
+		int x = wx - origin.getX(), z = wz - origin.getZ();
+		if (x < from.x() || x >= to.x() || z < from.z() || z >= to.z()) return;
+		var at = new BlockPos.MutableBlockPos();
+		for (int y = from.y(); y < to.y(); y++) {
+			var state = states.of(plan.block(x, y, z));
 			at.setWithOffset(origin, x, y, z);
 			if (level.getBlockState(at) == state) continue;
 			level.setBlock(at, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
@@ -269,7 +380,7 @@ public final class ArenaWorld {
 		if (origin.getY() + TestArena.BOTTOM < level.getMinY() || origin.getY() + TestArena.TOP > level.getMaxY())
 			throw new CantBuild("The arena doesn't fit at that height.");
 		var plan = new TestArena();
-		var world = new ArenaWorld(level, origin, plan.layout(), true);
+		var world = new ArenaWorld(level, origin, plan.layout(), plan);
 		if (!force) {
 			var at = new BlockPos.MutableBlockPos();
 			for (int x = -TestArena.HALF; x < TestArena.HALF; x++) for (int z = -TestArena.HALF; z < TestArena.HALF; z++)
@@ -282,42 +393,24 @@ public final class ArenaWorld {
 		return world;
 	}
 
-	private static BlockState button(net.minecraft.core.Direction facing) {
-		return Blocks.STONE_BUTTON.defaultBlockState().setValue(net.minecraft.world.level.block.ButtonBlock.FACING, facing);
-	}
-
 	/** One of the lobby's buttons to get ready with. */
 	boolean isReadyButton(ServerLevel in, BlockPos at) {
 		return built && in == level && level.getBlockState(at).is(Blocks.STONE_BUTTON);
 	}
 
-	private static BlockState state(TestArena.Kind kind) {
-		return switch (kind) {
-			case GRASS -> Blocks.GRASS_BLOCK.defaultBlockState();
-			case STONE -> Blocks.STONE.defaultBlockState();
-			case PATH -> Blocks.COARSE_DIRT.defaultBlockState();
-			case BRICK -> Blocks.BRICKS.defaultBlockState();
-			case SLAB -> Blocks.STONE_BRICK_SLAB.defaultBlockState();
-			case LOG -> Blocks.OAK_LOG.defaultBlockState();
-			case LEAVES -> Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
-			case GOLD -> Blocks.GOLD_BLOCK.defaultBlockState();
-			case PEDESTAL -> Blocks.CHISELED_QUARTZ_BLOCK.defaultBlockState();
-			case GLASS -> Blocks.GLASS.defaultBlockState();
-			case LIGHT -> Blocks.SEA_LANTERN.defaultBlockState();
-			case BARRIER -> Blocks.BARRIER.defaultBlockState();
-			case CHEST -> Blocks.CHEST.defaultBlockState();
-			case DIRT -> Blocks.DIRT.defaultBlockState();
-			case MOSSY -> Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
-			case STONE_BRICK -> Blocks.STONE_BRICKS.defaultBlockState();
-			case POST -> Blocks.SPRUCE_FENCE.defaultBlockState();
-			case LANTERN -> Blocks.LANTERN.defaultBlockState();
-			case HANGING -> Blocks.LANTERN.defaultBlockState().setValue(net.minecraft.world.level.block.LanternBlock.HANGING, true);
-			case SOUL -> Blocks.SOUL_LANTERN.defaultBlockState();
-			case BUTTON_NORTH -> button(net.minecraft.core.Direction.NORTH);
-			case BUTTON_SOUTH -> button(net.minecraft.core.Direction.SOUTH);
-			case BUTTON_WEST -> button(net.minecraft.core.Direction.WEST);
-			case BUTTON_EAST -> button(net.minecraft.core.Direction.EAST);
-		};
+	/** What a plan's words mean, each read once. */
+	static final class States {
+		private final Map<String, BlockState> known = new HashMap<>();
+
+		BlockState of(String block) {
+			return block == null ? Blocks.AIR.defaultBlockState() : known.computeIfAbsent(block, b -> {
+				try {
+					return BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, b, false).blockState();
+				} catch (CommandSyntaxException e) {
+					throw new IllegalArgumentException("no such block: " + b, e);
+				}
+			});
+		}
 	}
 
 	/** World rules the match needs, and the border out of the way. Whenever the world opens, and after each match. */
@@ -376,6 +469,8 @@ public final class ArenaWorld {
 	}
 
 	void emptyChests() {
+		// Those of a city that's being built are new, and most of its chunks aren't there yet.
+		if (isCity() && CityBuilding.on()) return;
 		for (var chest : arena.chests()) if (level.getBlockEntity(at(chest.pos())) instanceof BaseContainerBlockEntity box) box.clearContent();
 	}
 

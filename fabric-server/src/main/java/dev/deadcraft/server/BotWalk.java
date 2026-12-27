@@ -3,9 +3,9 @@ package dev.deadcraft.server;
 import dev.deadcraft.move.HeroMove;
 import dev.deadcraft.server.BotPaths.Leg;
 import dev.deadcraft.server.BotPaths.Spot;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /** One bot on its way somewhere: the movement keys, step by step, along what {@link BotPaths} found. No Minecraft in here. */
 final class BotWalk {
@@ -19,11 +19,11 @@ final class BotWalk {
 	private List<Leg> path = List.of();
 	private int leg, stuck, since, waited;
 	private BotPaths.Search search;
-	private Spot begins;
+	private Spot begins, joined;
 	/** Waits until they stand: a jump under way is finished first. */
 	private List<Leg> found;
-	/** Places it didn't get to. */
-	private final Set<Long> barred = new HashSet<>();
+	/** Places it didn't get to, and how often: each time a longer way round is worth it. */
+	private final Map<Long, Integer> barred = new HashMap<>();
 	private double nearest = 1e9;
 	private int[] trick;
 	/** On the run up to a jump that will do. */
@@ -38,7 +38,7 @@ final class BotWalk {
 	/** From here on to there, once the way has been found. */
 	void go(Spot from, Spot goal) {
 		begins = from;
-		search = paths.new Search(from, goal, Set.copyOf(barred));
+		search = paths.new Search(from, goal, Map.copyOf(barred));
 	}
 
 	/** Looks for it a little longer. Whether that's still going on. */
@@ -57,6 +57,7 @@ final class BotWalk {
 		for (int i = 0; i < found.size(); i++) if (near(h, found.get(i).to())) at = i + 1;
 		if (at >= 0) {
 			path = found;
+			joined = begins;
 			leg = at;
 			next();
 		}
@@ -109,11 +110,17 @@ final class BotWalk {
 			stuck = 0;
 		} else if (++stuck > PATIENCE && h.grounded) {
 			// It doesn't go: another way.
-			barred.add(to.key());
+			barred.merge(to.key(), 1, Integer::sum);
 			stop();
 			return -1;
 		}
 		int keys = BotPaths.towards(h, to);
+		if (h.grounded && jumps() && cameOff(h, to)) {
+			// Down between the two, short of it or before the jump: not that one again, or they'd go round in circles.
+			barred.merge(to.key(), 1, Integer::sum);
+			stop();
+			return -1;
+		}
 		if (h.grounded) {
 			trick = null;
 			if (!jumps()) return keys;
@@ -127,7 +134,7 @@ final class BotWalk {
 			boolean rested = h.stamina == stamina;
 			stamina = h.stamina;
 			if (++waited > (rested ? 48 : RESTS)) {
-				barred.add(to.key());
+				barred.merge(to.key(), 1, Integer::sum);
 				stop();
 				return -1;
 			}
@@ -148,6 +155,12 @@ final class BotWalk {
 		keys |= HeroMove.JUMP | (since == trick[0] ? HeroMove.JUMP_PRESSED : 0) | (since == trick[1] ? HeroMove.DASH_PRESSED : 0);
 		since++;
 		return keys;
+	}
+
+	/** Whether they stand well below where the jump was to begin, and not where it was to end. */
+	private boolean cameOff(HeroMove h, Spot to) {
+		var from = leg > 0 ? path.get(leg - 1).to() : joined;
+		return h.y < from.uy() - 1.2 * B && Math.hypot(from.ux() - h.x, from.uz() - h.z) > 1.5 * B && Math.hypot(to.ux() - h.x, to.uz() - h.z) > 1.5 * B;
 	}
 
 	/** The keys that keep them from going over an edge they didn't mean to, looking along {@code yaw}; 0 when they aren't about to. */

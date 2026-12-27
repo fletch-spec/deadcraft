@@ -45,6 +45,7 @@ public final class Payloads {
 		PayloadTypeRegistry.clientboundPlay().register(Show.TYPE, Show.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Gone.TYPE, Gone.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Marks.TYPE, Marks.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Ground.TYPE, Ground.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Fog.TYPE, Fog.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Heroes.TYPE, Heroes.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Props.TYPE, Props.CODEC);
@@ -322,6 +323,51 @@ public final class Payloads {
 
 		@Override
 		public Type<Marks> type() {
+			return TYPE;
+		}
+	}
+
+	/** Part of a map with a name of its own, around there. */
+	public record Named(String name, int x, int y, int z, int radius) {}
+
+	/** Server to client: the map from above, a colour (RGB, 0 for nothing) for each block from its north-west corner, row by row. Once for each map; {@link #NONE} for one without. */
+	public record Ground(int x, int z, int wide, int deep, int[] colours, List<Named> names) implements CustomPacketPayload {
+		public static final Type<Ground> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "ground"));
+		public static final Ground NONE = new Ground(0, 0, 0, 0, new int[0], List.of());
+		private static final int WIDEST = 512, MOST = 32, BYTES = 1_000_000;
+		static final StreamCodec<RegistryFriendlyByteBuf, Ground> CODEC = CustomPacketPayload.codec((g, buf) -> {
+			buf.writeInt(g.x).writeInt(g.z).writeVarInt(g.wide).writeVarInt(g.deep);
+			var plain = new byte[g.colours.length * 3];
+			for (int i = 0; i < g.colours.length; i++) for (int c = 0; c < 3; c++) plain[g.colours.length * c + i] = (byte) (g.colours[i] >> 16 - 8 * c);
+			var small = new java.io.ByteArrayOutputStream();
+			try (var out = new java.util.zip.DeflaterOutputStream(small)) {
+				out.write(plain);
+			} catch (java.io.IOException e) {
+				throw new java.io.UncheckedIOException(e);
+			}
+			buf.writeByteArray(small.toByteArray());
+			buf.writeVarInt(Math.min(MOST, g.names.size()));
+			g.names.stream().limit(MOST).forEach(n -> buf.writeUtf(n.name, MAX_NAME).writeInt(n.x).writeInt(n.y).writeInt(n.z).writeVarInt(n.radius));
+		}, buf -> {
+			int x = buf.readInt(), z = buf.readInt(), wide = buf.readVarInt(), deep = buf.readVarInt();
+			if (wide < 0 || deep < 0 || wide > WIDEST || deep > WIDEST) throw new io.netty.handler.codec.DecoderException("a map of " + wide + " by " + deep);
+			var colours = new int[wide * deep];
+			byte[] small = buf.readByteArray(BYTES), plain;
+			try (var in = new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(small))) {
+				plain = in.readNBytes(colours.length * 3);
+			} catch (java.io.IOException e) {
+				throw new io.netty.handler.codec.DecoderException("a map that can't be read", e);
+			}
+			if (plain.length < colours.length * 3) throw new io.netty.handler.codec.DecoderException("part of a map");
+			for (int i = 0; i < colours.length; i++) colours[i] = (plain[i] & 255) << 16 | (plain[colours.length + i] & 255) << 8 | plain[colours.length * 2 + i] & 255;
+			var names = new ArrayList<Named>();
+			int n = Math.min(MOST, buf.readVarInt());
+			for (int i = 0; i < n; i++) names.add(new Named(buf.readUtf(MAX_NAME), buf.readInt(), buf.readInt(), buf.readInt(), buf.readVarInt()));
+			return new Ground(x, z, wide, deep, colours, names);
+		});
+
+		@Override
+		public Type<Ground> type() {
 			return TYPE;
 		}
 	}

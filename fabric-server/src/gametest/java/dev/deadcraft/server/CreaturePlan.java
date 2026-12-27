@@ -67,8 +67,9 @@ final class CreaturePlan implements Plan {
 	}
 
 	@Override
-	public Map<Pos, Kind> blocks() {
-		return blocks;
+	public String block(int x, int y, int z) {
+		var kind = blocks.get(new Pos(x, y, z));
+		return kind == null ? null : kind.block();
 	}
 
 	@Override

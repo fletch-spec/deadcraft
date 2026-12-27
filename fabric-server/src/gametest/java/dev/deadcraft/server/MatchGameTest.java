@@ -168,6 +168,7 @@ public class MatchGameTest {
 		if (which.test("creatures")) new CreaturesGameTest(helper).fights(play);
 		if (which.test("bosses")) new CreaturesGameTest(helper).bosses(play);
 		if (which.test("round")) new CreaturesGameTest(helper).round(play);
+		if (which.test("incity")) new CreaturesGameTest(helper).inCity(play);
 		if (which.test("cost")) new CreaturesGameTest(helper).cost(play);
 		if (which.test("pace")) new CreaturesGameTest(helper).pace(play);
 		if (which.test("abrams")) new AbramsGameTest(helper).fights(play);
@@ -175,6 +176,7 @@ public class MatchGameTest {
 		if (which.test("seven")) new SevenGameTest(helper).fights(play);
 		if (which.test("wraith")) new WraithGameTest(helper).fights(play);
 		if (which.test("celeste")) new CelesteGameTest(helper).fights(play);
+		if (which.test("city")) new CityGameTest(helper).builds(play);
 	}
 
 	@GameTest(maxTicks = 200000)
