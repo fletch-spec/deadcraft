@@ -66,7 +66,7 @@ public final class DhgServer implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			var arena = ArenaWorld.load(server);
 			Night.load(server);
-			if (arena != null) use(server, arena, Match.Rules.DEFAULT);
+			if (arena != null) use(server, arena);
 		});
 		// Before the world is saved: the chests go back where machines stand.
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
@@ -205,6 +205,11 @@ public final class DhgServer implements ModInitializer {
 									StringArgumentType.getString(c, "name"))))))))));
 	}
 
+	/** With the times that suit it. */
+	static MatchRunner use(MinecraftServer server, ArenaWorld arena) {
+		return use(server, arena, arena.layout().places("boss").isEmpty() ? Match.Rules.DEFAULT : Match.Rules.LONG);
+	}
+
 	/** Makes {@code arena} the one matches are played in. */
 	static MatchRunner use(MinecraftServer server, ArenaWorld arena, Match.Rules rules) {
 		if (runner != null) runner.close();
@@ -248,7 +253,7 @@ public final class DhgServer implements ModInitializer {
 				source.sendFailure(Component.literal(problem));
 				return;
 			}
-			use(server, arena, Match.Rules.DEFAULT).play(heroes);
+			use(server, arena).play(heroes);
 			reply(source, "The map is " + arena.layout().name() + ".");
 		});
 		return reply(source, "The city will be ready in a moment. /dhg map says how far it is.");
@@ -265,7 +270,7 @@ public final class DhgServer implements ModInitializer {
 			if (arena == null) return fail(source, "This world has no map of its own.");
 			if (!islands) ArenaWorld.chooseOwn(server);
 			LOG.info("Deadcraft: map ready in {} ms", (System.nanoTime() - began) / 1_000_000);
-			use(server, arena, Match.Rules.DEFAULT).play(heroes);
+			use(server, arena).play(heroes);
 			return reply(source, "The map is " + arena.layout().name() + ".");
 		} catch (ArenaWorld.CantBuild e) {
 			return fail(source, e.getMessage());
