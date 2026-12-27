@@ -159,6 +159,44 @@ final class Spells {
 		e.needsSync = true;
 	}
 
+	/** The same, for something done to them again and again: it goes on instead of adding up. */
+	static void keep(Caster by, LivingEntity to, Effect effect, double amount, double seconds) {
+		var f = to instanceof ServerPlayer p ? HeroMoves.fighter(p) : null;
+		if (f != null) for (var on : f.effects()) if (on.effect() == effect && Math.abs(on.amount() - amount) < 1e-6) {
+			if (on.until() - f.time() > seconds / 2) return;
+			f.take(on);
+			break;
+		}
+		put(by, to, effect, amount, seconds);
+	}
+
+	/** Takes something off someone again. */
+	static void take(LivingEntity e, Effect effect) {
+		var f = e instanceof ServerPlayer p ? HeroMoves.fighter(p) : null;
+		if (f == null || !f.has(effect)) return;
+		f.take(effect);
+		HeroMoves.changed((ServerPlayer) e);
+	}
+
+	/** Moves someone who's lifted, or a creature, towards a place for their feet: as fast as this, blocks a second, and faster the farther off they are. Solid things stop them. */
+	static void carry(LivingEntity e, Vec3 to, Vec3 speed) {
+		var by = to.subtract(e.position()).scale(12);
+		var v = speed.add(by.length() > 25 ? by.normalize().scale(25) : by);
+		if (e instanceof ServerPlayer p) {
+			if (!has(e, Effect.LIFTED)) return;
+			HeroMoves.change(p, h -> {
+				h.mode = HeroMove.Mode.MOVE;
+				h.grounded = false;
+				h.vx = v.x * B;
+				h.vy = v.y * B;
+				h.vz = v.z * B;
+			});
+		} else if (!Combat.steady.test(e)) {
+			e.setDeltaMovement(v.scale(1 / 20.0));
+			e.needsSync = true;
+		}
+	}
+
 	// ---- thrown ------------------------------------------------------------------------------
 
 	/** Something of an ability's in the air. It meets others as bullets do: where the caster saw them. */
@@ -260,10 +298,19 @@ final class Spells {
 	private static int shown;
 
 	/** Something being shown. */
-	record Shown(int id, ServerLevel level, Vec3 at) {
+	record Shown(Payloads.Show news, ServerLevel level, Vec3 at) {
+		/** It goes on from there, that way now, blocks a second. */
+		void goes(Vec3 at, Vec3 way) {
+			tell(new Payloads.Show(news.id(), news.what(), news.by(), news.on(), (float) at.x, (float) at.y, (float) at.z, (float) way.x, (float) way.y, (float) way.z, news.fall(), news.size(), news.seconds()));
+		}
+
 		/** It's over, there. {@code how}: see {@link Payloads.Gone}. */
 		void gone(int how, Vec3 at) {
-			for (var p : level.players()) if (p.position().distanceTo(this.at) < SHOWN * 2) HeroNews.send(p, new Payloads.Gone(id, how, (float) at.x, (float) at.y, (float) at.z));
+			tell(new Payloads.Gone(news.id(), how, (float) at.x, (float) at.y, (float) at.z));
+		}
+
+		private void tell(net.minecraft.network.protocol.common.custom.CustomPacketPayload what) {
+			for (var p : level.players()) if (p.position().distanceTo(at) < SHOWN * 2) HeroNews.send(p, what);
 		}
 	}
 
@@ -300,7 +347,7 @@ final class Spells {
 		var level = by.level();
 		var news = new Payloads.Show(++shown, what, by.getId(), on == null ? -1 : on.getId(), (float) at.x, (float) at.y, (float) at.z, (float) way.x, (float) way.y, (float) way.z, (float) fall, (float) size, (float) seconds);
 		for (var p : level.players()) if (p.position().distanceTo(at) < SHOWN && !(on instanceof ServerPlayer o && Stealth.hides(o, p))) HeroNews.send(p, news);
-		return new Shown(news.id(), level, at);
+		return new Shown(news, level, at);
 	}
 
 	/** Something thrown. */

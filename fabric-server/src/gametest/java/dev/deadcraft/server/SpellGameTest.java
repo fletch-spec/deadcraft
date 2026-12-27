@@ -102,7 +102,7 @@ abstract class SpellGameTest {
 			var from = Shots.from(r.hero, a.getYRot(), new dev.deadcraft.move.BlockSolids(a.level()));
 			var way = to.minus(from);
 			float yaw = (float) Math.toDegrees(Math.atan2(-(to.x() - r.hero.x), to.z() - r.hero.z));
-			return new Press(yaw, keys.getAsInt() | tap, (float) Math.toDegrees(Math.atan2(-way.x(), way.z())), (float) -Math.toDegrees(Math.atan2(way.y(), Math.hypot(way.x(), way.z()))));
+			return new Press(yaw, keys.getAsInt() | tap | r.fighter.aimedBy(), (float) Math.toDegrees(Math.atan2(-way.x(), way.z())), (float) -Math.toDegrees(Math.atan2(way.y(), Math.hypot(way.x(), way.z()))));
 		});
 		HeroMoves.drive(b, steps, List.of(), r -> new Press(90, theirs.getAsInt()));
 		HeroMoves.drive(c, steps, List.of(), r -> new Press(90, 0));
@@ -128,6 +128,12 @@ abstract class SpellGameTest {
 	protected void stand(ServerPlayer p, double east, double south) {
 		HeroMoves.change(p, h -> h.vx = h.vy = h.vz = 0);
 		p.connection.teleport(middle.getX() + 0.5 + east, middle.getY() + 1, middle.getZ() + 0.5 + south, p == a ? -90 : 90, 0);
+	}
+
+	/** A wall across the floor that many blocks east of the caster, four high, or none there any more. */
+	protected void wall(int east, boolean there) {
+		var of = (there ? Blocks.STONE : Blocks.AIR).defaultBlockState();
+		for (int y = 1; y <= 4; y++) for (int z = -WIDE; z <= WIDE; z++) test.getLevel().setBlock(middle.offset(east, y, z), of, 2);
 	}
 
 	/** Souls enough for that ability with that many upgrades. */

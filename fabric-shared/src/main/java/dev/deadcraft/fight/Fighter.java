@@ -69,6 +69,8 @@ public final class Fighter {
 	/** Of the last shot: its number, and how far it may stray, degrees. */
 	public int shots;
 	public double shotSpread;
+	/** What's solid, while a step is being made: for abilities that look where they'll get to. Null otherwise. */
+	public Solids solids;
 
 	private int now, before;
 	private double spread, nextShot = LONG_AGO, lastShot = LONG_AGO;
@@ -83,6 +85,8 @@ public final class Fighter {
 	private final Slot[] slots = {new Slot(), new Slot(), new Slot(), new Slot()};
 	/** The ability being aimed, or -1. */
 	private int aiming = -1;
+	/** Where they aimed the last time that counted, degrees. */
+	private float aimYaw, aimPitch;
 	private int level = 1;
 	private final int[] order;
 	private final double[] boosts = new double[Boost.values().length];
@@ -120,6 +124,12 @@ public final class Fighter {
 	private void step(HeroMove h, Press press, Solids solids, Near near) {
 		happened = 0;
 		now++;
+		this.solids = solids;
+		// Without a key that aims, both sides go by the last time there was one.
+		if (press.aimed()) {
+			aimYaw = press.aimYaw();
+			aimPitch = press.aimPitch();
+		} else press = new Press(press.yaw(), press.pressed(), aimYaw, aimPitch);
 		double t = time();
 		on.removeIf(e -> e.until <= t);
 		boolean helpless = helpless();
@@ -150,6 +160,7 @@ public final class Fighter {
 		h.dashes = 1 - amount(Effect.SHORT_DASH);
 		h.fall = 1;
 		h.airSlow = 0;
+		h.carried = false;
 		if (t - lastShot < SHOT_SLOWS) h.pace *= SHOT_SLOW;
 		if (parrying()) h.pace *= PARRY_PACE;
 		if (melee == Melee.WIND_UP) {
@@ -163,11 +174,15 @@ public final class Fighter {
 		for (var e : on) if (e.effect == Effect.SLOW) h.pace *= 1 - e.amount;
 		if (has(Effect.LIFTED)) h.fall = 0;
 		for (int i = 0; i < 4; i++) {
-			if (slots[i].began > LONG_AGO) h.pace *= skills[i].pace(this);
+			if (slots[i].began > LONG_AGO) {
+				h.pace *= skills[i].pace(this);
+				skills[i].before(this, h, press, t - slots[i].began);
+			}
 			if (casting(i)) skills[i].step(this, h, press, t - slots[i].cast);
 		}
 		h.step(STEP, HeroMove.keys(press.yaw(), helpless ? 0 : free), solids);
 		for (int i = 0; i < 4; i++) if (casting(i)) skills[i].moved(this, h, press, t - slots[i].cast);
+		this.solids = null;
 	}
 
 	/** Seconds since it began; everything here goes by it. */
@@ -175,7 +190,8 @@ public final class Fighter {
 		return now * STEP;
 	}
 
-	private boolean helpless() {
+	/** Can do nothing but look. */
+	public boolean helpless() {
 		return has(Effect.STUN) || has(Effect.SLEEP) || has(Effect.LIFTED);
 	}
 
@@ -257,7 +273,7 @@ public final class Fighter {
 		boolean held = (keys & Press.MELEE) != 0;
 		switch (melee) {
 			case NONE -> {
-				if (!held && t - wanted > WANTED || t < nextMelee || busy(h) || h.mode == HeroMove.Mode.DASH || h.mode == HeroMove.Mode.AIR_DASH) return;
+				if (!held && t - wanted > WANTED || t < nextMelee || busy(h) || !punches() || h.mode == HeroMove.Mode.DASH || h.mode == HeroMove.Mode.AIR_DASH) return;
 				melee = Melee.WIND_UP;
 				wanted = LONG_AGO;
 				began = t;
@@ -295,6 +311,11 @@ public final class Fighter {
 				if (t - began >= (heavy ? HEAVY_REST : LIGHT_REST)) melee = Melee.NONE;
 			}
 		}
+	}
+
+	private boolean punches() {
+		for (int i = 0; i < 4; i++) if (casting(i) && !skills[i].punches()) return false;
+		return true;
 	}
 
 	private void lunge(HeroMove h, Near near, double t) {
@@ -382,7 +403,7 @@ public final class Fighter {
 		s.spent++;
 		s.gap = t + skill.gap(this);
 		s.cast = t;
-		java.util.Arrays.fill(s.memory, 0);
+		if (!skill.keeps()) java.util.Arrays.fill(s.memory, 0);
 		double lasts = skill.lasts(this);
 		s.until = lasts > 0 ? t + lasts : LONG_AGO;
 		happened |= CAST << i;
@@ -415,6 +436,13 @@ public final class Fighter {
 		return slots[slot].began > LONG_AGO;
 	}
 
+	/** The keys, as {@link Press}'s, that have to be held on for them: of abilities that aren't done with aiming yet. Without one it isn't said where they aim. */
+	public int aimedBy() {
+		int keys = 0;
+		for (int i = 0; i < 4; i++) if (beginning(i) || casting(i) && skills[i].follows()) keys |= Press.ABILITY << i;
+		return keys;
+	}
+
 	/** The ability being aimed, or -1. */
 	public int aiming() {
 		return aiming;
@@ -430,7 +458,7 @@ public final class Fighter {
 		if (casting(slot)) slots[slot].until = time() + seconds;
 	}
 
-	/** An ability's own numbers, all 0 when it takes effect. */
+	/** An ability's own numbers, all 0 when it takes effect unless it {@link Skill#keeps} them. */
 	public double[] memory(int slot) {
 		return slots[slot].memory;
 	}
@@ -539,6 +567,11 @@ public final class Fighter {
 		on.removeIf(e -> e.effect == effect);
 	}
 
+	/** Only that one. */
+	public void take(On one) {
+		on.remove(one);
+	}
+
 	public boolean has(Effect effect) {
 		for (var e : on) if (e.effect == effect) return true;
 		return false;
@@ -594,7 +627,7 @@ public final class Fighter {
 		double[] s = new double[40 + 4 * (6 + MEMORY) + boosts.length + on.size() * 3];
 		int i = 0;
 		for (double d : new double[] {now, before, shots, shotSpread, spread, nextShot, lastShot, ammo, burst, reloading ? 1 : 0, loaded, melee.ordinal(), heavy ? 1 : 0, lunge, began, wanted, nextMelee,
-			lungeX, lungeY, lungeZ, parried, nextParry, parryWon, level, aiming}) s[i++] = d;
+			lungeX, lungeY, lungeZ, parried, nextParry, parryWon, level, aiming, aimYaw, aimPitch}) s[i++] = d;
 		for (var slot : slots) {
 			for (double d : new double[] {slot.began, slot.cast, slot.until, slot.next, slot.gap, slot.spent}) s[i++] = d;
 			for (double d : slot.memory) s[i++] = d;
@@ -636,6 +669,8 @@ public final class Fighter {
 		parryWon = s[i++];
 		level = (int) s[i++];
 		aiming = (int) s[i++];
+		aimYaw = (float) s[i++];
+		aimPitch = (float) s[i++];
 		for (var slot : slots) {
 			slot.began = s[i++];
 			slot.cast = s[i++];

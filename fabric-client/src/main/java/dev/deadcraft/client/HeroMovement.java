@@ -343,7 +343,7 @@ public final class HeroMovement {
 		double had = hero.stamina;
 		CrosshairPick.Aim aim = null;
 		while (rest >= HeroMove.STEP) {
-			int hands = fighting() ? FightKeys.now(mc) : 0;
+			int hands = fighting() ? FightKeys.now(mc) | steps.fighter.aimedBy() : 0;
 			if (aim == null && (hands & Press.AIMED) != 0) aim = GunAim.aim(hero, yaw);
 			var press = aim == null ? new Press(yaw, keys | hands, yaw, p.getXRot()) : new Press(yaw, keys | hands, aim.yaw(), aim.pitch());
 			steps.press(press, blocks);

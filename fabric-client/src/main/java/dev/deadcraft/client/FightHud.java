@@ -132,7 +132,7 @@ final class FightHud {
 		if (!ready) {
 			double in = f.castIn(i), all = f.castAgain(i);
 			g.fill(x, y, x + SLOT, y + (int) Math.round(SLOT * Math.min(1, in / Math.max(all, 0.01))), 0xA0000000);
-			String text = in < 1 ? String.format("%.1f", in) : String.valueOf((int) Math.ceil(in));
+			String text = skill.waits(f) != null ? skill.waits(f) : in < 1 ? String.format("%.1f", in) : String.valueOf((int) Math.ceil(in));
 			g.text(mc.font, text, x + SLOT / 2 - mc.font.width(text) / 2, y + 5, WHITE, true);
 		}
 		if (f.charges(i) > 1) small(g, mc, String.valueOf(f.chargesLeft(i)), x + SLOT - 3, y + 1, SOULS);

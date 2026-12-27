@@ -59,6 +59,8 @@ public final class HeroMove implements Cloneable {
 	/** What it's doing besides moving, set before each step: how fast it runs and falls, as shares; whether it sprints; how much the air slows it at least; and how far a dash goes, as a share. */
 	public double pace = 1, fall = 1, airSlow, dashes = 1;
 	public boolean sprints = true;
+	/** Set before each step too: an ability gives it its speed along the ground. The keys only jump, and nothing slows it; it falls as ever. */
+	public boolean carried;
 
 	private double now, jumpWanted = LONG_AGO, dashWanted = LONG_AGO, leftGround = LONG_AGO, jumpedAt = LONG_AGO, landedAt = LONG_AGO;
 	private double began = LONG_AGO, dirX, dirZ;
@@ -253,7 +255,7 @@ public final class HeroMove implements Cloneable {
 			case LUNGE -> fall = 0;
 			default -> {}
 		}
-		if (mode == Mode.MOVE) {
+		if (mode == Mode.MOVE && !carried) {
 			if (grounded) run(keys, dt);
 			else fly(keys, dt);
 		}
@@ -274,7 +276,7 @@ public final class HeroMove implements Cloneable {
 		if (now - dashWanted <= feel.early) dash(keys);
 		if (now - jumpWanted <= feel.early) jump(keys, solids);
 		// Holding jump, a ledge is climbed as soon as it comes within reach.
-		if (keys.jump && !grounded && now - jumpedAt >= feel.mantleAfter) ledge(keys, solids);
+		if (!carried && keys.jump && !grounded && now - jumpedAt >= feel.mantleAfter) ledge(keys, solids);
 	}
 
 	// ---- moving ------------------------------------------------------------------------------
@@ -331,6 +333,10 @@ public final class HeroMove implements Cloneable {
 
 	private void dash(Keys keys) {
 		if (mode == Mode.DASH || mode == Mode.AIR_DASH) return;
+		if (carried || dashes <= 0) {
+			dashWanted = LONG_AGO;
+			return;
+		}
 		if (!grounded && airDashes >= feel.airDashes) return;
 		if (!spend(1)) {
 			dashWanted = LONG_AGO;
@@ -391,7 +397,7 @@ public final class HeroMove implements Cloneable {
 			return;
 		}
 		if (mode == Mode.AIR_DASH && now - began < feel.airDashTime / 2) return;
-		if (ledge(keys, solids)) {
+		if (!carried && ledge(keys, solids)) {
 			jumpWanted = LONG_AGO;
 			return;
 		}
@@ -526,7 +532,7 @@ public final class HeroMove implements Cloneable {
 			}
 			return;
 		}
-		if (!keys.crouch || !grounded || now - slideEnded < feel.slideAgain) return;
+		if (carried || !keys.crouch || !grounded || now - slideEnded < feel.slideAgain) return;
 		if (mode == Mode.DASH) {
 			// Crouch pressed too early in the dash: a slow slide at once. Held since before it: a proper one as soon as there can be one.
 			double since = now - began;
@@ -727,6 +733,11 @@ public final class HeroMove implements Cloneable {
 		y = top[0] + SKIN;
 		vy = Math.max(vy, 0);
 		return true;
+	}
+
+	/** Whether a hero standing there would be clear of everything solid. */
+	public static boolean fits(Solids solids, double x, double y, double z) {
+		return free(solids, x, y, z, Feel.STANDING);
 	}
 
 	private static boolean free(Solids solids, double x, double y, double z, double height) {

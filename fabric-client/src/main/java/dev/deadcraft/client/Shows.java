@@ -36,8 +36,8 @@ public final class Shows {
 
 	/** One of them, while it's there. */
 	public static final class Shown {
-		public final Payloads.Show news;
-		private final double since = Fights.now();
+		public Payloads.Show news;
+		private double since = Fights.now();
 		private boolean over;
 		private Vec3 last;
 		/** Where it's drawn from at first, if that's not where it is: a hero's hand. */
@@ -46,6 +46,14 @@ public final class Shows {
 		private Shown(Payloads.Show news) {
 			this.news = news;
 			last = new Vec3(news.x(), news.y(), news.z());
+		}
+
+		/** Sent again, it goes on from there. */
+		private void goes(Payloads.Show news) {
+			var was = at();
+			this.news = news;
+			since = Fights.now();
+			off = was.subtract(news.x(), news.y(), news.z());
 		}
 
 		public double age() {
@@ -86,6 +94,13 @@ public final class Shows {
 			return e == null ? at() : at().add(0, e.getBbHeight() / 2, 0);
 		}
 
+		/** The middle of whoever did it, or where it is once they're gone. */
+		public Vec3 caster() {
+			var level = Minecraft.getInstance().level;
+			var e = level == null ? null : level.getEntity(news.by());
+			return e == null ? middle() : e.position().add(0, e.getBbHeight() / 2, 0);
+		}
+
 		/** Where it goes, or reaches. */
 		public Vec3 way() {
 			return new Vec3(news.vx(), news.vy(), news.vz());
@@ -116,13 +131,18 @@ public final class Shows {
 
 	static void show(Payloads.Show news) {
 		if (Minecraft.getInstance().level == null) return;
-		counts.merge(news.what(), 1, Integer::sum);
+		if (!shown.containsKey(news.id())) counts.merge(news.what(), 1, Integer::sum);
 		var look = looks.get(news.what());
 		if (look == null) {
 			if (unknown.add(news.what())) Follow.LOG.warn("Deadcraft: nothing to show for {}", news.what());
 			return;
 		}
 		shown.values().removeIf(s -> s.age() > s.news.seconds() + 5);
+		var there = shown.get(news.id());
+		if (there != null) {
+			there.goes(news);
+			return;
+		}
 		var s = new Shown(news);
 		shown.put(news.id(), s);
 		look.begins(s);
