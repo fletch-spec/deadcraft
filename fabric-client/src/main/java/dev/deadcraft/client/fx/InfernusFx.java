@@ -16,6 +16,9 @@ public final class InfernusFx {
 		Shows.look("infernus_napalm", s -> {
 			s.from("palm_L");
 			Shows.fx(HERO, P + "inferno_napalm_tracking_proj.vpcf").size(3).bright(2).value(2, 1, 1, 1).on(s);
+			// It's past in a third of a second, so what it leaves in the air shows where it went.
+			var from = s.at().add(s.way().normalize().scale(2));
+			Line.between(() -> from, () -> s.age() < 0.04 ? from : s.at(), 0.05, FIRE, 0.5, () -> s.age() < 0.6);
 			s.sound(HERO, "Inferno.Incend.Cast");
 		});
 		Shows.look("infernus_soaked", s -> {
