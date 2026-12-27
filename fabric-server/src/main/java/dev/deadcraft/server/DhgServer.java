@@ -170,8 +170,8 @@ public final class DhgServer implements ModInitializer {
 					Combat.souls(player, IntegerArgumentType.getInteger(c, "how many"));
 					return reply(c.getSource(), "You're level " + Combat.level(player) + " now.");
 				})))
-			// Opens this world to friends, by name.
 			.then(MapLife.command())
+			// Opens this world to friends, by name.
 			.then(Commands.literal("host").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.executes(c -> host(c.getSource(), List.of()))
 				.then(Commands.argument("names", StringArgumentType.greedyString())
