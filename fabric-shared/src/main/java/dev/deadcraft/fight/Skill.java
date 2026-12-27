@@ -81,6 +81,24 @@ public abstract class Skill {
 		return true;
 	}
 
+	/** Whether it goes by where they aim all the while, not only when it begins. Its key can't be pressed {@link #again} then. */
+	public boolean follows() {
+		return false;
+	}
+
+	/** Whether what it remembers outlasts a cast: {@link Fighter#memory} isn't emptied then. A new life still empties it. */
+	public boolean keeps() {
+		return false;
+	}
+
+	/** What the screen says in place of the seconds until it's back, if it doesn't come back by time; null if it does. */
+	public String waits(Fighter f) {
+		return null;
+	}
+
+	/** Every step from its beginning until it takes effect, before the hero moves; {@code since}: seconds since then, 0 the first time. */
+	public void before(Fighter f, HeroMove h, Press press, double since) {}
+
 	/** It takes effect. */
 	public void cast(Fighter f, HeroMove h, Press press) {}
 
@@ -110,6 +128,7 @@ public abstract class Skill {
 	public static Skill[] of(String hero) {
 		return switch (hero) {
 			case "haze" -> HazeSkills.ALL;
+			case "atlas" -> AbramsSkills.ALL;
 			default -> NONE;
 		};
 	}
@@ -123,6 +142,7 @@ public abstract class Skill {
 	public static int[] order(String hero) {
 		return switch (hero) {
 			case "haze" -> new int[] {0, 0, 1, 1, 2, 2, 2, 3, 3, 0, 2, 3, 1, 0, 3, 1};
+			case "atlas" -> new int[] {0, 0, 1, 1, 2, 0, 2, 3, 1, 0, 3, 2, 3, 1, 2, 3};
 			default -> new int[] {0, 0, 1, 1, 2, 2, 0, 3, 3, 1, 2, 3, 0, 1, 2, 3};
 		};
 	}

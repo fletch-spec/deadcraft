@@ -56,7 +56,13 @@ final class FightGameTest {
 			// A server's tick here takes as long as it takes: for fighting, a twentieth of a second.
 			HeroMoves.clock = () -> ticks / 20.0;
 			test.onEachTick(() -> ticks++);
-			runner = DhgServer.use(server, ArenaWorld.own(server) == null ? ArenaWorld.load(server) : ArenaWorld.own(server), ENDLESS);
+			var arena = ArenaWorld.own(server) != null ? ArenaWorld.own(server) : ArenaWorld.load(server);
+			try {
+				if (arena == null) arena = ArenaWorld.build(server, new net.minecraft.core.BlockPos(0, 150, 0), true);
+			} catch (ArenaWorld.CantBuild e) {
+				throw new IllegalStateException(e);
+			}
+			runner = DhgServer.use(server, arena, ENDLESS);
 			Bots.paused = true;
 			Combat.watch = (blow, did) -> blows.add(new double[] {did, Arms.of(HeroMoves.hero(blow.from()).fileName()).gun().damage(blow.at().distanceTo(blow.origin()) * B, 1) * (blow.head() ? Arms.headShot(Arms.of(HeroMoves.hero(blow.from()).fileName()), Arms.of("gigawatt")) : 1)});
 			check(Bots.set(server, 2) == null, "two bots");

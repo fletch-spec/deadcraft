@@ -162,6 +162,7 @@ public class MatchGameTest {
 		SpellGameTest.clock(helper);
 		if (which.test("fights")) new FightGameTest(helper).fights(play);
 		if (which.test("haze")) new HazeGameTest(helper).fights(play);
+		if (which.test("abrams")) new AbramsGameTest(helper).fights(play);
 	}
 
 	@GameTest(maxTicks = 40000)

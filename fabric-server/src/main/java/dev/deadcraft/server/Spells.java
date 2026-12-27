@@ -159,6 +159,33 @@ final class Spells {
 		e.needsSync = true;
 	}
 
+	/** Takes something off someone again. */
+	static void take(LivingEntity e, Effect effect) {
+		var f = e instanceof ServerPlayer p ? HeroMoves.fighter(p) : null;
+		if (f == null || !f.has(effect)) return;
+		f.take(effect);
+		HeroMoves.changed((ServerPlayer) e);
+	}
+
+	/** Moves someone who's lifted, or a creature, towards a place for their feet: as fast as this, blocks a second, and faster the farther off they are. Solid things stop them. */
+	static void carry(LivingEntity e, Vec3 to, Vec3 speed) {
+		var by = to.subtract(e.position()).scale(12);
+		var v = speed.add(by.length() > 25 ? by.normalize().scale(25) : by);
+		if (e instanceof ServerPlayer p) {
+			if (!has(e, Effect.LIFTED)) return;
+			HeroMoves.change(p, h -> {
+				h.mode = HeroMove.Mode.MOVE;
+				h.grounded = false;
+				h.vx = v.x * B;
+				h.vy = v.y * B;
+				h.vz = v.z * B;
+			});
+		} else if (!Combat.steady.test(e)) {
+			e.setDeltaMovement(v.scale(1 / 20.0));
+			e.needsSync = true;
+		}
+	}
+
 	// ---- thrown ------------------------------------------------------------------------------
 
 	/** Something of an ability's in the air. It meets others as bullets do: where the caster saw them. */

@@ -86,6 +86,13 @@ public final class Shows {
 			return e == null ? at() : at().add(0, e.getBbHeight() / 2, 0);
 		}
 
+		/** The middle of whoever did it, or where it is once they're gone. */
+		public Vec3 caster() {
+			var level = Minecraft.getInstance().level;
+			var e = level == null ? null : level.getEntity(news.by());
+			return e == null ? middle() : e.position().add(0, e.getBbHeight() / 2, 0);
+		}
+
 		/** Where it goes, or reaches. */
 		public Vec3 way() {
 			return new Vec3(news.vx(), news.vy(), news.vz());
