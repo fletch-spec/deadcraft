@@ -166,6 +166,7 @@ public class MatchGameTest {
 		if (which.test("infernus")) new InfernusGameTest(helper).fights(play);
 		if (which.test("seven")) new SevenGameTest(helper).fights(play);
 		if (which.test("wraith")) new WraithGameTest(helper).fights(play);
+		if (which.test("celeste")) new CelesteGameTest(helper).fights(play);
 	}
 
 	@GameTest(maxTicks = 40000)

@@ -67,7 +67,7 @@ final class WraithSpells {
 			/** Whom it goes past: hit by the card it came out of. */
 			private final List<LivingEntity> past;
 			private Vec3 way;
-			private Spells.Shown shown;
+			private final Spells.Shown shown;
 			private int steps;
 
 			Tossed(Caster by, Suit suit, LivingEntity after, List<LivingEntity> past, Vec3 from, Vec3 way) {
@@ -76,12 +76,7 @@ final class WraithSpells {
 				this.after = after;
 				this.past = past;
 				this.way = way;
-				show(from);
-			}
-
-			private void show(Vec3 at) {
-				if (shown != null) shown.gone(2, at);
-				shown = Spells.show("wraith_card_" + suit.name().toLowerCase(java.util.Locale.ROOT), by.player(), null, at, way.scale(1 / B), 0, 1, LIFE);
+				shown = Spells.show("wraith_card_" + suit.name().toLowerCase(java.util.Locale.ROOT), by.player(), null, from, way.scale(1 / B), 0, 1, LIFE);
 			}
 
 			/** Turns after whom it was thrown at, so many times a second; seen to only when it has turned by much. */
@@ -94,7 +89,7 @@ final class WraithSpells {
 				boolean much = now.dot(way.normalize()) < 0.9995;
 				way = now.scale(CardTrick.SPEED);
 				at.speed = new Point(way.x, way.y, way.z);
-				if (much) show(here);
+				if (much) shown.goes(here, way.scale(1 / B));
 				return true;
 			}
 
@@ -130,7 +125,9 @@ final class WraithSpells {
 			if (!joker) return;
 			var more = Spells.around(by.player(), at, CardTrick.ANOTHER / B, true);
 			more.removeAll(hit);
-			if (!more.isEmpty()) toss(by, Suit.values()[random.nextInt(4)], at, null, more.getFirst(), hit);
+			// As the others are now, not as they were on her screen when she threw the first.
+			var now = Caster.of(by.player());
+			if (!more.isEmpty() && now != null) toss(now, Suit.values()[random.nextInt(4)], at, null, more.getFirst(), hit);
 		}
 
 		/** Bullets and fists bring the next card. */

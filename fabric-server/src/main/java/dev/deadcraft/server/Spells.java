@@ -298,10 +298,19 @@ final class Spells {
 	private static int shown;
 
 	/** Something being shown. */
-	record Shown(int id, ServerLevel level, Vec3 at) {
+	record Shown(Payloads.Show news, ServerLevel level, Vec3 at) {
+		/** It goes on from there, that way now, blocks a second. */
+		void goes(Vec3 at, Vec3 way) {
+			tell(new Payloads.Show(news.id(), news.what(), news.by(), news.on(), (float) at.x, (float) at.y, (float) at.z, (float) way.x, (float) way.y, (float) way.z, news.fall(), news.size(), news.seconds()));
+		}
+
 		/** It's over, there. {@code how}: see {@link Payloads.Gone}. */
 		void gone(int how, Vec3 at) {
-			for (var p : level.players()) if (p.position().distanceTo(this.at) < SHOWN * 2) HeroNews.send(p, new Payloads.Gone(id, how, (float) at.x, (float) at.y, (float) at.z));
+			tell(new Payloads.Gone(news.id(), how, (float) at.x, (float) at.y, (float) at.z));
+		}
+
+		private void tell(net.minecraft.network.protocol.common.custom.CustomPacketPayload what) {
+			for (var p : level.players()) if (p.position().distanceTo(at) < SHOWN * 2) HeroNews.send(p, what);
 		}
 	}
 
@@ -338,7 +347,7 @@ final class Spells {
 		var level = by.level();
 		var news = new Payloads.Show(++shown, what, by.getId(), on == null ? -1 : on.getId(), (float) at.x, (float) at.y, (float) at.z, (float) way.x, (float) way.y, (float) way.z, (float) fall, (float) size, (float) seconds);
 		for (var p : level.players()) if (p.position().distanceTo(at) < SHOWN && !(on instanceof ServerPlayer o && Stealth.hides(o, p))) HeroNews.send(p, news);
-		return new Shown(news.id(), level, at);
+		return new Shown(news, level, at);
 	}
 
 	/** Something thrown. */

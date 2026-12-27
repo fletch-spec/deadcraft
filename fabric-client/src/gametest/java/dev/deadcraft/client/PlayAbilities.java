@@ -12,7 +12,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Casts each of a hero's abilities in a real client, on a floor of its own in the sky, at two bots that stand still, and takes pictures of each
  * ({@code tools/play-together.ps1 -Alone -OwnMap -Jvm '-Ddeadcraft.play=abilities','-Ddeadcraft.playHero=haze'}). -Ddeadcraft.playSlots=02 for only some of
- * them, by slot; -Ddeadcraft.playFar how far off the bots stand, blocks; -Ddeadcraft.playFire to press the attack button too, so many ticks after the ability's.
+ * them, by slot; -Ddeadcraft.playFar how far off the bots stand, blocks; -Ddeadcraft.playFire to press the attack button too, so many ticks after the ability's,
+ * looking down by -Ddeadcraft.playDown; -Ddeadcraft.playWhen the ticks the pictures are taken at.
  */
 public final class PlayAbilities implements ClientModInitializer {
 	private static final Logger LOG = LoggerFactory.getLogger("deadcraft-play");
@@ -22,7 +23,7 @@ public final class PlayAbilities implements ClientModInitializer {
 	/** What commands call them. */
 	private static final java.util.Map<String, String> NAMES = java.util.Map.of("haze", "haze", "atlas", "abrams", "inferno", "infernus", "gigawatt", "seven", "wraith", "wraith", "unicorn", "celeste");
 	/** Ticks after the key goes down when a picture is taken; it's held for the first of them if the ability is one to aim. */
-	private static final int[] WHEN = {4, 9, 14, 22, 40, 70};
+	private static final int[] WHEN = java.util.Arrays.stream(System.getProperty("deadcraft.playWhen", "4,9,14,22,40,70").split(",")).mapToInt(Integer::parseInt).toArray();
 	private static final int EACH = 110;
 	private int t = -1, waited, began = -1;
 	private double dealt;
@@ -93,7 +94,7 @@ public final class PlayAbilities implements ClientModInitializer {
 		key.setDown(now >= 0 && now < (skill.passive() ? 45 : skill.aims() ? 10 : 2));
 		if (FIRE >= 0 && !skill.passive()) mc.options.keyAttack.setDown(now >= FIRE && now < FIRE + 3);
 		// At what's below, by then: he's in the air.
-		if (FIRE >= 0 && now == FIRE - 3) mc.player.setXRot(85);
+		if (FIRE >= 0 && now == FIRE - 3) mc.player.setXRot(Integer.getInteger("deadcraft.playDown", 85));
 		for (int i = 0; i < WHEN.length; i++) if (now == WHEN[i]) shot(mc, HERO + "-" + (slot + 1) + "-" + (i + 1));
 		if (now == 85) LOG.info("PLAY {} {}: {} dealt, again in {} s", slot + 1, skill.name, Math.round(Fights.dealt - dealt), String.format("%.1f", f.castIn(slot)));
 	}

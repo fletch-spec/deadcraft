@@ -24,10 +24,8 @@ public final class WraithFx {
 				s.loop(HERO, "Wraith.CardTrick.Proj.Lp");
 			}
 
-			/** 2: only going on another way. */
 			@Override
 			public void gone(Shown s, int how, Vec3 at) {
-				if (how == 2) return;
 				Shows.fx(HERO, P + "wraith_royal_flush_projectile_impact.vpcf").without("energy").value(1, 157, 0, 0).at(at, UP, 1.5);
 				s.sound(HERO, "Wraith.CardTrick.Proj.Impact");
 			}
