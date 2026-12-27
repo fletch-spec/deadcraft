@@ -159,6 +159,17 @@ final class Spells {
 		e.needsSync = true;
 	}
 
+	/** The same, for something done to them again and again: it goes on instead of adding up. */
+	static void keep(Caster by, LivingEntity to, Effect effect, double amount, double seconds) {
+		var f = to instanceof ServerPlayer p ? HeroMoves.fighter(p) : null;
+		if (f != null) for (var on : f.effects()) if (on.effect() == effect && Math.abs(on.amount() - amount) < 1e-6) {
+			if (on.until() - f.time() > seconds / 2) return;
+			f.take(on);
+			break;
+		}
+		put(by, to, effect, amount, seconds);
+	}
+
 	/** Takes something off someone again. */
 	static void take(LivingEntity e, Effect effect) {
 		var f = e instanceof ServerPlayer p ? HeroMoves.fighter(p) : null;

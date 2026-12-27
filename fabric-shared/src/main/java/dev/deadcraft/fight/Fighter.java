@@ -563,6 +563,11 @@ public final class Fighter {
 		on.removeIf(e -> e.effect == effect);
 	}
 
+	/** Only that one. */
+	public void take(On one) {
+		on.remove(one);
+	}
+
 	public boolean has(Effect effect) {
 		for (var e : on) if (e.effect == effect) return true;
 		return false;

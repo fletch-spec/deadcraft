@@ -52,6 +52,8 @@ public final class Effects {
 	/** No effect lives longer than this, seconds (a safety net for ones that never end). */
 	private static final float MAX_LIFE_S = 8;
 	private static final int MAX_ACTIVE = 96;
+	/** What's still there so long after it was stopped would never go: some particles wait for something we don't do. */
+	private static final float FADES_S = 3;
 
 	/** Every hero's that has been asked for; null for one this computer doesn't have. */
 	private static final Map<String, FxPack> packs = new HashMap<>();
@@ -85,7 +87,7 @@ public final class Effects {
 		final FxPack pack;
 		final double ox, oy, oz;
 		final Driver driver;
-		float time;
+		float time, over;
 		boolean stopped;
 		/** Lives as long as its driver keeps it (the wand's flames), not just {@link #MAX_LIFE_S}. */
 		boolean persistent;
@@ -837,11 +839,12 @@ public final class Effects {
 			a.time += dt;
 			if (!a.stopped && a.driver != null && !a.driver.drive(a, a.time)) {
 				a.stopped = true;
+				a.over = a.time;
 				a.system.stop();
 			}
 			a.system.camera((float) ((eye.x - a.ox) * UNITS_PER_BLOCK), (float) (-(eye.z - a.oz) * UNITS_PER_BLOCK), (float) ((eye.y - a.oy) * UNITS_PER_BLOCK));
 			a.system.update(dt);
-			if ((a.time > MAX_LIFE_S && !a.persistent) || (a.time > 0.05f && a.system.finished())) it.remove();
+			if ((a.time > MAX_LIFE_S && !a.persistent) || a.stopped && a.time > a.over + FADES_S || (a.time > 0.05f && a.system.finished())) it.remove();
 		}
 		for (Iterator<Vfx> it = hand.iterator(); it.hasNext();) {
 			if (!it.next().tick(dt)) it.remove();

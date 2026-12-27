@@ -58,6 +58,7 @@ public final class DhgServer implements ModInitializer {
 		HazeSpells.register();
 		AbramsSpells.register();
 		InfernusSpells.register();
+		SevenSpells.register();
 		Hosting.register();
 		Feedback.register();
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
