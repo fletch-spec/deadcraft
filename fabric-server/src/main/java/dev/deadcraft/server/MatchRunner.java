@@ -101,6 +101,14 @@ public final class MatchRunner {
 	/** Their client has just said it can hear us. */
 	void listening(ServerPlayer player) {
 		props.tell(player, server.getTickCount());
+		sendGround(player);
+	}
+
+	/** The small map, as soon as it's drawn. */
+	private void sendGround(ServerPlayer player) {
+		arena.ground().thenAcceptAsync(ground -> {
+			if (DhgServer.runner() == this && !player.hasDisconnected()) HeroNews.send(player, ground);
+		}, server);
 	}
 
 	String take(ServerPlayer player, int id, int index) {
@@ -158,6 +166,7 @@ public final class MatchRunner {
 
 	void joined(ServerPlayer player) {
 		bar.addPlayer(player);
+		if (HeroNews.listening(player)) sendGround(player);
 		give(player);
 		if (match.phase() == Phase.LOBBY) {
 			toLobby(player);

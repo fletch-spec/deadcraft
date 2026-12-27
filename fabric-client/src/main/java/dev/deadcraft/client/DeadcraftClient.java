@@ -55,6 +55,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Show.TYPE, (show, context) -> Shows.show(show));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Gone.TYPE, (gone, context) -> Shows.gone(gone));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Marks.TYPE, (marks, context) -> Marks.set(marks));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Ground.TYPE, (ground, context) -> SmallMap.set(ground));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Fog.TYPE, (fog, context) -> NightFog.set(fog));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Offer.TYPE, (offer, context) -> RollHud.open(offer));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Hurry.TYPE, (hurry, context) -> RollHud.hurry(hurry));
@@ -70,6 +71,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 			RollHud.clear();
 			Others.clear();
 			NightFog.clear();
+			SmallMap.clear();
 			HeroMovement.clear();
 			Fights.clear();
 		}));
@@ -77,6 +79,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 		DashKey.register();
 		FightKeys.register();
 		FightHud.register();
+		SmallMap.register();
 		FeedbackScreen.register();
 		dev.deadcraft.client.fx.Effects.register();
 		dev.deadcraft.client.fx.HazeFx.register();

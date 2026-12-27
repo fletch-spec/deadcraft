@@ -1,9 +1,11 @@
 package dev.deadcraft.server;
 
+import dev.deadcraft.net.Payloads;
 import dev.deadcraft.server.match.City;
 import dev.deadcraft.server.match.Islands;
 import dev.deadcraft.server.match.Layout;
 import dev.deadcraft.server.match.Loot;
+import dev.deadcraft.server.match.MapPicture;
 import dev.deadcraft.server.match.Plan;
 import dev.deadcraft.server.match.TestArena;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -17,6 +19,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -24,6 +27,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
@@ -48,11 +52,15 @@ public final class ArenaWorld {
 	private final BlockPos origin;
 	private final Layout arena;
 	private final boolean built;
+	/** What it was built from, until its picture is asked for; null for a map someone else built. */
+	private Plan plan;
+	private CompletableFuture<Payloads.Ground> ground;
 	/** The city, when some of it is there already: what stands where it goes is its own. */
 	private boolean stands;
 
-	private ArenaWorld(ServerLevel level, BlockPos origin, Layout arena, boolean built) {
-		this.built = built;
+	private ArenaWorld(ServerLevel level, BlockPos origin, Layout arena, Plan plan) {
+		this.plan = plan;
+		built = plan != null;
 		this.level = level;
 		this.origin = origin;
 		this.arena = arena;
@@ -139,7 +147,7 @@ public final class ArenaWorld {
 
 	private static ArenaWorld cityAt(MinecraftServer server, City city) {
 		var p = read(server.getWorldPath(LevelResource.ROOT).resolve(CITY_FILE));
-		var world = new ArenaWorld(server.overworld(), p == null ? CITY : origin(p), city.layout(), true);
+		var world = new ArenaWorld(server.overworld(), p == null ? CITY : origin(p), city.layout(), city);
 		world.stands = p != null;
 		return world;
 	}
@@ -178,14 +186,16 @@ public final class ArenaWorld {
 		Path map = server.getWorldPath(LevelResource.ROOT).resolve(Layout.FILE);
 		if (Files.exists(map)) {
 			try {
-				return new ArenaWorld(server.overworld(), BlockPos.ZERO, newest(Layout.read(Files.readString(map))), false);
+				return new ArenaWorld(server.overworld(), BlockPos.ZERO, newest(Layout.read(Files.readString(map))), null);
 			} catch (IOException | IllegalArgumentException e) {
 				DhgServer.LOG.error("Deadcraft: can't use {}: {}", map, e.getMessage());
 				return null;
 			}
 		}
 		var p = read(file(server));
-		return p == null ? null : new ArenaWorld(server.overworld(), origin(p), new TestArena().layout(), true);
+		if (p == null) return null;
+		var plan = new TestArena();
+		return new ArenaWorld(server.overworld(), origin(p), plan.layout(), plan);
 	}
 
 	/** An arena's file, with a place in it; or null. */
@@ -222,7 +232,7 @@ public final class ArenaWorld {
 	private static ArenaWorld islands(MinecraftServer server, Properties p) {
 		var origin = origin(p);
 		var plan = new Islands();
-		var world = new ArenaWorld(server.overworld(), origin, plan.layout(), true);
+		var world = new ArenaWorld(server.overworld(), origin, plan.layout(), plan);
 		// A newer version of them, in the same place.
 		if (!("" + Islands.VERSION).equals(p.getProperty("version"))) {
 			world.put(plan);
@@ -239,7 +249,7 @@ public final class ArenaWorld {
 		if (world == null) {
 			var plan = new Islands();
 			for (int i = 1; i <= ISLANDS_TRIES && world == null; i++) {
-				var there = new ArenaWorld(server.overworld(), new BlockPos(ISLANDS_AWAY * i, ISLANDS_Y, 0), plan.layout(), true);
+				var there = new ArenaWorld(server.overworld(), new BlockPos(ISLANDS_AWAY * i, ISLANDS_Y, 0), plan.layout(), plan);
 				if (there.highest() < there.at(there.arena.from()).getY()) world = there;
 			}
 			if (world == null) throw new CantBuild("There's no room for the islands in this world.");
@@ -252,7 +262,7 @@ public final class ArenaWorld {
 
 	/** Any plan of ours, built there at once and not remembered: for tests. */
 	static ArenaWorld built(MinecraftServer server, BlockPos origin, Plan plan) {
-		var world = new ArenaWorld(server.overworld(), origin, plan.layout(), true);
+		var world = new ArenaWorld(server.overworld(), origin, plan.layout(), plan);
 		world.put(plan);
 		return world;
 	}
@@ -287,6 +297,24 @@ public final class ArenaWorld {
 		var states = new States();
 		TestArena.Pos from = arena.from(), to = arena.to();
 		for (int x = from.x(); x < to.x(); x++) for (int z = from.z(); z < to.z(); z++) column(plan, states, origin.getX() + x, origin.getZ() + z);
+	}
+
+	/** It from above, for players' small map: drawn once, on another thread. An empty one if we don't know its blocks. */
+	CompletableFuture<Payloads.Ground> ground() {
+		if (ground != null) return ground;
+		if (plan == null) return ground = CompletableFuture.completedFuture(Payloads.Ground.NONE);
+		var from = plan;
+		plan = null;
+		return ground = CompletableFuture.supplyAsync(() -> {
+			var states = new States();
+			var colours = new HashMap<String, Integer>();
+			var picture = new MapPicture(from, block -> colours.computeIfAbsent(block, b -> states.of(b).getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col));
+			var names = arena.places("district").stream().map(p -> new Payloads.Named(p.more().get("name"), origin.getX() + p.at().x(), origin.getY() + p.at().y(), origin.getZ() + p.at().z(), (int) p.number("radius", 40))).toList();
+			return new Payloads.Ground(origin.getX() + picture.x0, origin.getZ() + picture.z0, picture.wide, picture.deep, picture.colours, names);
+		}).exceptionally(e -> {
+			DhgServer.LOG.error("Deadcraft: no small map", e);
+			return Payloads.Ground.NONE;
+		});
 	}
 
 	/** One column of it, at that place in the world; nothing if it's outside its box. */
@@ -352,7 +380,7 @@ public final class ArenaWorld {
 		if (origin.getY() + TestArena.BOTTOM < level.getMinY() || origin.getY() + TestArena.TOP > level.getMaxY())
 			throw new CantBuild("The arena doesn't fit at that height.");
 		var plan = new TestArena();
-		var world = new ArenaWorld(level, origin, plan.layout(), true);
+		var world = new ArenaWorld(level, origin, plan.layout(), plan);
 		if (!force) {
 			var at = new BlockPos.MutableBlockPos();
 			for (int x = -TestArena.HALF; x < TestArena.HALF; x++) for (int z = -TestArena.HALF; z < TestArena.HALF; z++)
