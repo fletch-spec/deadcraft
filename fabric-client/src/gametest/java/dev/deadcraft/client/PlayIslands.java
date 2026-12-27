@@ -39,6 +39,8 @@ public final class PlayIslands implements ClientModInitializer {
 			return;
 		}
 		t++;
+		net.minecraft.client.KeyMapping.get("key.deadcraft.dash").setDown(false);
+		if (t == 10) say(mc, "dhg hero abrams");
 		if (mc.gui.screen() instanceof GuideScreen guide) guide.onClose();
 		int in = t - since;
 		if (in > 900) {
@@ -62,7 +64,7 @@ public final class PlayIslands implements ClientModInitializer {
 			case "lobby" -> {
 				if (in == 100) shot(mc, "1-lobby");
 				if (in == 100) LOG.info(NightFog.on() ? "PLAY it starts at night" : "PLAY FAILED: not night");
-				if (in == 100) LOG.info(mc.options.keyShift.saveString().equals("key.keyboard.left.control") && Moves.key().equals("Left Shift") ? "PLAY keys: dash {}, crouch {}, sprint {}" : "PLAY FAILED: keys {} {} {}", Moves.key(), mc.options.keyShift.saveString(), mc.options.keySprint.saveString());
+				if (in == 100) LOG.info(mc.options.keyShift.saveString().equals("key.keyboard.left.control") && DashKey.name().equals("Left Shift") ? "PLAY keys: dash {}, crouch {}, sprint {}" : "PLAY FAILED: keys {} {} {}", DashKey.name(), mc.options.keyShift.saveString(), mc.options.keySprint.saveString());
 				if (in == 101) LOG.info("PLAY practice: statue {}, machine {}", ArenaProps.practice(false).isPresent(), ArenaProps.practice(true).isPresent());
 				if (in == 102) say(mc, "gamemode spectator");
 				// The machine up close, then from the side.
@@ -84,7 +86,7 @@ public final class PlayIslands implements ClientModInitializer {
 			}
 			case "route" -> {
 				if (in == 30) {
-					LOG.info("PLAY stamina {}", Moves.stamina());
+					LOG.info("PLAY stamina {}", PlayAlone.stamina());
 					// The gold pillars from the first start island up to the first high one.
 					for (int z = 5; z < 33; z++) for (int x = 48; x < 72; x++) for (int y = 205; y < 230; y++) {
 						var at = new net.minecraft.core.BlockPos(4096 + x, y, z);
@@ -115,7 +117,7 @@ public final class PlayIslands implements ClientModInitializer {
 				}
 				// Along the way out to the first start island.
 				if (in == 60) mc.options.keyUp.setDown(true);
-				if (in == 66 || in == 80 || in == 100) LOG.info("PLAY speed after {} ticks: {} blocks a second, sprinting {}", in - 60, Math.round(20 * Math.hypot(mc.player.getX() - mc.player.xo, mc.player.getZ() - mc.player.zo) * 100) / 100.0, mc.player.isSprinting());
+				if (in == 66 || in == 80 || in == 100) LOG.info("PLAY speed after {} ticks: {} blocks a second, sprinting {}", in - 60, Math.round(HeroMovement.hero().speed() / 64 * 100) / 100.0, mc.player.isSprinting());
 				if (in == 101) mc.options.keyUp.setDown(false);
 				if (in == 110) view(mc, 4096 - 3, 220, -40, 20, 12);
 				if (in == 111) say(mc, "gamemode spectator");
@@ -206,12 +208,12 @@ public final class PlayIslands implements ClientModInitializer {
 			mc.stop();
 			return;
 		}
-		if (Boolean.getBoolean("deadcraft.trace") && !ground) LOG.info("PLAY trace {} air {} at {} {} {} far {} speed {} stamina {}", way, air, me.x, me.y, me.z, far, mc.player.getDeltaMovement(), Moves.stamina());
+		if (Boolean.getBoolean("deadcraft.trace") && !ground) LOG.info("PLAY trace {} air {} at {} {} {} far {} speed {} stamina {}", way, air, me.x, me.y, me.z, far, mc.player.getDeltaMovement(), PlayAlone.stamina());
 		o.keyJump.setDown(false);
 		if (ground && far < 1.4 && Math.abs(me.y - to.y) < 0.6) {
 			o.keyUp.setDown(false);
 			o.keySprint.setDown(false);
-			LOG.info("PLAY reached pillar {} after {} ticks, stamina {}", way, in, Moves.stamina());
+			LOG.info("PLAY reached pillar {} after {} ticks, stamina {}", way, in, PlayAlone.stamina());
 			if (++way == ways.size()) {
 				way = 0;
 				if (islet) {
@@ -237,7 +239,7 @@ public final class PlayIslands implements ClientModInitializer {
 			air = jumped = 0;
 			dashed = false;
 			// Enough for both.
-			boolean go = Moves.stamina() >= 2.5;
+			boolean go = PlayAlone.stamina() >= 2.5;
 			o.keyUp.setDown(go);
 			o.keySprint.setDown(go);
 			double dx = (to.x - me.x) / far, dz = (to.z - me.z) / far;
@@ -247,20 +249,20 @@ public final class PlayIslands implements ClientModInitializer {
 		}
 		air++;
 		o.keyUp.setDown(far > 0.7);
-		double up = mc.player.getDeltaMovement().y;
+		double up = HeroMovement.hero() == null ? 0 : HeroMovement.hero().vy / 64 / 20;
 		if (jumped == 0 && air > 3 && up < 0.05) {
 			o.keyJump.setDown(true);
 			jumped = air;
-		} else if (jumped > 0 && !dashed && air > jumped + 3 && far > 3) {
+		} else if (jumped > 0 && !dashed && air > jumped + 3 && up < 0.05 && far > 5) {
 			KeyMappings.dash();
 			dashed = true;
 			if (way == 0) shot(mc, "5a-dash");
-		}
+		} else if (air > jumped + 3 && me.y < to.y && far < 2.5) o.keyJump.setDown(true);  // up the edge
 	}
 
 	private static final class KeyMappings {
 		static void dash() {
-			net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD.getOrCreate(com.mojang.blaze3d.platform.InputConstants.KEY_LSHIFT));
+			PlayAlone.dash();
 		}
 	}
 

@@ -54,6 +54,7 @@ public final class DhgServer implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		HeroNews.register();
+		HeroMoves.register();
 		Hosting.register();
 		Feedback.register();
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -75,13 +76,17 @@ public final class DhgServer implements ModInitializer {
 			if (runner != null && hand == net.minecraft.world.InteractionHand.MAIN_HAND && player instanceof ServerPlayer p) runner.pressed(p, hit.getBlockPos());
 			return InteractionResult.PASS;
 		});
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> runner = null);
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			runner = null;
+			HeroMoves.clear(server);
+		});
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (runner != null) {
 				runner.tick();
 				Night.tick(server, runner.sinceGo(), runner.arena().layout().extras().onFoot());
 			}
 			HeroNews.tick(server);
+			HeroMoves.tick(server);
 		});
 		ServerPlayerEvents.JOIN.register(player -> {
 			if (runner != null) runner.joined(player);
@@ -92,6 +97,7 @@ public final class DhgServer implements ModInitializer {
 			Feedback.left(player);
 			Night.left(player);
 			HeroNews.left(player);
+			HeroMoves.left(player);
 		});
 		ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) -> {
 			if (runner != null) runner.respawned(player);
@@ -112,8 +118,22 @@ public final class DhgServer implements ModInitializer {
 					var hero = Arrays.stream(Hero.values()).filter(h -> h.id().equalsIgnoreCase(name)).findFirst();
 					if (hero.isEmpty()) return fail(c.getSource(), "No hero called " + name + ".");
 					var player = c.getSource().getPlayerOrException();
-					return act(c.getSource(), r -> r.pick(player, hero.get()), "You'll play " + hero.get().displayName + ".");
+					String now = "You're " + hero.get().displayName + ".";
+					if (runner != null) return act(c.getSource(), r -> r.pick(player, hero.get()), now);
+					if (!HeroMoves.on()) return fail(c.getSource(), "Nobody plays as a hero in this world yet. /dhg course takes you to the movement course.");
+					HeroMoves.pick(player, hero.get());
+					return reply(c.getSource(), now);
 				})))
+			// An operator builds it; once it's there, everyone can go.
+			.then(Commands.literal("course").requires(source -> HeroMoves.course() || Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(source)).executes(c -> {
+				if (runner != null) return fail(c.getSource(), "This world is for matches: the course goes in another one.");
+				try {
+					String problem = HeroMoves.course(c.getSource().getPlayerOrException());
+					return problem != null ? fail(c.getSource(), problem) : reply(c.getSource(), "The movement course. /dhg hero changes your hero.");
+				} catch (IOException e) {
+					return fail(c.getSource(), "The course couldn't be made: " + e.getMessage());
+				}
+			}))
 			.then(Commands.literal("ready").executes(c -> {
 				var player = c.getSource().getPlayerOrException();
 				return act(c.getSource(), r -> r.ready(player), null);
@@ -124,8 +144,8 @@ public final class DhgServer implements ModInitializer {
 				return act(c.getSource(), r -> r.take(player, 0, IntegerArgumentType.getInteger(c, "number") - 1), null);
 			})))
 			.then(Commands.literal("play").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-				.then(Commands.literal("minecraft").executes(c -> act(c.getSource(), r -> r.play(false), "Matches are plain Minecraft, with machines and statues.")))
-				.then(Commands.literal("heroes").executes(c -> act(c.getSource(), r -> r.play(true), "Matches are played as heroes, with chests."))))
+				.then(Commands.literal("minecraft").executes(c -> act(c.getSource(), r -> r.play(false), "Matches have machines and statues, and Minecraft's weapons.")))
+				.then(Commands.literal("heroes").executes(c -> act(c.getSource(), r -> r.play(true), "Matches have chests of Deadlock items, and fists."))))
 			.then(Commands.literal("map").executes(c -> maps(c.getSource()))
 				.then(Commands.literal("islands").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> map(c.getSource(), true)))
 				.then(Commands.literal("own").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> map(c.getSource(), false))))

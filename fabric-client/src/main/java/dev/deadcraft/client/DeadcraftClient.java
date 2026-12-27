@@ -35,8 +35,8 @@ public final class DeadcraftClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(PlayerHeroes::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(ArenaProps::tick);
 		ClientTickEvents.START_CLIENT_TICK.register(RollHud::keys);
-		ClientTickEvents.START_CLIENT_TICK.register(Moves::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(HeroMovement::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(Others::tick);
 		LevelRenderEvents.COLLECT_SUBMITS.register(ArenaProps::render);
 		LevelRenderEvents.COLLECT_SUBMITS.register(dev.deadcraft.client.hero.BorderWall::render);
 		Payloads.register();
@@ -45,7 +45,9 @@ public final class DeadcraftClient implements ClientModInitializer {
 			if (!ArenaProps.any() && props.props().stream().anyMatch(p -> p.id() < Payloads.PRACTICE)) GuideScreen.matchStarting(context.client());
 			ArenaProps.set(props.props());
 		});
-		ClientPlayNetworking.registerGlobalReceiver(Payloads.Moves.TYPE, (moves, context) -> Moves.allow(moves));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Steer.TYPE, (steer, context) -> HeroMovement.steer(steer));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Put.TYPE, (put, context) -> HeroMovement.put(put));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Seen.TYPE, (seen, context) -> Others.seen(seen));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Fog.TYPE, (fog, context) -> NightFog.set(fog));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Offer.TYPE, (offer, context) -> RollHud.open(offer));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Hurry.TYPE, (hurry, context) -> RollHud.hurry(hurry));
@@ -59,17 +61,16 @@ public final class DeadcraftClient implements ClientModInitializer {
 			PlayerHeroes.clear();
 			ArenaProps.clear();
 			RollHud.clear();
-			Moves.clear();
+			Others.clear();
 			NightFog.clear();
 			HeroMovement.clear();
 		}));
 		GuideScreen.register();
-		Moves.register();
+		DashKey.register();
 		FeedbackScreen.register();
 		dev.deadcraft.client.fx.Effects.register();
 		MobDamage.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("deadcraft-combat.properties"));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "roll"), (graphics, delta) -> RollHud.draw(graphics));
-		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "stamina"), (graphics, delta) -> Moves.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "test_hud"), (graphics, delta) -> TestHud.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "movement"), (graphics, delta) -> HeroMovement.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "crosshair"), (graphics, delta) -> TestHud.crosshair(graphics));
@@ -82,6 +83,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 					.then(ClientCommands.literal("on").executes(c -> reply(c.getSource(), HeroMovement.turn(true))))
 					.then(ClientCommands.literal("off").executes(c -> reply(c.getSource(), HeroMovement.turn(false))))
 					.then(ClientCommands.literal("course").executes(c -> reply(c.getSource(), HeroMovement.course())))
+					.then(ClientCommands.literal("info").executes(c -> reply(c.getSource(), HeroMovement.info())))
 					.then(ClientCommands.literal("reset").executes(c -> reply(c.getSource(), HeroMovement.reset())))
 					.then(percent(MoveSettings.RING))
 					.then(percent(MoveSettings.SOUND))

@@ -20,5 +20,6 @@ public abstract class MinecraftMixin {
 	private void deadcraft$beginFrame(boolean advanceGameTime, CallbackInfo ci) {
 		Follow.beginFrame();
 		dev.deadcraft.client.HeroMovement.beginFrame((Minecraft) (Object) this);
+		dev.deadcraft.client.Others.beginFrame((Minecraft) (Object) this);
 	}
 }

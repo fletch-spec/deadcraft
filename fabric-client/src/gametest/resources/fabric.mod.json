@@ -5,5 +5,6 @@
   "name": "Deadcraft client tests",
   "environment": "client",
   "entrypoints": { "fabric-client-gametest": ["dev.deadcraft.client.hero.HeroDrawGameTest", "dev.deadcraft.client.hero.HeroPortraits"], "client": ["dev.deadcraft.client.PlayTogether", "dev.deadcraft.client.PlayAlone", "dev.deadcraft.client.PlayIslands", "dev.deadcraft.client.PlayMovement"] },
+  "mixins": ["deadcraft-gametest.mixins.json"],
   "depends": { "deadcraft": "*" }
 }

@@ -1,35 +1,36 @@
 package dev.deadcraft.client;
 
 import dev.deadcraft.client.fx.Effects;
-import dev.deadcraft.client.hero.HeroAnimator;
 import dev.deadcraft.client.hero.HeroRenderer;
 import dev.deadcraft.move.Course;
+import dev.deadcraft.move.CourseWorld;
 import dev.deadcraft.move.Feel;
 import dev.deadcraft.move.HeroMove;
-import dev.deadcraft.move.Solids;
+import dev.deadcraft.move.LevelSolids;
+import dev.deadcraft.move.Predictor;
+import dev.deadcraft.net.Payloads;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.SectionPos;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.StairBlock;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.storage.LevelResource;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The movement test ({@code docs/movement-test.md}): moves the player as Deadlock would, with {@link HeroMove}, and without Deadlock.
- * Only in a world this game runs itself, for now: a server would have to agree to it. {@code /deadcraft move course} to try it.
+ * Moves the player as Deadlock would, with {@link HeroMove}, and without Deadlock. On a server with Deadcraft, when it says so
+ * ({@link Payloads.Steer}): the keys of every step go to it, it makes the same steps, and where it comes out somewhere else, this goes on
+ * from there. In a world of one's own also by oneself, to try out numbers ({@code /deadcraft move}, {@code docs/movement-test.md}).
  */
 public final class HeroMovement {
 	private static final double B = 64;
@@ -37,15 +38,45 @@ public final class HeroMovement {
 	private static final double MOVED = 0.5;
 	/** Stairs lift the camera over about this long, seconds. */
 	private static final double STAIRS_S = 0.07;
+	/** Punches closer together than this run on in one swing. */
+	private static final float PUNCH_GAP_S = 0.4f;
 	private static final Path NUMBERS = FabricLoader.getInstance().getConfigDir().resolve("deadcraft-feel.properties");
 
 	private static final Properties changed = new Properties();
+	/** Being put somewhere else by the server is eased over this long, seconds; from further away than this, blocks, it's at once. */
+	private static final double PUT_S = 0.08, PUT_AT_ONCE = 2;
+	/** Steps go to the server this many at a time, if the frames are that quick. */
+	private static final int TOGETHER = 2;
+	private static final Payloads.Steer NOT = new Payloads.Steer(false, "");
+
+	/** {@code on}: by the player's own wish; {@code steer}: by the server's, which comes first. */
 	private static boolean on, moving, bob;
+	private static Payloads.Steer steer = NOT;
+	/** The hero the player chose for themselves, while the server's is played. */
+	private static String chosen;
 	private static HeroMove hero;
+	private static Predictor steps;
+	/** Whether what's being done now goes to the server, and what's still to go. */
+	private static boolean sending;
+	private static int waiting;
+	static int session;
+	private static final float[] yaws = new float[Payloads.Steps.MOST];
+	private static final int[] presses = new int[Payloads.Steps.MOST];
+	/** What was left when Minecraft's movement took over, and when that was. */
+	private static double staminaLeft = Double.NaN, stoppedAt;
+	/** Where it was shown, less where it is, blocks: the rest of what the server put right. */
+	private static Vec3 off = Vec3.ZERO;
+	static int timesPut;
+	private static float swung, sincePunch;
+	private static Boolean info;
+	/** The numbers have been changed: from the next frame on. */
+	private static boolean tuned;
+	/** For the scripted runs. */
+	static Predictor.Made watcher;
 	private static LocalPlayer player;
-	private static final Blocky blocks = new Blocky();
+	private static final LevelSolids blocks = new LevelSolids();
 	private static long last;
-	private static double rest, stairs, stairsSeen, sinceStep;
+	private static double rest, stairs, stairsSeen;
 	private static Vec3 put = Vec3.ZERO;
 	private static boolean jumpHeld, dashHeld, jumped, dashed;
 	private static int happened;
@@ -73,6 +104,11 @@ public final class HeroMovement {
 		return moving;
 	}
 
+	/** Whether the server moves everyone as heroes. */
+	static boolean steered() {
+		return steer.on();
+	}
+
 	/** How far the camera is still behind the feet on stairs, blocks. */
 	public static double stairs() {
 		return moving ? stairs : 0;
@@ -91,11 +127,10 @@ public final class HeroMovement {
 		var mc = Minecraft.getInstance();
 		if (to && !mc.hasSingleplayerServer()) return "Deadlock's movement works only in a world of your own for now (singleplayer, or opened to friends by you).";
 		if (to && Follow.linked()) return "Deadlock itself is moving you already.";
-		if (to && Moves.allowed()) return "Not in a match world: it would be unfair, and hasn't been tried there.";
+		if (steer.on()) return "Everyone moves as in Deadlock here already.";
 		on = to;
-		if (to) hero = null;
-		else stop(mc);
-		return to ? "Deadlock's movement, without Deadlock: dash " + Moves.key() + ", crouch and slide " + key(mc.options.keyShift) + ". Off again: /deadcraft move off"
+		if (!to) stop(mc);
+		return to ? "Deadlock's movement, without Deadlock: dash " + DashKey.name() + ", crouch and slide " + key(mc.options.keyShift) + ". Off again: /deadcraft move off"
 			: "Minecraft's movement again.";
 	}
 
@@ -106,7 +141,52 @@ public final class HeroMovement {
 	static void clear() {
 		on = false;
 		course = null;
+		info = null;
+		staminaLeft = Double.NaN;
+		steer(NOT);
 		stop(Minecraft.getInstance());
+	}
+
+	/** The server says who moves how. */
+	static void steer(Payloads.Steer now) {
+		var before = steer;
+		steer = now;
+		if (now.on()) {
+			if (chosen == null) chosen = HeroRenderer.heroName();
+			if (!now.hero().equals(HeroRenderer.heroName())) HeroRenderer.play(now.hero());
+		} else if (chosen != null) {
+			HeroRenderer.play(chosen);
+			chosen = null;
+		}
+		// Another hero, and moving on: the server says in a moment what that one is like.
+		if (now.on() != before.on()) stop(Minecraft.getInstance());
+	}
+
+	/** The server says where the player's hero really was after one of its steps. */
+	static void put(Payloads.Put put) {
+		var mc = Minecraft.getInstance();
+		if (!moving || !sending || put.session() != session || mc.player == null) return;
+		double x = hero.x / B + off.x, y = hero.y / B + off.y, z = hero.z / B + off.z, lifted = stairsSeen - hero.stepped;
+		var there = new Vec3(put.state()[0] / B, put.state()[1] / B, put.state()[2] / B);
+		boolean here = here(mc, there);
+		steps.told(put.order(), put.step(), put.state(), Feel.of(steer.hero()), here ? blocks.look(mc.player) : (x0, y0, z0, x1, y1, z1, each) -> {});
+		hero = steps.hero;
+		if (!here) {
+			// Nothing to stand on yet: it begins again there when there is.
+			waiting = 0;
+			stop(mc);
+			mc.player.setPos(there);
+			mc.player.setDeltaMovement(Vec3.ZERO);
+			return;
+		}
+		stairsSeen = hero.stepped + lifted;
+		off = new Vec3(x - hero.x / B, y - hero.y / B, z - hero.z / B);
+		timesPut++;
+		if (off.length() <= PUT_AT_ONCE) return;
+		off = Vec3.ZERO;
+		stairs = 0;
+		HeroMovement.put = new Vec3(hero.x / B, hero.y / B, hero.z / B);
+		DeadlockCamera.caughtUp();
 	}
 
 	private static void stop(Minecraft mc) {
@@ -115,7 +195,28 @@ public final class HeroMovement {
 		mc.options.bobView().set(bob);
 		DeadlockCamera.onLink(mc, false);
 		DeadlockCamera.caughtUp();
-		MoveSounds.stop();
+		MoveSounds.MINE.stop();
+		if (hero != null) {
+			staminaLeft = hero.stamina;
+			// On at the same speed.
+			if (mc.player != null && mc.player == player) mc.player.setDeltaMovement(hero.vx / B / 20, hero.vy / B / 20, hero.vz / B / 20);
+		}
+		stoppedAt = System.nanoTime() / 1e9;
+		if (!sending) return;
+		flush(mc);
+		sending = false;
+		if (mc.getConnection() != null && ClientPlayNetworking.canSend(Payloads.Moving.TYPE)) ClientPlayNetworking.send(new Payloads.Moving(session, false, 0, 0, 0, 0, 0, 0));
+	}
+
+	/** Sends the steps made since the last time. */
+	private static void flush(Minecraft mc) {
+		if (waiting == 0) return;
+		int n = waiting;
+		waiting = 0;
+		if (!sending || mc.getConnection() == null || !ClientPlayNetworking.canSend(Payloads.Steps.TYPE)) return;
+		var aim = CrosshairPick.aim();
+		ClientPlayNetworking.send(new Payloads.Steps(session, steps.step() - n + 1, java.util.Arrays.copyOf(yaws, n), java.util.Arrays.copyOf(presses, n), (float) hero.x, (float) hero.y, (float) hero.z,
+			steps.heard(), aim.yaw(), aim.pitch()));
 	}
 
 	private static Feel feel() {
@@ -133,11 +234,12 @@ public final class HeroMovement {
 	/** Shows or changes one of the numbers, at once and for next time. */
 	static String number(String name, Double value) {
 		if (!Feel.names().contains(name)) return "There's no number called " + name + ".";
+		if (steer.on() && value != null) return "Everyone here moves by the server's numbers. Try others in a world of your own, with /deadcraft move on.";
 		var plain = Feel.of(HeroRenderer.heroName());
 		if (value == null) return String.format("%s is %s; Deadcraft's own is %s", name, feel().get(name), plain.get(name));
 		changed.setProperty(name, value.toString());
 		save();
-		if (hero != null) hero.feel.set(name, value);
+		tuned = true;
 		Follow.LOG.info("Deadcraft: movement number {} set to {}", name, value);
 		return String.format("%s is now %s (was %s to begin with). All back: /deadcraft move reset", name, value, plain.get(name));
 	}
@@ -146,7 +248,7 @@ public final class HeroMovement {
 		changed.clear();
 		save();
 		MoveSettings.reset();
-		hero = null;
+		tuned = true;
 		return "Every movement number and setting is back to Deadcraft's own.";
 	}
 
@@ -159,16 +261,16 @@ public final class HeroMovement {
 	}
 
 	static String status() {
-		String s = "Deadlock's movement is " + (moving ? "on" : on ? "waiting (flying, swimming or on a ride)" : "off") + ", for " + HeroRenderer.heroName() + ".";
+		String s = "Deadlock's movement is " + (moving ? "on" : on || steer.on() ? "waiting (flying, swimming or on a ride)" : "off") + (steer.on() ? ", by the server" : "") + ", for " + HeroRenderer.heroName() + ".";
 		if (!changed.isEmpty()) s += " Changed: " + changed + ".";
 		if (frames > 0) s += String.format(" It takes %.3f ms a frame.", stepNanos / 1e6 / frames);
 		stepNanos = frames = 0;
-		return s + " /deadcraft move on, off, course, ring, sound, lag, set, reset";
+		return s + " /deadcraft move on, off, course, info, ring, sound, lag, set, reset";
 	}
 
 	/** At the start of every frame. */
 	public static void beginFrame(Minecraft mc) {
-		if (!on) return;
+		if (!on && !steer.on()) return;
 		long now = System.nanoTime();
 		double dt = Math.min(0.1, (now - last) / 1e9);
 		last = now;
@@ -183,48 +285,60 @@ public final class HeroMovement {
 			p.getAbilities().flying = false;
 			p.onUpdateAbilities();
 		}
+		// Someone new: they've died, or gone to another dimension.
+		if (moving && p != player) stop(mc);
 		boolean can = p != null && mc.level != null && p.isAlive() && !p.isSpectator() && !p.getAbilities().flying && !p.isPassenger() && !p.isFallFlying()
-			&& !p.isInWater() && !p.isInLava() && mc.level.hasChunkAt(p.blockPosition());
+			&& !p.isInWater() && !p.isInLava() && here(mc, p.position());
 		if (!can) {
 			stop(mc);
 			return;
 		}
 		if (mc.isPaused()) return;
 		if (!moving) start(mc, p);
-		if (hero == null || p != player || p.position().distanceTo(put) > MOVED) {
-			var v = hero == null ? p.getDeltaMovement().scale(20 * B) : Vec3.ZERO;
-			double stamina = hero == null ? 99 : hero.stamina;
-			hero = new HeroMove(feel());
+		else if (!sending && p.position().distanceTo(put) > MOVED) {
+			double stamina = hero.stamina;
+			begin(p, Vec3.ZERO);
 			hero.stamina = Math.min(stamina, hero.stamina);
-			hero.place(p.getX() * B, p.getY() * B, p.getZ() * B);
-			hero.vx = v.x;
-			hero.vz = v.z;
-			player = p;
-			put = p.position();
-			DeadlockCamera.caughtUp();
-			rest = stairs = stairsSeen = 0;
+		}
+		if (!sending && tuned) {
+			tuned = false;
+			hero.feel.like(feel());
+			hero.stamina = Math.min(hero.stamina, hero.feel.get("stamina"));
 		}
 
-		var keys = keys(mc, p);
-		blocks.look(mc, p);
+		int keys = keys(mc, p);
+		if (!moving) return;
+		float yaw = p.getYRot();
+		blocks.look(p);
 		rest += dt;
 		happened = 0;
 		double had = hero.stamina;
 		while (rest >= HeroMove.STEP) {
-			hero.step(HeroMove.STEP, keys, blocks);
+			steps.press(yaw, keys, blocks);
+			if (sending) {
+				yaws[waiting] = yaw;
+				presses[waiting++] = keys;
+				if (waiting == yaws.length) flush(mc);
+			}
 			clock += HeroMove.STEP;
 			happened |= hero.happened;
 			note();
-			if (jumped || dashed) {
-				jumped = dashed = false;
-				keys = keys(mc, p);
-			}
+			jumped = dashed = false;
+			keys &= ~(HeroMove.JUMP_PRESSED | HeroMove.DASH_PRESSED);
 			rest -= HeroMove.STEP;
 		}
+		if (waiting >= TOGETHER) flush(mc);
 		StaminaRing.moved(had, hero, (happened & HeroMove.NO_STAMINA) != 0);
-		show(mc, p, hero.ahead(rest, keys, blocks), dt);
+		show(mc, p, hero.ahead(rest, HeroMove.keys(yaw, keys), blocks), dt);
 		stepNanos += System.nanoTime() - now;
 		frames++;
+	}
+
+	/** Whether the blocks around there have come from the server yet. (The level itself always says so.) */
+	private static boolean here(Minecraft mc, Vec3 at) {
+		for (int x = -1; x <= 1; x += 2) for (int z = -1; z <= 1; z += 2)
+			if (mc.level.getChunkSource().getChunk(SectionPos.blockToSectionCoord(at.x + x), SectionPos.blockToSectionCoord(at.z + z), ChunkStatus.FULL, false) == null) return false;
+		return true;
 	}
 
 	private static void start(Minecraft mc, LocalPlayer p) {
@@ -232,21 +346,51 @@ public final class HeroMovement {
 		bob = mc.options.bobView().get();
 		mc.options.bobView().set(false);
 		DeadlockCamera.onLink(mc, true);
-		put = p.position();
 		jumpHeld = dashHeld = jumped = dashed = false;
-		if (hero != null) hero.place(p.getX() * B, p.getY() * B, p.getZ() * B);
+		sending = steer.on();
+		begin(p, p.getDeltaMovement().scale(20 * B));
+		if (!Double.isNaN(staminaLeft)) hero.stamina = Math.min(hero.stamina, staminaLeft + (System.nanoTime() / 1e9 - stoppedAt) * hero.feel.get("staminaRegen"));
+		if (sending) ClientPlayNetworking.send(new Payloads.Moving(++session, true, hero.x, hero.y, hero.z, hero.vx, hero.vy, hero.vz));
 	}
 
-	private static HeroMove.Keys keys(Minecraft mc, LocalPlayer p) {
+	/** A hero where the player is now. */
+	private static void begin(LocalPlayer p, Vec3 speed) {
+		hero = new HeroMove(steer.on() ? Feel.of(steer.hero()) : feel());
+		hero.place(p.getX() * B, p.getY() * B, p.getZ() * B);
+		hero.vx = speed.x;
+		hero.vy = speed.y;
+		hero.vz = speed.z;
+		steps = new Predictor(hero);
+		if (watcher != null) steps.made = watcher;
+		player = p;
+		put = p.position();
+		off = Vec3.ZERO;
+		tuned = false;
+		waiting = 0;
+		DeadlockCamera.caughtUp();
+		rest = stairs = stairsSeen = 0;
+	}
+
+	/** The keys as {@link HeroMove}'s bits. */
+	private static int keys(Minecraft mc, LocalPlayer p) {
 		var o = mc.options;
-		boolean jump = o.keyJump.isDown(), dash = Moves.dashDown();
-		jumped |= jump && !jumpHeld;
+		boolean jump = o.keyJump.isDown(), dash = DashKey.down();
+		boolean jumps = jump && !jumpHeld;
 		dashed |= dash && !dashHeld;
 		jumpHeld = jump;
 		dashHeld = dash;
-		double ahead = (o.keyUp.isDown() ? 1 : 0) - (o.keyDown.isDown() ? 1 : 0), left = (o.keyLeft.isDown() ? 1 : 0) - (o.keyRight.isDown() ? 1 : 0);
-		double yaw = Math.toRadians(p.getYRot()), fx = -Math.sin(yaw), fz = Math.cos(yaw), l = Math.max(1, Math.hypot(ahead, left));
-		return new HeroMove.Keys((fx * ahead + fz * left) / l, (fz * ahead - fx * left) / l, fx, fz, jump, o.keyShift.isDown(), jumped, dashed);
+		if (jumps && !hero.grounded && !hero.held && p.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
+			// With wings on, jumping in the air opens them, and Minecraft flies.
+			flush(mc);
+			if (p.tryToStartFallFlying()) {
+				p.connection.send(new ServerboundPlayerCommandPacket(p, ServerboundPlayerCommandPacket.Action.START_FALL_FLYING));
+				stop(mc);
+				return 0;
+			}
+		}
+		jumped |= jumps;
+		return (o.keyUp.isDown() ? HeroMove.AHEAD : 0) | (o.keyDown.isDown() ? HeroMove.BACK : 0) | (o.keyLeft.isDown() ? HeroMove.LEFT : 0) | (o.keyRight.isDown() ? HeroMove.RIGHT : 0)
+			| (jump ? HeroMove.JUMP : 0) | (o.keyShift.isDown() ? HeroMove.CROUCH : 0) | (jumped ? HeroMove.JUMP_PRESSED : 0) | (dashed ? HeroMove.DASH_PRESSED : 0);
 	}
 
 	/** Puts the player, the hero and the camera where {@code at} is. */
@@ -255,8 +399,9 @@ public final class HeroMovement {
 		stairsSeen = at.stepped;
 		stairs = Math.clamp(stairs * Math.exp(-dt / STAIRS_S), -1.5, 1.5);
 
-		double x = at.x / B, y = at.y / B, z = at.z / B;
-		DeadlockCamera.moved(at.x - put.x * B, at.z - put.z * B, dt);
+		off = off.scale(Math.exp(-dt / PUT_S));
+		double x = at.x / B + off.x, y = at.y / B + off.y, z = at.z / B + off.z;
+		DeadlockCamera.moved((x - put.x) * B, (z - put.z) * B, dt);
 		p.setPos(x, y, z);
 		// Nothing left for Minecraft to smooth: this is already where they are at this moment.
 		p.xo = p.xOld = x;
@@ -273,44 +418,34 @@ public final class HeroMovement {
 		boolean sliding = at.mode == HeroMove.Mode.SLIDE;
 		double a = Math.toRadians(yaw), fx = -Math.sin(a), fz = Math.cos(a);
 		// Before the new input: a jump from the ground is one the last frame still stood on.
-		if ((happened & HeroMove.WALL_JUMPED) != 0) HeroRenderer.ability("wall_jump", way(at.vx, at.vz, fx, fz, false), Double.NaN);
-		else if ((happened & HeroMove.AIR_JUMPED) != 0) HeroRenderer.ability("air_jump", Double.NaN);
-		else if ((happened & HeroMove.JUMPED) != 0) HeroRenderer.ability("citadel_ability_jump", Double.NaN);
+		MoveAnimation.start(happened, at.vx, at.vz, hero.dashX(), hero.dashZ(), hero.climbing(), fx, fz, (ability, way, ledge) -> {
+			if (way == null) HeroRenderer.ability(ability, ledge);
+			else HeroRenderer.ability(ability, way, ledge);
+		});
 		if ((happened & (HeroMove.DASHED | HeroMove.AIR_DASHED)) != 0) {
-			HeroRenderer.ability("citadel_ability_dash", way(hero.dashX(), hero.dashZ(), fx, fz, (happened & HeroMove.DASHED) != 0), Double.NaN);
 			DeadlockCamera.lag((happened & HeroMove.AIR_DASHED) != 0);
 			if ((happened & HeroMove.AIR_DASHED) != 0) DeadlockCamera.airDash();
 		}
-		if ((happened & HeroMove.CLIMBED) != 0) HeroRenderer.ability("citadel_ability_mantle", hero.climbing());
+		float swing = p.isSwinging() ? p.getSwingAnimation(1) : 0;
+		sincePunch += (float) dt;
+		if (swing > 0 && (swung <= 0 || swing < swung) && sincePunch >= PUNCH_GAP_S) {
+			sincePunch = 0;
+			HeroRenderer.ability("melee", Double.NaN);
+		}
+		swung = swing;
 		sounds(mc, p, at, dt);
 
 		Vec3 v = new Vec3(at.vx / B, at.vy / B, at.vz / B);
-		float eye = at.crouched && !sliding ? 55 : 86;
-		DeadlockCamera.setEyeHeight(eye, sliding, System.nanoTime() / 1e9);
+		DeadlockCamera.setEyeHeight(MoveAnimation.eye(at.crouched, sliding), sliding, System.nanoTime() / 1e9);
 		Effects.movement(at.grounded, sliding, v);
-		HeroRenderer.setInput(new HeroAnimator.Input(v.x * fx + v.z * fz, v.z * fx - v.x * fz, v.y, at.grounded, eye, at.crouched ? 64 : 112,
-			Follow.wallBeside(mc, p, fx, fz), p.getXRot(), 0, false));
-	}
-
-	/** For the animator: going that way, as seen by someone looking along (fx, fz). */
-	private static HeroAnimator.Input way(double x, double z, double fx, double fz, boolean grounded) {
-		return new HeroAnimator.Input(x * fx + z * fz, z * fx - x * fz, 0, grounded, 86, 112, HeroAnimator.Wall.NONE);
+		HeroRenderer.setInput(MoveAnimation.input(v.x, v.y, v.z, yaw, p.getXRot(), at.grounded, at.crouched, sliding, Follow.wallBeside(mc, p, fx, fz)));
 	}
 
 	private static void sounds(Minecraft mc, LocalPlayer p, HeroMove at, double dt) {
 		if ((happened & HeroMove.NO_STAMINA) != 0) p.playSound(SoundEvents.DISPENSER_FAIL, 0.3f, 1.4f);
 		var under = mc.level.getBlockState(BlockPos.containing(p.getX(), p.getY() - 0.2, p.getZ()));
-		MoveSounds.frame(happened, at, under.isAir() ? null : under.getSoundType(), dt);
-		if (!MoveSounds.shared()) {
-			// Without Deadlock's: Minecraft's nearest.
-			if ((happened & (HeroMove.DASHED | HeroMove.AIR_DASHED)) != 0) p.playSound(SoundEvents.BREEZE_SLIDE, 0.5f, 1.5f);
-			if ((happened & (HeroMove.AIR_JUMPED | HeroMove.WALL_JUMPED | HeroMove.DASH_JUMPED)) != 0) p.playSound(SoundEvents.BREEZE_JUMP, 0.5f, 1.3f);
-		}
-		if (MoveSounds.own()) return;
-		sinceStep += at.grounded && at.mode == HeroMove.Mode.MOVE ? at.speed() / B * dt : 0;
-		if (sinceStep < 1.7 && (happened & HeroMove.LANDED) == 0) return;
-		sinceStep = 0;
-		if (!under.isAir()) p.playSound(under.getSoundType().getStepSound(), under.getSoundType().getVolume() * 0.12f * MoveSettings.SOUND.share(), under.getSoundType().getPitch());
+		MoveSounds.MINE.of(HeroRenderer.heroName(), HeroRenderer.playing(), null);
+		MoveSounds.MINE.frame(happened, at.mode, at.grounded, at.crouched, at.speed(), under.isAir() ? null : under.getSoundType(), dt);
 	}
 
 	/** After each step: how long and far jumps and dashes went. */
@@ -373,14 +508,20 @@ public final class HeroMovement {
 		var to = course;
 		if (server != null) server.execute(() -> {
 			var p = server.getPlayerList().getPlayer(id);
-			if (p != null) p.teleportTo(p.level(), to.getX() + 0.5, to.getY(), to.getZ() + 0.5, java.util.Set.of(), -90, 5, true);
+			if (p != null) CourseWorld.toStart(p, to);
 		});
 	}
 
 	/** Builds the course high above the player the first time, in air only, and takes them to its start. */
 	static String course() {
 		var mc = Minecraft.getInstance();
-		if (!moving && !on) {
+		if (!on && ClientPlayNetworking.canSend(Payloads.Moving.TYPE)) {
+			// The server's: for everyone, with its own clock.
+			if (info == null) info = true;
+			mc.player.connection.sendCommand("dhg course");
+			return "The course: run east over the blocks and gaps, down the stairs (slide!), under the slot and up between the two walls. Falling puts you back; so does this command.";
+		}
+		if (!on) {
 			String said = turn(true);
 			if (!on) return said;
 		}
@@ -392,7 +533,7 @@ public final class HeroMovement {
 			BlockPos at = null;
 			String problem = "";
 			try {
-				at = built(p.level(), server.getWorldPath(LevelResource.ROOT).resolve("deadcraft-course.txt"), p.blockPosition());
+				at = CourseWorld.at(p.level(), p.blockPosition());
 				if (at == null) problem = "There's no empty place for the course above you. Try somewhere with more open sky.";
 			} catch (IOException e) {
 				problem = "Couldn't write down where the course is: " + e.getMessage();
@@ -414,50 +555,19 @@ public final class HeroMovement {
 		return "The course: run east over the blocks and gaps, down the stairs (slide!), under the slot and up between the two walls. Falling puts you back; so does this command.";
 	}
 
-	private static BlockPos built(ServerLevel level, Path note, BlockPos near) throws IOException {
-		if (Files.exists(note)) {
-			String[] was = Files.readString(note).trim().split(" ");
-			if (was.length == 4 && was[3].equals(level.dimension().identifier().toString())) {
-				var at = new BlockPos(Integer.parseInt(was[0]), Integer.parseInt(was[1]), Integer.parseInt(was[2]));
-				if (level.getBlockState(at.below()).is(state(Course.Kind.LINE).getBlock())) return at;
-			}
-		}
-		for (int y = Math.max(near.getY() + 40, 160); y + Course.HIGHEST < level.getMaxY(); y += 25) {
-			var at = new BlockPos(near.getX(), y, near.getZ());
-			if (!empty(level, at)) continue;
-			for (var part : Course.parts())
-				for (var pos : BlockPos.betweenClosed(at.offset(part.x0(), part.y0(), part.z0()), at.offset(part.x1(), part.y1(), part.z1())))
-					level.setBlock(pos, state(part.kind()), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-			Files.writeString(note, at.getX() + " " + at.getY() + " " + at.getZ() + " " + level.dimension().identifier());
-			Follow.LOG.info("Deadcraft: built the movement course at {}", at);
-			return at;
-		}
-		return null;
-	}
-
-	private static boolean empty(ServerLevel level, BlockPos at) {
-		for (var pos : BlockPos.betweenClosed(at.offset(-6, Course.LOWEST, -Course.SIDE), at.offset(Course.LENGTH, Course.HIGHEST, Course.SIDE)))
-			if (!level.getBlockState(pos).isAir()) return false;
-		return true;
-	}
-
-	private static BlockState state(Course.Kind kind) {
-		return switch (kind) {
-			case FLOOR -> Blocks.SMOOTH_STONE.defaultBlockState();
-			case LINE -> Blocks.CONCRETE.yellow().defaultBlockState();
-			case WALL -> Blocks.DEEPSLATE_TILES.defaultBlockState();
-			case LEDGE -> Blocks.CONCRETE.orange().defaultBlockState();
-			case STAIRS -> Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.WEST);
-			case GOAL -> Blocks.GOLD_BLOCK.defaultBlockState();
-		};
-	}
-
 	// ---- on screen ---------------------------------------------------------------------------
+
+	/** Speed, the last jump and dash, and the course's clock; on by themselves in a world of one's own. */
+	static String info() {
+		info = info == null ? steer.on() : !info;
+		return info ? "Speed, jumps and dashes are on screen." : "Only the stamina ring is on screen.";
+	}
 
 	static void draw(GuiGraphicsExtractor g) {
 		var mc = Minecraft.getInstance();
 		if (!moving || hero == null) return;
 		StaminaRing.draw(g, hero);
+		if (info == null ? steer.on() : !info) return;
 		String clock = course == null ? "" : courseBegan > 0 ? String.format("course: %.1f s", (System.nanoTime() - courseBegan) / 1e9)
 			: courseTook > 0 ? String.format("course: %.2f s, best %.2f", courseTook, courseBest) : "";
 		String[] lines = {
@@ -470,52 +580,6 @@ public final class HeroMovement {
 			g.fill(2, row - 2, 8 + mc.font.width(line), row + 9, 0x90000000);
 			g.text(mc.font, line, 5, row, 0xFFFFFFFF, false);
 			row += 11;
-		}
-	}
-
-	// ---- Minecraft's blocks as boxes ---------------------------------------------------------
-
-	/** The solid boxes around the player, looked up once a tick (blocks change no faster) or when they've left them. */
-	private static final class Blocky implements Solids {
-		private static final int AROUND = 5, BELOW = 7, ABOVE = 6;
-		private double[] boxes = new double[1024];
-		private int count;
-		private AABB known;
-		private long tick;
-		private Minecraft mc;
-		private LocalPlayer p;
-
-		void look(Minecraft mc, LocalPlayer p) {
-			this.mc = mc;
-			this.p = p;
-			if (known == null || tick != mc.level.getGameTime()) read(p.getX(), p.getY(), p.getZ());
-		}
-
-		private void read(double x, double y, double z) {
-			tick = mc.level.getGameTime();
-			known = new AABB(Math.floor(x) - AROUND, Math.floor(y) - BELOW, Math.floor(z) - AROUND, Math.floor(x) + AROUND + 1, Math.floor(y) + ABOVE, Math.floor(z) + AROUND + 1);
-			count = 0;
-			// A new one: near() may be going through the last one still.
-			boxes = new double[boxes.length];
-			for (var shape : mc.level.getBlockCollisions(p, known)) shape.forAllBoxes((x0, y0, z0, x1, y1, z1) -> {
-				if (count + 6 > boxes.length) boxes = java.util.Arrays.copyOf(boxes, boxes.length * 2);
-				boxes[count++] = x0 * B;
-				boxes[count++] = y0 * B;
-				boxes[count++] = z0 * B;
-				boxes[count++] = x1 * B;
-				boxes[count++] = y1 * B;
-				boxes[count++] = z1 * B;
-			});
-		}
-
-		@Override
-		public void near(double x0, double y0, double z0, double x1, double y1, double z1, Each each) {
-			if (x0 < known.minX * B || y0 < known.minY * B || z0 < known.minZ * B || x1 > known.maxX * B || y1 > known.maxY * B || z1 > known.maxZ * B)
-				read((x0 + x1) / 2 / B, (y0 + y1) / 2 / B, (z0 + z1) / 2 / B);
-			double[] b = boxes;
-			int n = count;
-			for (int i = 0; i < n; i += 6)
-				if (b[i] <= x1 && b[i + 3] >= x0 && b[i + 1] <= y1 && b[i + 4] >= y0 && b[i + 2] <= z1 && b[i + 5] >= z0) each.box(b[i], b[i + 1], b[i + 2], b[i + 3], b[i + 4], b[i + 5]);
 		}
 	}
 }

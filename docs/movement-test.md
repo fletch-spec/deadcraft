@@ -8,6 +8,7 @@ In any world of your own (singleplayer, creative or survival), with this version
 | Type | |
 |---|---|
 | `/deadcraft move course` | turns it on, builds the course in empty air above you the first time, and takes you to its start |
+| `/dhg course` | the same course with the server mod: the server checks every step, and others there move as heroes too. `/dhg hero` changes yours. (`/deadcraft move course` does this by itself where the server has the mod) |
 | `/deadcraft move on`, `off` | the same movement anywhere in that world. In creative you can't fly while it's on |
 | `/deadcraft move set <number> <value>` | changes one number while playing, and remembers it; without a value, shows it |
 | `/deadcraft move ring`, `sound`, `lag` `<percent>` | the stamina ring's size (30 unless changed; never inside Minecraft's crosshair), how loud moving is, how far the camera falls behind in a dash. Kept between runs |
@@ -108,6 +109,11 @@ All read from the installed Deadlock's files, 2026-12-27.
 - **The stamina ring.** 30% of Deadlock's size, as asked for. Sizes, colours and timings from its layout files. Guesses: where each arc begins, the gaps, and when the ring shows. The two signs for a used air jump and air dash are ours.
 - **The sounds.** Footsteps are 20% quieter than in Deadlock's file, as asked for. Jumps, dashes, wall jumps, slides, climbs, landings, cloth and each hero's own steps, at the volumes and pitches in its files and at the moments its animations say. Guesses: how loud it all is next to Minecraft, and how loud the ground is under a step. Deadlock's sound for having no stamina wasn't found; that one is Minecraft's.
 
+## Between players
+The player's game sends every step's keys and way of looking; the server makes the same steps itself (`Referee`, among its own blocks) and tells the player only if it came out somewhere else, and others always. Both sides use the same `HeroMove`, whose results are the same to the last bit on every computer. `Predictor` is the player's side: told where they really were after some step, it goes on from there with the keys pressed since. How well it works is in [V1.md](V1.md#progress).
+
+`tools\play-together.ps1 -Course -Delay 50 -Jitter 20` has two real clients do the course together; `python tools\seen.py <the run's folder>` then says how far off each saw the other. With `-Jvm '-Ddeadcraft.cheat=true'` the second one cheats while the first watches.
+
 ## Known differences
 - **Infernus and Wraith** weren't in the replays: they get their own speeds from the files, and what every measured hero but Celeste and Ivy shares.
 - **The last of a run-up:** getting from running to sprinting speed takes most heroes in the replays a few ticks longer than ours.
@@ -115,5 +121,5 @@ All read from the installed Deadlock's files, 2026-12-27.
 - **Slopes:** downhill slides gain a little more speed here than in the replays (above). Blocks have no slopes, so steps that go on for two blocks or more count as one.
 - **Stairs and slabs:** Deadlock steps up 18 units, less than a slab. Here it is 36, so stairs and slabs are walked up.
 - **Not there:** dashing down, sliding faster off a landing, zip lines, ropes, slowing when shot, water (Minecraft's own takes over).
-- **Only in your own world.** A server would refuse these moves today.
+- **Items in hand** aren't drawn on a hero.
 - The replays say where a hero was, not how it felt to steer. That is what playing it is for.

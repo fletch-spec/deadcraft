@@ -2,6 +2,6 @@
   "required": true,
   "package": "dev.deadcraft.client.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["CameraMixin", "FogRendererMixin", "FramerateLimitTrackerMixin", "LevelRendererMixin", "LivingEntityMixin", "LivingEntityRendererMixin", "MinecraftMixin", "ServerGamePacketListenerImplMixin", "SoundBufferLibraryMixin", "WorldBorderRendererMixin"],
+  "client": ["CameraMixin", "FogRendererMixin", "FramerateLimitTrackerMixin", "LevelRendererMixin", "LivingEntityMixin", "LivingEntityRendererMixin", "MinecraftMixin", "MultiPlayerGameModeMixin", "ServerGamePacketListenerImplMixin", "SoundBufferLibraryMixin", "WorldBorderRendererMixin"],
   "injectors": { "defaultRequire": 1 }
 }

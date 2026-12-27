@@ -25,4 +25,4 @@ Logs: `%TEMP%\deadcraft-plugin.log` (plugin) and `fabric-client/run/logs/latest.
 
 ## Status and gaps
 
-Visual effects, combat animation and the first-round fx are in game-test pending (see STATUS.md). Multiplayer (`fabric-server/`, M5) is not built.
+Visual effects, combat animation and the first-round fx are in game-test pending (see STATUS.md). Multiplayer without Deadlock running is `fabric-server/` (matches, and hero movement checked step by step); the shared Deadlock server (M5) is not built. The plan being worked on is [docs/V1.md](docs/V1.md).

@@ -73,6 +73,8 @@ public final class PlayTogether implements ClientModInitializer {
 			for (int i = 1; i < PLAYERS; i++) names.append(" Tester").append(i);
 			say(mc, names.toString());
 		}
+		// The course has a script of its own, from here on.
+		if (PlayMovement.TOGETHER) return;
 		if (together < 0) {
 			if (mc.level.players().size() < PLAYERS) return;
 			LOG.info("PLAY everyone is here");

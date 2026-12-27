@@ -115,8 +115,14 @@ public final class PlayerHeroes {
 		boolean crouched = state.isCrouching || player.getPose() == Pose.SWIMMING;
 		var in = d.motion.step((player.getX() - player.xo) * 20, (player.getY() - player.yo) * 20, (player.getZ() - player.zo) * 20,
 			player.onGround() || player.isPassenger(), crouched, yaw, state.xRot, player.isSwinging() ? player.getSwingAnimation(1) : 0, dt);
+		// The server says how heroes move; for the others it's read from how Minecraft moves them.
+		var moves = dev.deadcraft.client.Others.input(player);
+		if (moves != null) in = moves;
 		d.hero.setInput(in);
-		if (d.motion.jumped) d.hero.animator.ability("jump", in, Double.NaN);
+		if (moves != null) {
+			var going = in;
+			dev.deadcraft.client.Others.started(player, (ability, way, ledge) -> d.hero.animator.ability(ability, way == null ? going : way, ledge));
+		} else if (d.motion.jumped) d.hero.animator.ability("jump", in, Double.NaN);
 		if (d.motion.punched) d.hero.animator.ability("melee", in, Double.NaN);
 
 		poseStack.pushPose();
@@ -128,6 +134,17 @@ public final class PlayerHeroes {
 			state.nameTagAttachment = new Vec3(at.x, Math.max(at.y, d.hero.headHeight() + NAME_ABOVE_HEAD - 0.5), at.z);
 		}
 		return true;
+	}
+
+	/** The hero the server says they play, or null. */
+	public static String heroOf(UUID player) {
+		return heroes.get(player);
+	}
+
+	/** What their hero's movement plays; null if they aren't being drawn now. */
+	public static HeroAnimator.Playing playing(UUID player) {
+		var d = drawn.get(new Key(player, false));
+		return d == null || !d.hero.drawnRecently() ? null : d.hero.animator.playing();
 	}
 
 	/** Who is drawn as whom, for tests and the log. */

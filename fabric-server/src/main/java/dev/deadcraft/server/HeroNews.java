@@ -39,9 +39,6 @@ final class HeroNews {
 		ServerPlayNetworking.registerGlobalReceiver(Payloads.Pick.TYPE, (pick, context) -> {
 			if (DhgServer.runner() != null) DhgServer.runner().take(context.player(), pick.id(), pick.index());
 		});
-		ServerPlayNetworking.registerGlobalReceiver(Payloads.Moved.TYPE, (moved, context) -> {
-			if (DhgServer.runner() != null) DhgServer.runner().moved(context.player(), moved.dash());
-		});
 	}
 
 	static void joined(ServerPlayer player) {
@@ -70,11 +67,10 @@ final class HeroNews {
 	}
 
 	private static Map<UUID, String> heroes(MinecraftServer server) {
-		var runner = DhgServer.runner();
-		if (runner == null || !runner.heroesOn()) return Map.of();
+		if (!HeroMoves.on()) return Map.of();
 		var now = new HashMap<UUID, String>();
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-			var hero = runner.hero(player.getUUID());
+			var hero = HeroMoves.hero(player);
 			if (hero != null) now.put(player.getUUID(), hero.fileName());
 		}
 		return Map.copyOf(now);

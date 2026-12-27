@@ -268,7 +268,7 @@ public final class Follow {
 	 * In the air, a wall right beside the player (in front, to the left or to the right of the body),
 	 * from Minecraft's own blocks: Deadlock lets the hero bounce off it, and shows it bracing.
 	 */
-	static HeroAnimator.Wall wallBeside(Minecraft mc, LocalPlayer player, double fx, double fz) {
+	public static HeroAnimator.Wall wallBeside(Minecraft mc, net.minecraft.world.entity.player.Player player, double fx, double fz) {
 		if (player.onGround() || mc.level == null) return HeroAnimator.Wall.NONE;
 		var box = player.getBoundingBox().deflate(0.05, 0.1, 0.05);
 		double reach = 0.45;

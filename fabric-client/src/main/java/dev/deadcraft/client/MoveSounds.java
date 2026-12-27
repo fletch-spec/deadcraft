@@ -27,10 +27,13 @@ import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.client.sounds.WeighedSoundEvents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.valueproviders.ConstantFloat;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The sounds of moving, from the player's own Deadlock ({@code tools/hero-export}, SoundPack.cs: {@code movement.dcsounds} and
@@ -86,18 +89,36 @@ public final class MoveSounds {
 
 	/** By name; empty where this computer has no such file. */
 	private static final Map<String, CompletableFuture<java.util.Optional<Pack>>> packs = new ConcurrentHashMap<>();
-	/** How often each sound has been played, for the log and the scripted run. */
-	static final Map<String, Integer> played = new TreeMap<>();
+	/** How often each sound has been played for the player themselves, and for others; for the log and the scripted run. */
+	static final Map<String, Integer> played = new TreeMap<>(), heard = new TreeMap<>();
 	private static final RandomSource random = SoundInstance.createUnseededRandom();
 
-	private static Slide slide;
-	private static double airTime;
-	private static boolean climbing;
-	private static int entry = -1;
-	private static String clip = "";
-	private static float phase;
+	/** The player's own: always as near, and from the middle. */
+	static final MoveSounds MINE = new MoveSounds();
+	/** How far off others are heard, blocks. A guess. */
+	private static final int HEARD = 28;
+	/** Someone who isn't drawn has no clip to go by: a step each so many blocks. */
+	private static final double STRIDE = 1.9;
 
-	private MoveSounds() {}
+	/** Whose: the hero's name, what its clips play (null if it isn't drawn), and where it is (null for the player's own). */
+	private String hero = "";
+	private HeroAnimator.Playing playing;
+	private volatile Vec3 at;
+
+	private Slide slide;
+	private double airTime, sinceStep;
+	private boolean climbing;
+	private int entry = -1;
+	private String clip = "";
+	private float phase;
+
+	MoveSounds() {}
+
+	void of(String hero, HeroAnimator.Playing playing, Vec3 at) {
+		this.hero = hero == null ? "" : hero;
+		this.playing = playing;
+		this.at = at;
+	}
 
 	private static Pack pack(String name) {
 		return packs.computeIfAbsent(name, n -> CompletableFuture.supplyAsync(() -> {
@@ -116,12 +137,13 @@ public final class MoveSounds {
 		return pack(SHARED) != null;
 	}
 
-	static boolean own() {
-		return HeroRenderer.playing() != null && pack(HeroRenderer.heroName()) != null;
+	boolean own() {
+		return playing != null && pack(hero) != null;
 	}
 
-	/** Every frame: what happened in it ({@link dev.deadcraft.move.HeroMove}'s bits) and how the hero moves now. */
-	static void frame(int happened, HeroMove at, SoundType ground, double dt) {
+	/** Every frame: what happened in it ({@link dev.deadcraft.move.HeroMove}'s bits) and how the hero moves now, Deadlock's units. */
+	void frame(int happened, HeroMove.Mode mode, boolean grounded, boolean crouched, double speed, SoundType ground, double dt) {
+		boolean quietly = crouched && mode == HeroMove.Mode.MOVE;
 		if (shared()) {
 			if ((happened & HeroMove.DASH_JUMPED) != 0) play(SHARED, "dash_jump", 0);
 			else if ((happened & HeroMove.JUMPED) != 0) play(SHARED, "jump", 0);
@@ -129,42 +151,62 @@ public final class MoveSounds {
 			if ((happened & HeroMove.WALL_JUMPED) != 0) play(SHARED, "wall_jump", 0);
 			if ((happened & HeroMove.DASHED) != 0) play(SHARED, "dash", 0);
 			if ((happened & HeroMove.AIR_DASHED) != 0) play(SHARED, "air_dash", 0);
-			slides(happened, at);
+			slides(happened, mode, grounded, speed);
+		} else {
+			// Without Deadlock's: Minecraft's nearest.
+			if ((happened & (HeroMove.DASHED | HeroMove.AIR_DASHED)) != 0) minecraft(SoundEvents.BREEZE_SLIDE, 0.5f, 1.5f);
+			if ((happened & (HeroMove.AIR_JUMPED | HeroMove.WALL_JUMPED | HeroMove.DASH_JUMPED)) != 0) minecraft(SoundEvents.BREEZE_JUMP, 0.5f, 1.3f);
 		}
-		boolean own = own();
-		if (own) {
-			if ((happened & HeroMove.LANDED) != 0) {
-				if (climbing) step(at, ground, "footstep");
-				else if (airTime > LANDING_S) step(at, ground, "jumpland");
+		boolean landed = (happened & HeroMove.LANDED) != 0;
+		if (own()) {
+			if (landed) {
+				if (climbing) step(quietly, ground, "footstep");
+				else if (airTime > LANDING_S) step(quietly, ground, "jumpland");
 			}
-			cues(at, ground);
+			cues(quietly, ground);
+		} else {
+			entry = -1;
+			sinceStep += grounded && mode == HeroMove.Mode.MOVE ? speed / 64 * dt : 0;
+			if (sinceStep > STRIDE || landed && airTime > LANDING_S) {
+				sinceStep = 0;
+				if (pack(hero) != null) step(quietly, ground, landed ? "jumpland" : "footstep");
+				else if (ground != null) minecraft(ground.getStepSound(), ground.getVolume() * 0.12f, ground.getPitch());
+			}
 		}
-		airTime = at.grounded ? 0 : airTime + dt;
-		climbing = at.mode == HeroMove.Mode.CLIMB;
+		airTime = grounded ? 0 : airTime + dt;
+		climbing = mode == HeroMove.Mode.CLIMB;
 	}
 
-	private static void slides(int happened, HeroMove at) {
-		boolean sliding = at.mode == HeroMove.Mode.SLIDE;
+	private void minecraft(SoundEvent sound, float volume, float pitch) {
+		var mc = Minecraft.getInstance();
+		var from = at;
+		volume *= MoveSettings.SOUND.share();
+		if (from != null) mc.level.playLocalSound(from.x, from.y, from.z, sound, SoundSource.PLAYERS, volume, pitch, false);
+		else if (mc.player != null) mc.player.playSound(sound, volume, pitch);
+	}
+
+	private void slides(int happened, HeroMove.Mode mode, boolean grounded, double speed) {
+		boolean sliding = mode == HeroMove.Mode.SLIDE;
 		if ((happened & HeroMove.SLID) != 0) play(SHARED, "slide_start", 0);
 		if (sliding && slide == null) {
 			var layer = pack(SHARED).events.get("slide_loop").getFirst();
-			slide = new Slide(id(SHARED, layer.clips[0]), layer.pitch, gain(layer.decibels));
+			slide = new Slide(this, id(SHARED, layer.clips[0]), layer.pitch, gain(layer.decibels));
 			Minecraft.getInstance().getSoundManager().play(slide);
 			count("slide_loop");
 		} else if (!sliding && slide != null) {
 			slide.ends = true;
 			slide = null;
-			if (at.grounded) play(SHARED, "slide_stop", 0);
+			if (grounded) play(SHARED, "slide_stop", 0);
 		}
-		if (slide != null) slide.share = (float) Math.clamp((at.speed() - SLIDE_QUIET) / (SLIDE_LOUD - SLIDE_QUIET), 0, 1);
+		if (slide != null) slide.share = (float) Math.clamp((speed - SLIDE_QUIET) / (SLIDE_LOUD - SLIDE_QUIET), 0, 1);
 	}
 
 	/** The sounds the hero's clip has reached since the last frame. */
-	private static void cues(HeroMove at, SoundType ground) {
-		var now = HeroRenderer.playing();
+	private void cues(boolean quietly, SoundType ground) {
+		var now = playing;
 		float from = now.entry() == entry && (now.loops() || now.clip().equals(clip)) ? phase : now.loops() ? now.phase() : -1;
-		for (var cue : pack(HeroRenderer.heroName()).cues.getOrDefault(now.clip(), List.of()))
-			if (passed(from, now.phase(), cue.at, now.loops())) step(at, ground, cue.event);
+		for (var cue : pack(hero).cues.getOrDefault(now.clip(), List.of()))
+			if (passed(from, now.phase(), cue.at, now.loops())) step(quietly, ground, cue.event);
 		entry = now.entry();
 		clip = now.clip();
 		phase = now.phase();
@@ -175,10 +217,10 @@ public final class MoveSounds {
 	}
 
 	/** A sound of the hero's own, with the ground's if it's a foot coming down. */
-	private static void step(HeroMove at, SoundType ground, String event) {
-		float quieter = at.crouched && at.mode == HeroMove.Mode.MOVE ? CROUCHED : 0;
+	private void step(boolean quietly, SoundType ground, String event) {
+		float quieter = quietly ? CROUCHED : 0;
 		if (event.equals("footstep")) quieter += STEPS;
-		play(HeroRenderer.heroName(), event, quieter);
+		play(hero, event, quieter);
 		if (ground == null || !shared() || !event.equals("footstep") && !event.equals("jumpland")) return;
 		String kind = kind(ground);
 		play(SHARED, "ground_" + kind, quieter + (kind.equals("wood") || kind.equals("metal") || kind.equals("glass") ? HARD_GROUND : GROUND));
@@ -193,16 +235,16 @@ public final class MoveSounds {
 		return "concrete";
 	}
 
-	private static void count(String event) {
-		played.merge(event, 1, Integer::sum);
+	private void count(String event) {
+		(at == null ? played : heard).merge(event, 1, Integer::sum);
 	}
 
-	private static void play(String pack, String event, float decibels) {
+	private void play(String pack, String event, float decibels) {
 		var from = pack(pack);
 		if (from == null) return;
 		for (Layer l : from.events.getOrDefault(event, List.of())) {
 			if (random.nextFloat() >= l.chance) continue;
-			Minecraft.getInstance().getSoundManager().play(new Once(id(pack, l.clips[random.nextInt(l.clips.length)]), l.pitch + l.from + (l.to - l.from) * random.nextFloat(), gain(l.decibels + decibels)));
+			Minecraft.getInstance().getSoundManager().play(new Once(at, id(pack, l.clips[random.nextInt(l.clips.length)]), l.pitch + l.from + (l.to - l.from) * random.nextFloat(), gain(l.decibels + decibels)));
 		}
 		count(event);
 	}
@@ -211,7 +253,7 @@ public final class MoveSounds {
 		return LOUD * MoveSettings.SOUND.share() * (float) Math.pow(10, decibels / 20);
 	}
 
-	static void stop() {
+	void stop() {
 		if (slide != null) slide.ends = true;
 		slide = null;
 		airTime = 0;
@@ -234,17 +276,20 @@ public final class MoveSounds {
 	}
 
 	private static Sound sound(Identifier id) {
-		return new Sound(id, ConstantFloat.of(1), ConstantFloat.of(1), 1, Sound.Type.FILE, false, false, 16);
+		return new Sound(id, ConstantFloat.of(1), ConstantFloat.of(1), 1, Sound.Type.FILE, false, false, HEARD);
 	}
 
-	/** The player's own: always as near, and from the middle. */
 	private static final class Once extends AbstractSoundInstance {
-		Once(Identifier id, float pitch, float volume) {
+		Once(Vec3 at, Identifier id, float pitch, float volume) {
 			super(id, SoundSource.PLAYERS, SoundInstance.createUnseededRandom());
 			this.pitch = pitch;
 			this.volume = volume;
-			relative = true;
-			attenuation = Attenuation.NONE;
+			relative = at == null;
+			attenuation = relative ? Attenuation.NONE : Attenuation.LINEAR;
+			if (relative) return;
+			x = at.x;
+			y = at.y;
+			z = at.z;
 		}
 
 		@Override
@@ -257,18 +302,29 @@ public final class MoveSounds {
 	private static final class Slide extends AbstractTickableSoundInstance {
 		/** Fades out over this many ticks (Deadlock's half a second). */
 		private static final float FADE = 10;
+		private final MoveSounds of;
 		private final float loudest;
 		volatile float share;
 		volatile boolean ends;
 
-		Slide(Identifier id, float pitch, float volume) {
-			super(net.minecraft.sounds.SoundEvent.createVariableRangeEvent(id), SoundSource.PLAYERS, SoundInstance.createUnseededRandom());
+		Slide(MoveSounds of, Identifier id, float pitch, float volume) {
+			super(SoundEvent.createVariableRangeEvent(id), SoundSource.PLAYERS, SoundInstance.createUnseededRandom());
 			this.pitch = pitch;
 			loudest = volume;
 			this.volume = 0;
 			looping = true;
-			relative = true;
-			attenuation = Attenuation.NONE;
+			this.of = of;
+			relative = of.at == null;
+			attenuation = relative ? Attenuation.NONE : Attenuation.LINEAR;
+			follow();
+		}
+
+		private void follow() {
+			var at = of.at;
+			if (relative || at == null) return;
+			x = at.x;
+			y = at.y;
+			z = at.z;
 		}
 
 		@Override
@@ -278,6 +334,7 @@ public final class MoveSounds {
 
 		@Override
 		public void tick() {
+			follow();
 			if (!ends) volume += (loudest * share - volume) * 0.5f;
 			else if ((volume -= loudest / FADE) <= 0) stop();
 		}

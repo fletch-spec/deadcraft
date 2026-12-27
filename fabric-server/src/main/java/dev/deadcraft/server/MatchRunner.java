@@ -61,15 +61,9 @@ public final class MatchRunner {
 	private final Map<UUID, Integer> landing = new HashMap<>();
 	/** Who was given wings, and so is thrown into the air at the start. */
 	private final Set<UUID> flying = new HashSet<>();
-	/** Dashes and double jumps before stamina has to come back, and how long one takes. */
-	private static final int STAMINA = 3, REGEN = 3 * Match.SECOND;
-	/** What each player's client was last told, and the stamina they have left by our own count. */
-	private final Map<UUID, dev.deadcraft.net.Payloads.Moves> toldMoves = new HashMap<>();
-	private final Map<UUID, Stamina> stamina = new HashMap<>();
-	private record Stamina(double left, int at) {}
 	private final Props props;
 	private final Rolls rolls;
-	/** Heroes and chests of Deadlock items; or ordinary Minecraft, with machines and statues. */
+	/** Chests of Deadlock items, and fists; or machines and statues, and Minecraft's weapons. Everyone is a hero in both. */
 	private boolean heroesOn;
 	private int started;
 	/** Names as the match began, for messages about players who have left. */
@@ -108,38 +102,6 @@ public final class MatchRunner {
 	/** Their client has just said it can hear us. */
 	void listening(ServerPlayer player) {
 		props.tell(player, server.getTickCount());
-	}
-
-	private static final dev.deadcraft.net.Payloads.Moves NO_MOVES = new dev.deadcraft.net.Payloads.Moves(0, 1);
-
-	/** Dashes and double jumps are part of the Minecraft-only game, on every map: whether this player's client can do them. */
-	private boolean moves(ServerPlayer player) {
-		return !heroesOn && HeroNews.listening(player)
-			&& net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(player, dev.deadcraft.net.Payloads.Moves.TYPE);
-	}
-
-	private void tellMoves(ServerPlayer player) {
-		if (!HeroNews.listening(player)) {
-			toldMoves.remove(player.getUUID());
-			return;
-		}
-		if (!net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(player, dev.deadcraft.net.Payloads.Moves.TYPE)) return;
-		var now = moves(player) ? new dev.deadcraft.net.Payloads.Moves(STAMINA, REGEN) : NO_MOVES;
-		if (!now.equals(toldMoves.put(player.getUUID(), now))) net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player, now);
-	}
-
-	/** They dashed or jumped in the air: shown to everyone. One more than they should have is lag; beyond that it isn't shown and falls hurt. */
-	void moved(ServerPlayer player, boolean dash) {
-		if (!moves(player) || player.isSpectator()) return;
-		int now = server.getTickCount();
-		var had = stamina.getOrDefault(player.getUUID(), new Stamina(STAMINA + 1, now));
-		double left = Math.min(STAMINA + 1, had.left + (now - had.at) / (double) REGEN);
-		if (left < 1) return;
-		stamina.put(player.getUUID(), new Stamina(left - 1, now));
-		player.resetFallDistance();
-		player.level().sendParticles(dash ? net.minecraft.core.particles.ParticleTypes.CLOUD : net.minecraft.core.particles.ParticleTypes.GUST,
-			player.getX(), player.getY() + (dash ? 0.8 : 0), player.getZ(), dash ? 12 : 1, 0.2, dash ? 0.4 : 0, 0.2, 0.02);
-		player.level().playSound(player, player.getX(), player.getY(), player.getZ(), dash ? SoundEvents.BREEZE_SLIDE : SoundEvents.BREEZE_JUMP, SoundSource.PLAYERS, 0.7f, dash ? 1.5f : 1.3f);
 	}
 
 	String take(ServerPlayer player, int id, int index) {
@@ -227,15 +189,13 @@ public final class MatchRunner {
 	}
 
 	private void welcome(ServerPlayer player) {
-		if (heroesOn) heroes(player);
-		else player.sendSystemMessage(Component.literal("Throw snowballs or shoot at golden statues for items, from as far as you like. Punch Sinner's Sacrifice machines for better ones: four full-strength hits. Land the last one in the bright window for an enhanced item. Try both here first. F6 sends feedback, F7 adds a picture.").withStyle(ChatFormatting.GRAY));
-		if (!heroesOn) {
-			var extras = arena.layout().extras();
-			if (!HeroNews.listening(player) || moves(player)) player.sendSystemMessage(Component.literal("Press ").append(Component.keybind("key.deadcraft.dash")).append(" to dash, and jump again in the air to go higher"
-				+ (extras.onFoot() ? "." : ", or to open your wings if you wear them.") + (extras.fallBelow() != null ? " Falling off means you're out." : "")).withStyle(ChatFormatting.GRAY));
-			else player.sendSystemMessage(Component.literal("This game has dashes and double jumps, which your Deadcraft is too old for: get the new Setup from the host.").withStyle(ChatFormatting.YELLOW));
-		}
-		player.sendSystemMessage(Component.literal(heroesOn ? "Then: " : "When you're set: ").append(button("I'm ready", "/dhg ready", "The match starts when everyone is ready", ChatFormatting.GREEN))
+		heroes(player);
+		if (!heroesOn) player.sendSystemMessage(Component.literal("Throw snowballs or shoot at golden statues for items, from as far as you like. Punch Sinner's Sacrifice machines for better ones: four full-strength hits. Land the last one in the bright window for an enhanced item. Try both here first. F6 sends feedback, F7 adds a picture.").withStyle(ChatFormatting.GRAY));
+		var extras = arena.layout().extras();
+		if (HeroNews.listening(player)) player.sendSystemMessage(Component.literal("You move as in Deadlock: ").append(Component.keybind("key.deadcraft.dash")).append(" dashes, ").append(Component.keybind("key.sneak"))
+			.append(" crouches and slides, and jumping again in the air goes higher" + (heroesOn || extras.onFoot() ? "." : ", or opens your wings if you wear them.") + (extras.fallBelow() != null ? " Falling off means you're out." : "")).withStyle(ChatFormatting.GRAY));
+		else player.sendSystemMessage(Component.literal("Without this server's Deadcraft you move as in Minecraft, and the others don't: get Setup from the host.").withStyle(ChatFormatting.YELLOW));
+		player.sendSystemMessage(Component.literal("When you're set: ").append(button("I'm ready", "/dhg ready", "The match starts when everyone is ready", ChatFormatting.GREEN))
 			.append(arena.layout().extras().onFoot() ? " or press a button on the tree." : ""));
 	}
 
@@ -305,8 +265,8 @@ public final class MatchRunner {
 			player.setGameMode(GameType.ADVENTURE);
 			refresh(player);
 			arena.send(player, spot);
-			if (heroesOn) player.sendSystemMessage(Component.literal("You are " + hero.displayName + ".").withStyle(ChatFormatting.AQUA));
-			else if (flies(spot)) {
+			player.sendSystemMessage(Component.literal("You are " + hero.displayName + ".").withStyle(ChatFormatting.AQUA));
+			if (flies(spot)) {
 				flying.add(player.getUUID());
 				player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, Gear.wings());
 				player.sendSystemMessage(Component.literal("You'll be thrown into the air: press jump up there to open your wings.").withStyle(ChatFormatting.AQUA));
@@ -338,6 +298,8 @@ public final class MatchRunner {
 			// Under a crane, say: from just above it, with less of a push, so everyone comes about as high.
 			int lift = overhead(spot);
 			if (lift > 0) player.connection.teleport(player.getX(), player.getY() + lift + 1, player.getZ(), player.getYRot(), player.getXRot());
+			HeroMoves.hold(player, false);
+			if (HeroMoves.launch(player, LAUNCH_HEIGHT - lift)) return;
 			player.setDeltaMovement(0, LAUNCH * Math.sqrt(1 - lift / LAUNCH_HEIGHT), 0);
 			player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(player));
 		});
@@ -423,7 +385,8 @@ public final class MatchRunner {
 				if (player != null && match.isAlive(id) && arena.strayed(player, spot) > PEDESTAL_LEASH) arena.send(player, spot);
 			});
 		}
-		if (server.getTickCount() % 5 == 0) server.getPlayerList().getPlayers().forEach(this::tellMoves);
+		for (ServerPlayer player : server.getPlayerList().getPlayers())
+			HeroMoves.hold(player, match.phase() == Phase.COUNTDOWN && match.isAlive(player.getUUID()) && pedestals.containsKey(player.getUUID()));
 		if (server.getTickCount() % Match.SECOND == 0) {
 			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 				player.getFoodData().setFoodLevel(20);

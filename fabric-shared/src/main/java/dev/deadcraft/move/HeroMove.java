@@ -6,6 +6,9 @@ package dev.deadcraft.move;
  *
  * <p>Goes in steps of {@link #STEP}, like Deadlock's 64 ticks a second. For a frame in between, {@link #ahead} says where the
  * step now under way has got to, so what's drawn is never behind the keys.
+ *
+ * <p>The same keys among the same boxes give the same result to the last bit on every computer ({@link StrictMath}): a server can
+ * check a player's moves by making them again ({@link Referee}).
  */
 public final class HeroMove implements Cloneable {
 	public static final double STEP = 1 / 64.0;
@@ -29,12 +32,23 @@ public final class HeroMove implements Cloneable {
 		}
 	}
 
+	/** A step's keys as they're sent: bits of {@code pressed}, and where the player looks, in Minecraft's degrees. */
+	public static final int AHEAD = 1, BACK = 2, LEFT = 4, RIGHT = 8, JUMP = 16, CROUCH = 32, JUMP_PRESSED = 64, DASH_PRESSED = 128;
+
+	public static Keys keys(float yaw, int pressed) {
+		double ahead = ((pressed & AHEAD) != 0 ? 1 : 0) - ((pressed & BACK) != 0 ? 1 : 0), left = ((pressed & LEFT) != 0 ? 1 : 0) - ((pressed & RIGHT) != 0 ? 1 : 0);
+		double a = StrictMath.toRadians(yaw), fx = -StrictMath.sin(a), fz = StrictMath.cos(a), l = Math.max(1, Math.sqrt(ahead * ahead + left * left));
+		return new Keys((fx * ahead + fz * left) / l, (fz * ahead - fx * left) / l, fx, fz, (pressed & JUMP) != 0, (pressed & CROUCH) != 0, (pressed & JUMP_PRESSED) != 0, (pressed & DASH_PRESSED) != 0);
+	}
+
 	private static final double LONG_AGO = -99;
 
 	public final Feel feel;
 	/** The middle of its feet, and its speed. */
 	public double x, y, z, vx, vy, vz;
 	public boolean grounded, crouched;
+	/** Can look, but not move: waiting for a match to begin. */
+	public boolean held;
 	public double stamina;
 	public Mode mode = Mode.MOVE;
 	public int happened;
@@ -72,7 +86,7 @@ public final class HeroMove implements Cloneable {
 	}
 
 	public double speed() {
-		return Math.hypot(vx, vz);
+		return StrictMath.hypot(vx, vz);
 	}
 
 	/** How high the ledge it's climbing is above where it started, blocks. */
@@ -116,13 +130,80 @@ public final class HeroMove implements Cloneable {
 		return then;
 	}
 
+	/** Thrown: this much faster, and off the ground if that's upwards. Ends a dash, a slide or a climb. */
+	public void push(double byX, double byY, double byZ) {
+		mode = Mode.MOVE;
+		vx += byX;
+		vz += byZ;
+		if (byY <= 0) return;
+		vy = grounded ? byY : vy + byY;
+		if (grounded) leftGround = jumpedAt = now;
+		grounded = false;
+	}
+
+	/** Everything about it that changes, but for the numbers it moves by ({@link #feel}). */
+	public double[] state() {
+		return new double[] {x, y, z, vx, vy, vz, grounded ? 1 : 0, crouched ? 1 : 0, held ? 1 : 0, stamina, mode.ordinal(), stepped, now, jumpWanted, dashWanted, leftGround, jumpedAt, landedAt,
+			began, dirX, dirZ, airDashEnded, slideEnded, slideJumped, dashedOff, dashSlid, flatSince, landedSlide ? 1 : 0, crouchHeld ? 1 : 0, crouchPressed,
+			airJumps, airDashes, wallJumps, wallJumpedAt, wallX, wallZ, climbY, climbUp, fromX, fromY, fromZ, toX, toZ};
+	}
+
+	public void state(double[] s) {
+		int i = 0;
+		x = s[i++];
+		y = s[i++];
+		z = s[i++];
+		vx = s[i++];
+		vy = s[i++];
+		vz = s[i++];
+		grounded = s[i++] != 0;
+		crouched = s[i++] != 0;
+		held = s[i++] != 0;
+		stamina = s[i++];
+		mode = Mode.values()[(int) s[i++]];
+		stepped = s[i++];
+		now = s[i++];
+		jumpWanted = s[i++];
+		dashWanted = s[i++];
+		leftGround = s[i++];
+		jumpedAt = s[i++];
+		landedAt = s[i++];
+		began = s[i++];
+		dirX = s[i++];
+		dirZ = s[i++];
+		airDashEnded = s[i++];
+		slideEnded = s[i++];
+		slideJumped = s[i++];
+		dashedOff = s[i++];
+		dashSlid = s[i++];
+		flatSince = s[i++];
+		landedSlide = s[i++] != 0;
+		crouchHeld = s[i++] != 0;
+		crouchPressed = s[i++];
+		airJumps = (int) s[i++];
+		airDashes = (int) s[i++];
+		wallJumps = (int) s[i++];
+		wallJumpedAt = s[i++];
+		wallX = s[i++];
+		wallZ = s[i++];
+		climbY = s[i++];
+		climbUp = s[i++];
+		fromX = s[i++];
+		fromY = s[i++];
+		fromZ = s[i++];
+		toX = s[i++];
+		toZ = s[i++];
+	}
+
 	public void step(double dt, Keys keys, Solids solids) {
 		happened = 0;
+		if (held) keys = new Keys(0, 0, keys.faceX, keys.faceZ, false, false, false, false);
 		if (keys.jumped) jumpWanted = now;
 		if (keys.dashed) dashWanted = now;
 		if (keys.crouch && !crouchHeld) crouchPressed = now;
 		crouchHeld = keys.crouch;
 		stamina = Math.min(feel.stamina, stamina + feel.staminaRegen * dt);
+		if (mode == Mode.MOVE && !grounded) standUp(solids);
 		if (mode != Mode.CLIMB) act(keys, solids);
 		if (mode == Mode.CLIMB) {
 			now += dt;
@@ -215,14 +296,14 @@ public final class HeroMove implements Cloneable {
 
 	/** Faster along (wx, wz), by at most {@code most}, up to {@code top} that way; as in every Source game. */
 	private void push(double wx, double wz, double top, double most) {
-		double add = Math.min(most, top * Math.hypot(wx, wz) - (vx * wx + vz * wz));
+		double add = Math.min(most, top * StrictMath.hypot(wx, wz) - (vx * wx + vz * wz));
 		if (add <= 0) return;
 		vx += wx * add;
 		vz += wz * add;
 	}
 
 	private void drag(double drag, double dt) {
-		double keep = Math.exp(-drag * dt);
+		double keep = StrictMath.exp(-drag * dt);
 		vx *= keep;
 		vz *= keep;
 	}
@@ -339,7 +420,7 @@ public final class HeroMove implements Cloneable {
 		double away = keys.x * wallX + keys.z * wallZ, into = vx * wallX + vz * wallZ;
 		double alongX = vx - into * wallX, alongZ = vz - into * wallZ;
 		double out = feel.wallOutMin + (feel.wallOutMax - feel.wallOutMin) * Math.clamp((away + 1) / 2, 0, 1);
-		double side = feel.wallAlong * Math.clamp((550 - Math.hypot(alongX, alongZ)) / 300, 0, 1);
+		double side = feel.wallAlong * Math.clamp((550 - StrictMath.hypot(alongX, alongZ)) / 300, 0, 1);
 		vx = alongX + wallX * out + (keys.x - away * wallX) * side;
 		vz = alongZ + wallZ * out + (keys.z - away * wallZ) * side;
 		wallJumps++;
@@ -466,9 +547,9 @@ public final class HeroMove implements Cloneable {
 			return;
 		}
 		if (keys.any()) {
-			double turn = Math.atan2(vx * keys.z - vz * keys.x, vx * keys.x + vz * keys.z), most = Math.toRadians(feel.slideTurn) * dt;
+			double turn = StrictMath.atan2(vx * keys.z - vz * keys.x, vx * keys.x + vz * keys.z), most = StrictMath.toRadians(feel.slideTurn) * dt;
 			turn = Math.clamp(turn, -most, most);
-			double c = Math.cos(turn), s = Math.sin(turn), was = vx;
+			double c = StrictMath.cos(turn), s = StrictMath.sin(turn), was = vx;
 			vx = was * c - vz * s;
 			vz = was * s + vz * c;
 		}
@@ -487,7 +568,7 @@ public final class HeroMove implements Cloneable {
 		else if (now - dashSlid < feel.dashSlideTime) share = feel.dashSlideFriction;
 		else if (now - flatSince < (landedSlide ? feel.slideLandedGraceTime : feel.slideGraceTime)) share = feel.slideGrace;
 		else share = feel.slideFriction;
-		double keep = Math.exp(-feel.friction * share * dt);
+		double keep = StrictMath.exp(-feel.friction * share * dt);
 		vx *= keep;
 		vz *= keep;
 	}
@@ -497,13 +578,13 @@ public final class HeroMove implements Cloneable {
 	 * on: down both to the next block and to the one after (or from the one before). One step alone isn't one.
 	 */
 	double slope(Solids solids, double dx, double dz) {
-		double speed = Math.hypot(dx, dz);
+		double speed = StrictMath.hypot(dx, dz);
 		if (speed == 0) return 0;
 		double ux = dx / speed * 64, uz = dz / speed * 64, here = floor(solids, x, z);
 		double next = here - floor(solids, x + ux, z + uz), after = next + floorDrop(solids, ux, uz), before = floor(solids, x - ux, z - uz) - here;
 		after -= next;
 		double drop = alike(next, after) ? (next + after) / 2 : alike(before, next) ? (before + next) / 2 : 0;
-		return Math.toDegrees(Math.atan2(drop, 64));
+		return StrictMath.toDegrees(StrictMath.atan2(drop, 64));
 	}
 
 	private double floorDrop(Solids solids, double ux, double uz) {
@@ -569,7 +650,7 @@ public final class HeroMove implements Cloneable {
 		boolean bumped = bump(dt, solids);
 		if (!bumped || !onGround) return;
 		// Something in the way at foot height: the same again from a stair higher, and the better of the two.
-		double ax = x, ay = y, az = z, avx = vx, avy = vy, avz = vz, plain = Math.hypot(ax - sx, az - sz);
+		double ax = x, ay = y, az = z, avx = vx, avy = vy, avz = vz, plain = StrictMath.hypot(ax - sx, az - sz);
 		x = sx;
 		y = sy + sweep(solids, sx, sy, sz, height(), 0, feel.step, 0).t * feel.step;
 		z = sz;
@@ -578,7 +659,7 @@ public final class HeroMove implements Cloneable {
 		vz = uz;
 		bump(dt, solids);
 		var down = sweep(solids, x, y, z, height(), 0, -(y - sy) - 1, 0);
-		if (down.t < 1 && Math.hypot(x - sx, z - sz) > plain + 0.01) {
+		if (down.t < 1 && StrictMath.hypot(x - sx, z - sz) > plain + 0.01) {
 			y -= down.t * (y - sy + 1) - SKIN;
 			stepped += y - sy;
 			vy = uy;
@@ -622,6 +703,19 @@ public final class HeroMove implements Cloneable {
 			}
 		}
 		return bumped;
+	}
+
+	/** Feet in something that wasn't there before, a block deep at most: on top of it, instead of falling through. Whether they were. */
+	public boolean standUp(Solids solids) {
+		double[] top = {y};
+		double h = Feel.HALF - 1;
+		solids.near(x - h, y, z - h, x + h, y + 1, z + h, (x0, y0, z0, x1, y1, z1) -> {
+			if (x0 < x + h && x1 > x - h && z0 < z + h && z1 > z - h && y0 <= y && y1 > y + 0.5 && y1 <= y + 64) top[0] = Math.max(top[0], y1);
+		});
+		if (top[0] == y || !free(solids, x, top[0] + SKIN, z, height())) return false;
+		y = top[0] + SKIN;
+		vy = Math.max(vy, 0);
+		return true;
 	}
 
 	private static boolean free(Solids solids, double x, double y, double z, double height) {

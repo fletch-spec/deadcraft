@@ -109,6 +109,11 @@ public final class Feel {
 		return Arrays.stream(Feel.class.getDeclaredFields()).filter(f -> !Modifier.isStatic(f.getModifiers())).map(java.lang.reflect.Field::getName).toList();
 	}
 
+	/** Takes over all of another's numbers. */
+	public void like(Feel other) {
+		for (String name : names()) set(name, other.get(name));
+	}
+
 	public double get(String name) {
 		try {
 			return Feel.class.getDeclaredField(name).getDouble(this);

@@ -495,6 +495,27 @@ class HeroMoveTest {
 	}
 
 	@Test
+	void feetInTheFloorComeOutOnTop() {
+		Solids floor = (x0, y0, z0, x1, y1, z1, each) -> each.box(-640, -64, -640, 640, 0, 640);
+		for (double deep : new double[] {1, 8, 40, 63}) {
+			var h = new HeroMove(Feel.of("atlas"));
+			h.place(0, -deep, 0);
+			for (int i = 0; i < 64; i++) h.step(HeroMove.STEP, HeroMove.keys(0, 0), floor);
+			assertEquals(0, h.y, 0.1, "from " + deep);
+			assertTrue(h.grounded);
+		}
+		// Not up through a ceiling, and not when there's no room above.
+		Solids low = (x0, y0, z0, x1, y1, z1, each) -> {
+			each.box(-640, -64, -640, 640, 0, 640);
+			each.box(-640, 80, -640, 640, 144, 640);
+		};
+		var h = new HeroMove(Feel.of("atlas"));
+		h.place(0, -8, 0);
+		assertFalse(h.standUp(low));
+		assertEquals(-8, h.y);
+	}
+
+	@Test
 	void theOthersCanDoTheCourseToo() {
 		for (String who : new String[] {"atlas", "haze", "inferno", "wraith", "gigawatt"}) {
 			hero(who);

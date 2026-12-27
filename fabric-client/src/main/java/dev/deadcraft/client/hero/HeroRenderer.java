@@ -56,6 +56,11 @@ public final class HeroRenderer {
 		return hero;
 	}
 
+	/** Plays and is drawn as this one from the next frame on. */
+	public static void play(String name) {
+		hero = name;
+	}
+
 	/**
 	 * Where a point on the drawn hero is in the world: a bone ({@code name} as the export names it) and an
 	 * offset in its frame in Deadlock units (a model attachment, such as the wand's muzzle). Null before the

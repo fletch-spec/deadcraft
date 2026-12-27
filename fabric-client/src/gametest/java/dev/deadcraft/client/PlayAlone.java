@@ -50,6 +50,8 @@ public final class PlayAlone implements ClientModInitializer {
 		}
 		t++;
 		int in = t - since;
+		KeyMapping.get("key.deadcraft.dash").setDown(false);
+		if (t == 20) mc.getConnection().sendCommand("dhg hero abrams");
 		if (in > 1100) {
 			LOG.error("PLAY FAILED: stuck at {}", step);
 			mc.stop();
@@ -98,7 +100,7 @@ public final class PlayAlone implements ClientModInitializer {
 				if (t == 250) mc.getConnection().sendCommand("tp @s 40.5 180 -175.5 -90 0");
 				if (t == 262) from = mc.player.position();
 				if (t == 264) dash();
-				if (t == 280) moved(mc, "dash in the lobby", mc.player.position().distanceTo(from) > 2.5 && Moves.stamina() < 2.9f);
+				if (t == 280) moved(mc, "dash in the lobby", mc.player.position().distanceTo(from) > 2.5 && stamina() < 2.95);
 				if (t == 285) mc.getConnection().sendCommand("tp @s 40.5 180 -175.5 -90 0");
 				if (t == 300) from = mc.player.position();
 				if (t == 300 || t == 308) mc.options.keyJump.setDown(true);
@@ -177,11 +179,11 @@ public final class PlayAlone implements ClientModInitializer {
 				if (in == 50) KeyMapping.click(mc.options.keyHotbarSlots[0].getDefaultKey());
 				// With wings on: a dash, and jumping again opens them instead.
 				if (in == 60) dash();
-				if (in == 63) moved(mc, "dash with wings on", Moves.stamina() < 2.9f && wings(mc));
+				if (in == 63) moved(mc, "dash with wings on", stamina() < 2.95 && wings(mc));
 				if (in == 140 || in == 147) mc.options.keyJump.setDown(true);
 				if (in == 143 || in == 150) mc.options.keyJump.setDown(false);
 				if (in >= 147 && in < 160) opened |= mc.player.isFallFlying();
-				if (in == 160) moved(mc, "jumping again opens the wings: " + opened, opened && Moves.stamina() > 2.9f && wings(mc));
+				if (in == 160) moved(mc, "jumping again opens the wings: " + opened, opened && stamina() > 2.5 && wings(mc));
 				if (in == 170) {
 					LOG.info("PLAY got {}", mc.player.getInventory().getNonEquipmentItems().stream().filter(i -> !i.isEmpty()).toList());
 					mc.getConnection().sendCommand("dhg stop");
@@ -195,8 +197,24 @@ public final class PlayAlone implements ClientModInitializer {
 		}
 	}
 
-	private static void dash() {
-		KeyMapping.click(key(com.mojang.blaze3d.platform.InputConstants.KEY_LSHIFT));
+	/** The key goes up again with the next {@link #tick}. */
+	static void dash() {
+		KeyMapping.get("key.deadcraft.dash").setDown(true);
+	}
+
+	static double stamina() {
+		return HeroMovement.hero() == null ? 0 : HeroMovement.hero().stamina;
+	}
+
+	/** Which way to look for the crosshair to be on something: from the camera, over the shoulder. */
+	static void aim(Minecraft mc, Vec3 at) {
+		if (!HeroMovement.moving()) {
+			mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, at);
+			return;
+		}
+		var way = at.subtract(mc.gameRenderer.mainCamera().position());
+		mc.player.setYRot((float) Math.toDegrees(Math.atan2(-way.x, way.z)));
+		mc.player.setXRot((float) -Math.toDegrees(Math.atan2(way.y, Math.hypot(way.x, way.z))));
 	}
 
 	private static boolean wings(Minecraft mc) {
@@ -204,8 +222,8 @@ public final class PlayAlone implements ClientModInitializer {
 	}
 
 	private void moved(Minecraft mc, String what, boolean right) {
-		if (right) LOG.info("PLAY {}, stamina {}", what, Moves.stamina());
-		else LOG.error("PLAY FAILED: {}: from {} to {}, stamina {}, allowed {}", what, from, mc.player.position(), Moves.stamina(), Moves.allowed());
+		if (right) LOG.info("PLAY {}, stamina {}", what, stamina());
+		else LOG.error("PLAY FAILED: {}: from {} to {}, stamina {}, allowed {}", what, from, mc.player.position(), stamina(), HeroMovement.moving());
 	}
 
 	private static void guide(Minecraft mc, String name) {
@@ -241,7 +259,7 @@ public final class PlayAlone implements ClientModInitializer {
 	}
 
 	private void look(Minecraft mc) {
-		mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(target.at()).add(0, 1.2, 0));
+		aim(mc, Vec3.atBottomCenterOf(target.at()).add(0, 1.2, 0));
 	}
 
 	private static void hold(Minecraft mc) {

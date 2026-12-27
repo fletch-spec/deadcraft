@@ -180,9 +180,9 @@ public class MatchGameTest {
 			var loaded = ArenaWorld.load(server);
 			check(loaded != null && loaded.origin().equals(ORIGIN), "the arena is remembered");
 			runner = DhgServer.use(server, loaded, QUICK);
-			check(!runner.heroesOn(), "plain Minecraft unless told otherwise");
+			check(!runner.heroesOn(), "machines and statues unless told otherwise");
 			server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "dhg play heroes");
-			check(runner.heroesOn(), "an operator can turn heroes on");
+			check(runner.heroesOn(), "an operator can have chests instead");
 			check(itemsInChests() == 0, "chests are empty in the lobby");
 			exportsItsShape(loaded);
 
@@ -282,6 +282,8 @@ public class MatchGameTest {
 				snowball = new net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball(level, p[0], new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SNOWBALL));
 				drop(snowball, statue);
 			}).thenWaitUntil(() -> check(runner.rolls().open(p[0].getUUID()) == 1, "a snowball breaks a statue, and whoever threw it gets the roll")).thenExecute(() -> {
+				// The border has them, and what's thrown takes its time.
+				p[1].setHealth(p[1].getMaxHealth());
 				check(snowball.isRemoved(), "the snowball is gone");
 				check(things(p[0]) == Gear.SNOWBALLS, "nothing yet");
 				check(runner.take(p[0], 0, 7) != null, "there is no eighth thing");
@@ -291,6 +293,7 @@ public class MatchGameTest {
 				arrow = new net.minecraft.world.entity.projectile.arrow.Arrow(level, p[0], new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW), new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW));
 				drop(arrow, runner.props().box(false));
 			}).thenWaitUntil(() -> check(runner.rolls().open(p[0].getUUID()) == 1, "so does an arrow")).thenExecute(() -> {
+				p[1].setHealth(p[1].getMaxHealth());
 				check(!arrow.isRemoved(), "which can be picked up");
 				type(p[0], "dhg pick 1");
 				check(runner.rolls().open(p[0].getUUID()) == 0, "picked again");
@@ -303,6 +306,7 @@ public class MatchGameTest {
 			.thenIdle(12).thenExecute(() -> {
 				runner.punched(p[0], runner.props().box(true));
 				check(runner.rolls().open(p[0].getUUID()) == 1, "four do");
+				p[1].setHealth(p[1].getMaxHealth());
 				hit(p[0], p[1], 1);
 			}).thenIdle(70).thenExecute(() -> {
 				check(runner.rolls().open(p[0].getUUID()) == 0, "attacked for three seconds: picked for them");

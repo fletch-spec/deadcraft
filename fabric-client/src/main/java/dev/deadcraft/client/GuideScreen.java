@@ -94,9 +94,9 @@ final class GuideScreen extends Screen {
 		String jump = options.keyJump.getTranslatedKeyMessage().getString();
 		String keys = options.keyHotbarSlots[0].getTranslatedKeyMessage().getString() + ", " + options.keyHotbarSlots[1].getTranslatedKeyMessage().getString()
 			+ " or " + options.keyHotbarSlots[2].getTranslatedKeyMessage().getString();
-		String[] titles = {Moves.allowed() ? "1. Move" : "1. Fly", "2. Break", "3. Pick"};
+		String[] titles = {HeroMovement.steered() ? "1. Move" : "1. Fly", "2. Break", "3. Pick"};
 		Component[] texts = {
-			Component.literal(Moves.allowed() ? "Keep going one way to speed up. " + Moves.key() + " dashes, and " + jump + " again in the air goes higher. Look for gold and blue sparks. Falling off the islands means you're out."
+			Component.literal(HeroMovement.steered() ? "As in Deadlock. " + DashKey.name() + " dashes, " + options.keyShift.getTranslatedKeyMessage().getString() + " crouches and slides, and " + jump + " again in the air goes higher. Look for gold and blue sparks. Falling off the islands means you're out."
 				: "You're thrown into the air. Press " + jump + " as you fall to open your wings. Look for gold and blue sparks. Your first landing is safe."),
 			Component.literal("Golden statue: throw a snowball or shoot it, from anywhere. Machine: four full punches, for better items. Land the last in the light and it's enhanced."),
 			Component.literal("Press " + keys + " to keep one item. You can still move. Attacked for 3 seconds? One is picked for you. After a kill, pick from what they had."),
@@ -115,7 +115,7 @@ final class GuideScreen extends Screen {
 			g.textWithWordWrap(font, texts[i], x + 5, top + picture + 23, each - 10, WHITE);
 			int y = top + 5 + picture / 2;
 			switch (i) {
-				case 0 -> item(g, new ItemStack(Moves.allowed() ? Items.FEATHER : Items.ELYTRA), middle, y, picture * 0.8f);
+				case 0 -> item(g, new ItemStack(HeroMovement.steered() ? Items.FEATHER : Items.ELYTRA), middle, y, picture * 0.8f);
 				case 1 -> {
 					prop(g, "prop_statue", Items.GOLD_BLOCK.getDefaultInstance(), middle - each / 5, y, picture);
 					prop(g, "prop_sacrifice", Items.OAK_PLANKS.getDefaultInstance(), middle + each / 5, y, picture);
