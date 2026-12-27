@@ -5,23 +5,26 @@ import dev.deadcraft.server.match.Layout;
 import dev.deadcraft.server.match.Loot;
 import dev.deadcraft.server.match.Plan;
 import dev.deadcraft.server.match.TestArena;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Random;
 import java.util.Set;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -207,13 +210,11 @@ public final class ArenaWorld {
 
 	/** Its blocks, and air wherever it has none. */
 	private void put(Plan plan) {
-		var blocks = plan.blocks();
-		var air = Blocks.AIR.defaultBlockState();
+		var states = new States();
 		var at = new BlockPos.MutableBlockPos();
 		TestArena.Pos from = arena.from(), to = arena.to();
 		for (int x = from.x(); x < to.x(); x++) for (int z = from.z(); z < to.z(); z++) for (int y = from.y(); y < to.y(); y++) {
-			var kind = blocks.get(new TestArena.Pos(x, y, z));
-			var state = kind == null ? air : state(kind);
+			var state = states.of(plan.block(x, y, z));
 			at.setWithOffset(origin, x, y, z);
 			if (level.getBlockState(at) == state) continue;
 			level.setBlock(at, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
@@ -282,42 +283,24 @@ public final class ArenaWorld {
 		return world;
 	}
 
-	private static BlockState button(net.minecraft.core.Direction facing) {
-		return Blocks.STONE_BUTTON.defaultBlockState().setValue(net.minecraft.world.level.block.ButtonBlock.FACING, facing);
-	}
-
 	/** One of the lobby's buttons to get ready with. */
 	boolean isReadyButton(ServerLevel in, BlockPos at) {
 		return built && in == level && level.getBlockState(at).is(Blocks.STONE_BUTTON);
 	}
 
-	private static BlockState state(TestArena.Kind kind) {
-		return switch (kind) {
-			case GRASS -> Blocks.GRASS_BLOCK.defaultBlockState();
-			case STONE -> Blocks.STONE.defaultBlockState();
-			case PATH -> Blocks.COARSE_DIRT.defaultBlockState();
-			case BRICK -> Blocks.BRICKS.defaultBlockState();
-			case SLAB -> Blocks.STONE_BRICK_SLAB.defaultBlockState();
-			case LOG -> Blocks.OAK_LOG.defaultBlockState();
-			case LEAVES -> Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
-			case GOLD -> Blocks.GOLD_BLOCK.defaultBlockState();
-			case PEDESTAL -> Blocks.CHISELED_QUARTZ_BLOCK.defaultBlockState();
-			case GLASS -> Blocks.GLASS.defaultBlockState();
-			case LIGHT -> Blocks.SEA_LANTERN.defaultBlockState();
-			case BARRIER -> Blocks.BARRIER.defaultBlockState();
-			case CHEST -> Blocks.CHEST.defaultBlockState();
-			case DIRT -> Blocks.DIRT.defaultBlockState();
-			case MOSSY -> Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
-			case STONE_BRICK -> Blocks.STONE_BRICKS.defaultBlockState();
-			case POST -> Blocks.SPRUCE_FENCE.defaultBlockState();
-			case LANTERN -> Blocks.LANTERN.defaultBlockState();
-			case HANGING -> Blocks.LANTERN.defaultBlockState().setValue(net.minecraft.world.level.block.LanternBlock.HANGING, true);
-			case SOUL -> Blocks.SOUL_LANTERN.defaultBlockState();
-			case BUTTON_NORTH -> button(net.minecraft.core.Direction.NORTH);
-			case BUTTON_SOUTH -> button(net.minecraft.core.Direction.SOUTH);
-			case BUTTON_WEST -> button(net.minecraft.core.Direction.WEST);
-			case BUTTON_EAST -> button(net.minecraft.core.Direction.EAST);
-		};
+	/** What a plan's words mean, each read once. */
+	private static final class States {
+		private final Map<String, BlockState> known = new HashMap<>();
+
+		BlockState of(String block) {
+			return block == null ? Blocks.AIR.defaultBlockState() : known.computeIfAbsent(block, b -> {
+				try {
+					return BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, b, false).blockState();
+				} catch (CommandSyntaxException e) {
+					throw new IllegalArgumentException("no such block: " + b, e);
+				}
+			});
+		}
 	}
 
 	/** World rules the match needs, and the border out of the way. Whenever the world opens, and after each match. */

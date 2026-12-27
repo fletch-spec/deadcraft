@@ -22,8 +22,19 @@ public final class TestArena implements Plan {
 	private static final int WALL = 8, BARRIER_TOP = 24, LOBBY = 40;
 	private static final double PEDESTAL_RADIUS = 18;
 
-	public enum Kind { GRASS, STONE, PATH, BRICK, SLAB, LOG, LEAVES, GOLD, PEDESTAL, GLASS, LIGHT, BARRIER, CHEST, DIRT, MOSSY, STONE_BRICK, POST, LANTERN, HANGING, SOUL,
-		BUTTON_NORTH, BUTTON_SOUTH, BUTTON_WEST, BUTTON_EAST }
+	/** With Minecraft's own word for each. */
+	public enum Kind {
+		GRASS("grass_block"), STONE("stone"), PATH("coarse_dirt"), BRICK("bricks"), SLAB("stone_brick_slab"), LOG("oak_log"), LEAVES("oak_leaves[persistent=true]"), GOLD("gold_block"),
+		PEDESTAL("chiseled_quartz_block"), GLASS("glass"), LIGHT("sea_lantern"), BARRIER("barrier"), CHEST("chest"), DIRT("dirt"), MOSSY("mossy_stone_bricks"), STONE_BRICK("stone_bricks"),
+		POST("spruce_fence"), LANTERN("lantern"), HANGING("lantern[hanging=true]"), SOUL("soul_lantern"),
+		BUTTON_NORTH("stone_button[facing=north]"), BUTTON_SOUTH("stone_button[facing=south]"), BUTTON_WEST("stone_button[facing=west]"), BUTTON_EAST("stone_button[facing=east]");
+
+		final String block;
+
+		Kind(String block) {
+			this.block = block;
+		}
+	}
 
 	public record Pos(int x, int y, int z) {}
 
@@ -51,8 +62,13 @@ public final class TestArena implements Plan {
 		return new Layout(NAME, pedestals, chests, lobbySpot(), lobbySpot(), 0, 0, HALF * 2, 12, HALF * 2 + 16, new Pos(-HALF, BOTTOM, -HALF), new Pos(HALF, TOP, HALF));
 	}
 
-	/** Every block that isn't air. */
 	@Override
+	public String block(int x, int y, int z) {
+		var kind = blocks.get(new Pos(x, y, z));
+		return kind == null ? null : kind.block;
+	}
+
+	/** Every block that isn't air. */
 	public Map<Pos, Kind> blocks() {
 		return Collections.unmodifiableMap(blocks);
 	}

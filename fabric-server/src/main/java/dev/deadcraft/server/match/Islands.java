@@ -72,6 +72,11 @@ public final class Islands implements Plan {
 	}
 
 	@Override
+	public String block(int x, int y, int z) {
+		var kind = blocks.get(new Pos(x, y, z));
+		return kind == null ? null : kind.block;
+	}
+
 	public Map<Pos, Kind> blocks() {
 		return Collections.unmodifiableMap(blocks);
 	}
