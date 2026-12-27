@@ -48,12 +48,13 @@ Worlds stay plain Minecraft 26.3: no custom blocks, items, entities or dimension
 |---|---|
 | `fabric-client/` | Client mod, Minecraft 26.3: draws the heroes, and follows a Deadlock hero when there is one |
 | `fabric-server/` | Server mod: the match (`/dhg`), on a dedicated server or a world opened to friends |
-| `fabric-shared/` | The messages between the two mods, compiled into both |
+| `fabric-shared/` | The messages between the two mods and Deadlock's movement, compiled into both |
 | `deadworks-plugin/` | C# Deadworks plugin: writes the hero's state and ability casts every tick |
 | `protocol/` | The shared memory between the plugin and Minecraft: one schema, C# and Java made from it. [README](protocol/README.md) |
 | `tools/setup/`, `make-release.ps1` | The players' installer, `Deadcraft-Setup.exe` |
 | `tools/hero-export/` | A hero's model, animations and materials from your own Deadlock |
 | `tools/play-together.ps1` | Several real clients play a match on one PC |
+| `tools/play-build.ps1` | A build to play that stays as it is while work goes on |
 | `tools/maps/` | Where players start on the maps we play (never the maps themselves) |
 | `tools/arena-map/`, `make-arena-map.ps1` | A Minecraft arena into a Deadlock map |
 | `tools/`, the rest | `get-deadworks.ps1` (pinned Deadworks), `run-server.ps1` (local Deadlock server), `compile-map.ps1` (empty map), `nbt-to-colliders.py`, `make-shortcuts.ps1` |

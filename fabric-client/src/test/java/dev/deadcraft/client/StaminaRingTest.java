@@ -25,6 +25,14 @@ class StaminaRingTest {
 		return p[(int) (MIDDLE - r * Math.cos(a)) * W + (int) (MIDDLE + r * Math.sin(a))];
 	}
 
+	/** 30% of Deadlock's where there's room, and always outside the crosshair. */
+	@Test
+	void staysOutsideTheCrosshair() {
+		assertEquals(0.4f, StaminaRing.scale(1440, 2, 0.3f), 1e-4);
+		assertEquals(0.3f, StaminaRing.scale(1080, 2, 0.3f), 1e-4);
+		for (int gui = 1; gui <= 6; gui++) assertTrue(StaminaRing.scale(1080, gui, 0.1f) * 54.5f >= 4.5f * gui + 0.5f, "at interface scale " + gui);
+	}
+
 	@Test
 	void showsWhatIsLeft() throws Exception {
 		var full = new StaminaRing.Look(3, 3, 99, 0, 0, 99, Double.NaN, false, false);

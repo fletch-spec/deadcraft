@@ -131,7 +131,12 @@ public final class HeroAnimator {
 	/** An action layered over the movement: on the upper body, or the whole body when standing still. Higher kinds interrupt lower. */
 	enum Action { NONE, SHOOT, RELOAD, MELEE, CAST, HOLD }
 
-	enum State { IDLE, RUN, CROUCH_IDLE, CROUCH_RUN, JUMP, AIR_JUMP, FALL, SLIDE, DASH, MANTLE, WALL, LAND, STOP }
+	enum State { IDLE, RUN, CROUCH_IDLE, CROUCH_RUN, JUMP, AIR_JUMP, FALL, SLIDE, DASH, MANTLE, WALL, WALL_JUMP, LAND, STOP }
+
+	/** Deadlock's graph: this long after a kick off a wall it may brace against one again, seconds. */
+	private static final float WALL_AGAIN_S = 0.2f;
+	/** Falling this fast it is all the falling clip, units a second. */
+	private static final double FALLS_FAST = 700;
 
 	/**
 	 * Props that hang off the skeleton's root, not the hand, and go with the arms: Celeste's wand and Abrams's gun, and
@@ -338,7 +343,7 @@ public final class HeroAnimator {
 			case RUN, CROUCH_RUN -> new Playing(entries, blend < 0.5f ? clipA : clipB, runPhase, true);
 			case JUMP -> once("jump_ground", stateTime);
 			case AIR_JUMP -> once("jump_air", stateTime);
-			case DASH -> once(dashClip, stateTime);
+			case DASH, WALL_JUMP -> once(dashClip, stateTime);
 			case MANTLE -> once(mantleClip, stateTime * MANTLE_RATE);
 			case STOP -> once("run_to_stop_stand", stateTime);
 			case SLIDE -> once("slide_start", stateTime);
@@ -395,6 +400,12 @@ public final class HeroAnimator {
 			int units = Double.isNaN(ledgeBlocks) ? 64 : (int) Math.max(32, Math.min(128, Math.round(ledgeBlocks * 2) * 32));
 			mantleClip = "mantle_" + units;
 			start(State.MANTLE);
+		} else if (n.contains("wall_jump")) {
+			// Deadlock's own graph: a kick off a wall is an air dash the way it goes.
+			dashClip = "dash_air_" + airDirection(in);
+			start(State.WALL_JUMP);
+		} else if (n.contains("air_jump")) {
+			start(State.AIR_JUMP);
 		} else if (n.contains("jump")) {
 			start(in.grounded() || airTime < 0.25f ? State.JUMP : State.AIR_JUMP);
 		} else if (n.contains("parry")) {
@@ -517,8 +528,8 @@ public final class HeroAnimator {
 		entries++;
 		stateTime = 0;
 		fade = 0;
-		// Bracing against a wall eases in more slowly: snapping the feet round looked abrupt.
-		fadeTime = next == State.WALL ? 0.3f : FADE_S;
+		// Deadlock's graph: a kick off a wall at once, bracing against one and falling more slowly.
+		fadeTime = next == State.WALL_JUMP ? 0.05f : next == State.WALL || next == State.FALL ? 0.2f : FADE_S;
 	}
 
 	/** Advances by {@code dt} seconds and returns the skinning matrices (skinned joints * 12). */
@@ -608,6 +619,8 @@ public final class HeroAnimator {
 			case JUMP -> stateTime < clipDuration("jump_ground") && !(in.grounded() && stateTime > 0.2f)
 				&& !(in.wall() != Wall.NONE && airTime > 0.15f);
 			case AIR_JUMP -> stateTime < clipDuration("jump_air") && !in.grounded() && !(in.wall() != Wall.NONE && airTime > 0.15f);
+			// The wall just left is still beside it at first; Deadlock lets it brace again after this long.
+			case WALL_JUMP -> stateTime < clipDuration(dashClip) && !in.grounded() && !(in.wall() != Wall.NONE && stateTime > WALL_AGAIN_S);
 			// Short: an impact or a skid, cut the moment the hero moves off again.
 			case LAND -> stateTime < Math.min(0.4f, clipDuration("landing_impact_idle")) && in.grounded() && speed < 1.5;
 			case STOP -> stateTime < Math.min(0.45f, clipDuration("run_to_stop_stand")) && in.grounded() && speed < MOVE_START;
@@ -618,7 +631,8 @@ public final class HeroAnimator {
 	private State choose(Input in, double speed, boolean crouched) {
 		if (!in.grounded()) {
 			if (in.wall() != Wall.NONE && airTime > 0.15f) {
-				if (state != State.WALL || wallSide != in.wall()) wallSide = in.wall();
+				// In a corner or a shaft the nearest side changes all the time: it stays braced a moment.
+				if (state != State.WALL || wallSide != in.wall() && stateTime > WALL_AGAIN_S) wallSide = in.wall();
 				return State.WALL;
 			}
 			// Walked off an edge (no jump event): fall after a moment, so steps down don't flicker.
@@ -642,10 +656,10 @@ public final class HeroAnimator {
 			case CROUCH_RUN -> directional(true, in);
 			case JUMP -> play("jump_ground", stateTime);
 			case AIR_JUMP -> play("jump_air", stateTime);
-			case FALL -> play("in_air_loop_down", stateTime);
+			case FALL -> fall(in);
 			case MANTLE -> play(mantleClip, stateTime * MANTLE_RATE);
-			case WALL -> play("wall_attach_" + wallSide.name().toLowerCase(), stateTime * 0.7f);
-			case DASH -> play(dashClip, stateTime);
+			case WALL -> play("wall_attach_" + wallSide.name().toLowerCase(), stateTime);
+			case DASH, WALL_JUMP -> play(dashClip, stateTime);
 			case LAND -> layer("landing_impact_idle");
 			case STOP -> layer("run_to_stop_stand");
 			case SLIDE -> {
@@ -654,6 +668,16 @@ public final class HeroAnimator {
 				else play("slide_loop", stateTime - start);
 			}
 		}
+	}
+
+	/** Between the top of the arc and falling fast, by how fast it falls (Deadlock's blend; not every hero has the first). */
+	private void fall(Input in) {
+		var apex = clips.get("in_air_apex");
+		float fast = apex == null ? 1 : smooth((float) Math.clamp(-in.up() * 64 / FALLS_FAST, 0, 1));
+		if (fast < 1) pose.add(apex, stateTime, 1 - fast);
+		var down = clips.get("in_air_loop_down");
+		if (down == null) play("in_air_loop_down", stateTime);
+		else if (fast > 0) pose.add(down, stateTime, fast);
 	}
 
 	/** The standing idle with an additive clip layered on it (fading out over its last tenth of a second). */

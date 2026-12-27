@@ -1,6 +1,6 @@
 package dev.deadcraft.client;
 
-import dev.deadcraft.client.move.HeroMove;
+import dev.deadcraft.move.HeroMove;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -9,7 +9,7 @@ import net.minecraft.resources.Identifier;
 
 /**
  * Stamina as Deadlock shows it: a ring around the crosshair, an arc for each charge, and beside it what's been used of the air jump
- * and the air dash. Sizes (at 1080 lines), colours and timings are those of Deadlock's own layout files; where each arc begins and
+ * and the air dash. Shapes (at 1080 lines), colours and timings are those of Deadlock's own layout files; where each arc begins and
  * when the ring shows are set in its code, so an even split from the top, and showing until it has been full a while, are guesses.
  */
 final class StaminaRing {
@@ -20,7 +20,9 @@ final class StaminaRing {
 	private static final float CHARGE = 0.5f, ALL = 0.8f;
 	private static final double SPENT_S = 1, REFUSED_S = 0.8, SHAKE_S = 0.225, STAYS_S = 0.6, FADES_S = 0.3;
 	/** The picture, at 1080 lines: the ring's middle is at (MIDDLE, MIDDLE), with room for the spent arc growing. */
-	private static final int MIDDLE = 82, ACROSS = 226, HIGH = 164;
+	static final int MIDDLE = 82, ACROSS = 226, HIGH = 164;
+	/** The signs beside the ring shrink half as much, or they couldn't be read. */
+	private static final float SIGNS = 2;
 	private static final Identifier ID = Identifier.fromNamespaceAndPath("deadcraft", "stamina_ring");
 
 	/** What to draw. Times are seconds since; charges run from 0 to {@code most}. */
@@ -48,13 +50,18 @@ final class StaminaRing {
 		if (refused || hero.stamina < hero.feel.get("stamina") || hero.airJumps() + hero.airDashes() > 0) busyAt = now;
 	}
 
+	/** Pixels to one of Deadlock's. Never so small that Minecraft's crosshair, whose arms reach 4.5 of its own pixels, covers the ring. */
+	static float scale(int height, float gui, float share) {
+		return Math.max(height / 1080f * share, 5.5f * gui / (OUTER - WIDE));
+	}
+
 	static void draw(GuiGraphicsExtractor g, HeroMove hero) {
 		var mc = Minecraft.getInstance();
 		double now = now(), idle = now - busyAt;
 		float shown = (float) Math.clamp(1 - (idle - STAYS_S) / FADES_S, 0, 1);
 		if (shown <= 0) return;
 		var look = new Look((int) Math.round(hero.feel.get("stamina")), hero.stamina, now - spentAt, spentFrom, spentTo, now - refusedAt, hero.untilDashJump(), hero.airJumps() > 0, hero.airDashes() > 0);
-		float scale = mc.getWindow().getHeight() / 1080f;
+		float scale = scale(mc.getWindow().getHeight(), (float) mc.getWindow().getGuiScale(), MoveSettings.RING.share());
 		int w = Math.max(1, Math.round(ACROSS * scale)), h = Math.max(1, Math.round(HIGH * scale));
 		if (picture == null || picture.getPixels().getWidth() != w || picture.getPixels().getHeight() != h) {
 			picture = new DynamicTexture("deadcraft stamina ring", w, h, true);
@@ -66,7 +73,7 @@ final class StaminaRing {
 		for (int y = 0, i = 0; y < h; y++) for (int x = 0; x < w; x++) image.setPixel(x, y, pixels[i++]);
 		picture.upload();
 		// One of its pixels to one of the screen's.
-		int shake = look.sinceRefused < SHAKE_S ? Math.round(2 * scale * ((int) (look.sinceRefused / 0.0375) % 2 == 0 ? 1 : -1)) : 0;
+		int shake = look.sinceRefused < SHAKE_S ? Math.round(2 * mc.getWindow().getHeight() / 1080f * ((int) (look.sinceRefused / 0.0375) % 2 == 0 ? 1 : -1)) : 0;
 		float gui = 1f / mc.getWindow().getGuiScale();
 		g.pose().pushMatrix();
 		g.pose().scale(gui, gui);
@@ -107,9 +114,9 @@ final class StaminaRing {
 			}
 			for (int k = 0; k < c.length - 1; k++) c[k] = Math.min(1, c[k]);
 			c[3] *= all;
-			if (px > 90) {
-				if (l.airJump) used(c, px - 100, py + 12, true, scale);
-				if (l.airDash) used(c, px - 100, py - 12, false, scale);
+			if (px > 72) {
+				if (l.airJump) used(c, (px - 86) / SIGNS, py / SIGNS + 8, true, scale * SIGNS);
+				if (l.airDash) used(c, (px - 86) / SIGNS, py / SIGNS - 8, false, scale * SIGNS);
 			}
 			to[i] = Math.round(c[3] * 255) << 24 | Math.round(c[0] * 255) << 16 | Math.round(c[1] * 255) << 8 | Math.round(c[2] * 255);
 		}

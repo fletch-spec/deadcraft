@@ -79,6 +79,36 @@ class HeroRealPackTest {
 		}
 	}
 
+	/** A kick off a wall is seen: it was back in the pose braced against the wall in the same frame (feedback of 2026-12-28). */
+	@Test
+	void wallJumpShowsTheJump() throws Exception {
+		for (String hero : new String[] {"unicorn", "atlas", "haze", "inferno", "gigawatt", "wraith"}) {
+			Path file = HeroRenderer.heroFile(hero + ".dchero");
+			if (!Files.exists(file)) continue;
+			var model = HeroModel.load(file);
+			var anim = new HeroAnimator(model);
+			float dt = 1 / 120f;
+			var braced = new HeroAnimator.Input(0, 0, -2, false, 86, 112, HeroAnimator.Wall.FORWARD);
+			for (int i = 0; i < 60; i++) anim.update(braced, dt);
+			assertTrue(anim.state() == HeroAnimator.State.WALL, hero + " braces against the wall: " + anim.state());
+			var kick = new HeroAnimator.Input(-4, 0, 8, false, 86, 112, HeroAnimator.Wall.FORWARD);
+			anim.ability("wall_jump", kick, Double.NaN);
+			for (int i = 0; i < 22; i++) anim.update(kick, dt);
+			assertTrue(anim.state() == HeroAnimator.State.WALL_JUMP, hero + " still beside the wall after 0.18 s: " + anim.state());
+			assertTrue(anim.playing().clip().equals("dash_air_back"), hero + " goes backwards: " + anim.playing().clip());
+			// Straight up along it: braced again after Deadlock's 0.2 s.
+			for (int i = 0; i < 6; i++) anim.update(kick, dt);
+			assertTrue(anim.state() == HeroAnimator.State.WALL, hero + " braces again: " + anim.state());
+			var away = new HeroAnimator.Input(0, 5, 8, false, 86, 112, HeroAnimator.Wall.NONE);
+			anim.ability("wall_jump", away, Double.NaN);
+			for (int i = 0; i < 120; i++) {
+				double reach = reach(model, anim.update(away, dt));
+				assertTrue(reach < MAX_REACH, hero + " reaches " + reach + " m");
+			}
+			assertTrue(anim.state() == HeroAnimator.State.WALL_JUMP || anim.state() == HeroAnimator.State.FALL, hero + ": " + anim.state());
+		}
+	}
+
 	/**
 	 * The landing drops the hips as it bends the knees (its pelvis channel was ignored: the knees bent
 	 * under hips that stayed put, lifting the feet off the ground).
@@ -93,7 +123,8 @@ class HeroRealPackTest {
 		for (int i = 0; i < 120 * 3; i++) {
 			float t = i * dt;
 			boolean air = t > 0.5f && t < 1.45f;
-			anim.update(new HeroAnimator.Input(0, 0, air ? -6 : 0, !air, 86, 112, HeroAnimator.Wall.NONE), dt);
+			// Faster and faster, as things fall (Celeste's gravity): the pose goes by it.
+			anim.update(new HeroAnimator.Input(0, 0, air ? -600 / 64.0 * (t - 0.5) : 0, !air, 86, 112, HeroAnimator.Wall.NONE), dt);
 			float[] w = anim.lastWorld();
 			double hips = w[pelvis * 12 + 7], feet = Math.min(w[ankleL * 12 + 7], w[ankleR * 12 + 7]);
 			if (t < 0.5f) {

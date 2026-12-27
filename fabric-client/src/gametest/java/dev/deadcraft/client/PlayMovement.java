@@ -1,6 +1,6 @@
 package dev.deadcraft.client;
 
-import dev.deadcraft.client.move.HeroMove;
+import dev.deadcraft.move.HeroMove;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.KeyMapping;
@@ -32,6 +32,8 @@ public final class PlayMovement implements ClientModInitializer {
 	private long frameAt;
 	private double frameX, off;
 	private int even;
+	private int kicking, kickAt = -1;
+	private boolean climbed;
 
 	/** Running straight, each frame should have moved as far as the time since the last says. */
 	private void frame() {
@@ -45,6 +47,13 @@ public final class PlayMovement implements ClientModInitializer {
 		}
 		frameAt = now;
 		frameX = px;
+		var playing = dev.deadcraft.client.hero.HeroRenderer.playing();
+		if (step.equals("wall jump") && playing != null && playing.clip().startsWith("dash_air_")) {
+			if (kicking++ == 0) {
+				kickAt = t;
+				LOG.info("PLAY the kick off the wall plays {}", playing.clip());
+			}
+		}
 	}
 
 	private void next(Minecraft mc, String to) {
@@ -179,6 +188,8 @@ public final class PlayMovement implements ClientModInitializer {
 					hold(o.keyUp, true);
 					hold(o.keyJump, hero.vy < 60);
 				}
+				if (kickAt >= 0 && t - kickAt <= 3) Screenshot.grab(mc.gameDirectory, "m-kick-" + (t - kickAt) + ".png", mc.gameRenderer.mainRenderTarget(), 1, m -> {});
+				climbed |= hero.mode == HeroMove.Mode.CLIMB;
 				// Crouch held over the ledge: on into a slide.
 				hold(o.keyShift, hero.mode == HeroMove.Mode.CLIMB || hero.mode == HeroMove.Mode.SLIDE);
 				if (hero.mode == HeroMove.Mode.SLIDE && hero.speed() > 480) {
@@ -189,13 +200,19 @@ public final class PlayMovement implements ClientModInitializer {
 					hold(o.keyJump, false);
 					hold(o.keyShift, false);
 					hold(o.keyUp, false);
-					LOG.info(glided ? "PLAY slid on out of the climb" : "PLAY FAILED: no slide out of the climb");
+					LOG.info(glided ? "PLAY slid on out of the climb" : climbed ? "PLAY FAILED: no slide out of the climb" : "PLAY over the ledge without a climb");
 					next(mc, "end");
 				}
 			}
 			case "end" -> {
 				if (in == 30) {
 					LOG.info("PLAY {}frames move evenly: {} of them, at most {} blocks from where they should be", even > 50 && off < 0.002 ? "" : "FAILED: ", even, String.format("%.5f", off));
+					// The settings: kept in a file, and back again.
+					MoveSettings.RING.say(500);
+					boolean set = MoveSettings.RING.share() == 1.5f && java.nio.file.Files.exists(java.nio.file.Path.of("config/deadcraft-movement.properties"));
+					MoveSettings.reset();
+					LOG.info("PLAY {}settings: {} {} {}", set && MoveSettings.RING.share() == 0.3f ? "" : "FAILED: ", MoveSettings.RING.say(null), MoveSettings.SOUND.say(null), MoveSettings.LAG.say(null));
+					LOG.info("PLAY {}wall jumps showed for {} frames", kicking > 5 ? "" : "FAILED: ", kicking);
 					LOG.info("PLAY top speed {} blocks/s; {}", f(fastest), HeroMovement.status());
 					LOG.info("PLAY sounds: {}", MoveSounds.played);
 					mc.player.setYRot(0);

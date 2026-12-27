@@ -1,11 +1,11 @@
-package dev.deadcraft.client.move;
+package dev.deadcraft.move;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.deadcraft.client.move.HeroMove.Keys;
-import dev.deadcraft.client.move.HeroMove.Mode;
+import dev.deadcraft.move.HeroMove.Keys;
+import dev.deadcraft.move.HeroMove.Mode;
 import java.util.function.BooleanSupplier;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
@@ -265,12 +265,41 @@ class HeroMoveTest {
 			wx = 1;
 			m.vx = (int) s[1];
 			step(false, true);
-			double early = m.speed(), before = (int) s[1], most = (int) s[2];
-			assertEquals(before + (most - before) * 0.17, early, 25, s[0] + " starts");
+			double most = (int) s[2];
 			run(7 * T);
 			assertEquals(most, m.speed(), 26, s[0] + " from " + s[1]);
 			assertEquals(0, m.vy, s[0] + " goes level");
 		}
+		// Tick by tick: a single dash of each, early in a match.
+		Object[][] each = {{"atlas", 80, new double[] {137.9, 194.4, 249.4, 303.1, 355.3, 406.1, 455.5, 503.5, 501.9, 500.3}},
+			{"unicorn", 115.2, new double[] {195.3, 273.1, 348.6, 421.7, 492.5, 561, 604.7, 602.8, 600.9}},
+			{"gigawatt", 80, new double[] {142.8, 203.9, 263.4, 321.2, 377.3, 431.8, 484.6, 535.7, 534}},
+			{"haze", 359.2, new double[] {427.9, 494.6, 559.3, 621.9, 647.3, 645.3, 643.2}}};
+		for (Object[] e : each) {
+			hero((String) e[0]);
+			wx = 0;
+			on(FLAT, 0, 0, 0);
+			step(true, false);
+			run(0.2);
+			wx = 1;
+			m.vx = ((Number) e[1]).doubleValue();
+			double[] then = (double[]) e[2];
+			for (int i = 0; i < then.length; i++) {
+				step(false, i == 0);
+				assertEquals(then[i], m.vx, 1, e[0] + " tick " + i);
+			}
+		}
+		// What it had across the dash stays.
+		hero("atlas");
+		wx = 0;
+		on(FLAT, 0, 0, 0);
+		step(true, false);
+		run(0.1);
+		m.vz = 250;
+		wx = 1;
+		step(false, true);
+		run(0.3);
+		assertEquals(240, m.vz, 8);
 		// The whole of one: its fall begins with the end.
 		hero("gigawatt");
 		wx = 0;
@@ -306,6 +335,88 @@ class HeroMoveTest {
 		crouch = true;
 		run(2 * T);
 		like("slide", 4, 8, 509, 503, 498, 492, 486, 480, 475, 469, 464);
+	}
+
+	/** Slid 0.2 s out of a dash, on the flat: its speed as the jump starts, before and after. */
+	private double[] jumpOutOfASlide(double into, Solids where, double x) {
+		hero("atlas");
+		crouch = false;
+		wx = 1;
+		on(where, x, 0, 0);
+		run(1);
+		step(false, true);
+		run(into);
+		crouch = true;
+		run(0.2);
+		assertEquals(Mode.SLIDE, m.mode);
+		double before = m.speed();
+		crouch = false;
+		step(true, false);
+		assertFalse(m.grounded);
+		return new double[] {before, m.speed()};
+	}
+
+	/** 238 of the 263 that lost a quarter had been on the flat all along; 189 of the 192 that didn't had been down a slope. */
+	@Test
+	void aJumpOutOfADashSlideLosesAQuarter() {
+		double[] flat = jumpOutOfASlide(0.4, FLAT, 0);
+		assertEquals(0.748, flat[1] / flat[0], 0.01);
+		// A slide that wasn't a dash keeps it all.
+		crouch = false;
+		wx = 1;
+		on(FLAT, 0, 0, 0);
+		run(1);
+		m.vx = 515;
+		crouch = true;
+		run(0.2);
+		assertEquals(Mode.SLIDE, m.mode);
+		double before = m.speed();
+		crouch = false;
+		step(true, false);
+		assertEquals(before, m.speed(), 5);
+	}
+
+	/** Crouch pressed within 0.3 s of a dash: 450 instead of 650. None of the 208 in the replays was a full one; from 0.3 s on they are. */
+	@Test
+	void crouchingTooEarlyInADashSlidesSlowly() {
+		for (double[] c : new double[][] {{0.2, 445}, {0.27, 445}, {0.33, 643}, {0.5, 643}}) {
+			crouch = false;
+			hero("haze");
+			on(FLAT, 0, 0, 0);
+			run(1);
+			step(false, true);
+			run(c[0]);
+			crouch = true;
+			run(T);
+			assertEquals(Mode.SLIDE, m.mode, c[0] + " s");
+			assertEquals(c[1], m.speed(), 5, c[0] + " s");
+		}
+		// Held since before the dash: the proper one, as soon as there is one.
+		crouch = false;
+		hero("haze");
+		on(FLAT, 0, 0, 0);
+		run(1);
+		crouch = true;
+		step(false, false);
+		step(false, true);
+		until(() -> m.mode == Mode.SLIDE);
+		assertEquals(643, m.speed(), 8);
+	}
+
+	/** An air jump adds 200 the way the keys point, but not past what the hero runs at. */
+	@Test
+	void anAirJumpStopsAtRunningSpeed() {
+		for (Object[] c : new Object[][] {{"unicorn", 283.0, 306.0}, {"unicorn", 107.0, 306.0}, {"atlas", 290.0, 312.0}, {"atlas", 101.0, 299.0}, {"unicorn", 407.0, 406.0}}) {
+			hero((String) c[0]);
+			wx = 0;
+			on(FLAT, 0, 0, 0);
+			step(true, false);
+			run(0.2);
+			wx = 1;
+			m.vx = (double) c[1];
+			step(true, false);
+			assertEquals((double) c[2], m.vx, 3, c[0] + " from " + c[1]);
+		}
 	}
 
 	@Test

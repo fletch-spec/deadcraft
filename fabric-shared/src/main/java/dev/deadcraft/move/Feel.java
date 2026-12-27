@@ -1,4 +1,4 @@
-package dev.deadcraft.client.move;
+package dev.deadcraft.move;
 
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
@@ -31,7 +31,7 @@ public final class Feel {
 	double airControl = 116, airPush = 1280;       // replays: the speed the keys can steer to in the air, and how hard; Celeste's too
 	double jump = 300;                             // file, replays
 	double airJump = 525;                          // file (75% over a jump), replays
-	double airJumpPush = 200, airJumpTop = 335;    // replays: an air jump adds this much the way the keys point, up to that speed
+	double airJumpPush = 200;                      // replays: an air jump adds this much the way the keys point, up to the speed it runs at
 	double airJumps = 1, airDashes = 1;            // replays: more only with items
 	double lateJump = 0.15;                        // file: still a ground jump this long after an edge
 	double early = 0.1;                            // guess: a key pressed this long before it can work still counts
@@ -39,9 +39,10 @@ public final class Feel {
 	// Dashes.
 	double dashJump = 425, dashJumpSpeed = 704;    // file, replays: 19 m in the time a dash jump takes at gravity 800
 	double dashJumpFrom = 0.3, dashJumpUntil = 0.55, dashJumpMissed = 250; // file
-	double airDashDistance = 252, airDashKeep = 0.22; // replays: this far in its time, and this share of the speed it already had that way
-	double airDashRamp = 0.1;                      // replays: how long it takes to get there
-	double airDashAfter = 2, airDashAfterTime = 0.1, airDashAfterSpeed = 500; // replays: slowing right after, but not below that
+	// An air dash is a push towards a speed that falls evenly to airDashEnd of itself; what goes across it is left alone.
+	double airDashDistance = 8 * METRE, airDashEnd = 0.2, airDashShare = 0.6; // file (the last: 40% less), and to the unit in the replays
+	double airDashPush = 7;                        // replays: how hard, in shares of that speed a second; Celeste's
+	double airDashAfter = 4, airDashAfterTime = 0.1, airDashAfterFrom = 12 * METRE, airDashAfterFull = 14 * METRE; // file: slowing right after, only above these speeds
 	double dashOffEdgeDrag = 0.7;                  // file
 
 	// Slides. Friction here is a share of the ordinary one.
@@ -53,6 +54,8 @@ public final class Feel {
 	double slopeAccelMin = 500, slopeAccelMax = 850, slopeSpeedMin = 1200, slopeSpeedMax = 1500, slopeStart = 300; // file
 	double slideTurn = 90;                         // file, degrees a second
 	double slideJumpDrag = 2, slideJumpDragTime = 0.5; // file
+	double dashSlideEarly = 450, dashSlideSoonest = 0.125; // file, replays: crouch pressed before dashJumpFrom; the soonest in 2,739 of them
+	double dashSlideJumpKeep = 0.75;               // replays: a jump out of a dash slide keeps this much, unless it has gone downhill since
 	double slideAgain = 0.15;                      // file
 
 	// Walls.
@@ -92,6 +95,7 @@ public final class Feel {
 		gravity = 800;
 		airControl = 80;
 		airPush = 800;
+		airDashPush = 6;
 		stamina = 3;
 		staminaRegen = 0.222222;
 	}

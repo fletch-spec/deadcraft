@@ -3,10 +3,10 @@ package dev.deadcraft.client;
 import dev.deadcraft.client.fx.Effects;
 import dev.deadcraft.client.hero.HeroAnimator;
 import dev.deadcraft.client.hero.HeroRenderer;
-import dev.deadcraft.client.move.Course;
-import dev.deadcraft.client.move.Feel;
-import dev.deadcraft.client.move.HeroMove;
-import dev.deadcraft.client.move.Solids;
+import dev.deadcraft.move.Course;
+import dev.deadcraft.move.Feel;
+import dev.deadcraft.move.HeroMove;
+import dev.deadcraft.move.Solids;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -145,8 +145,9 @@ public final class HeroMovement {
 	static String reset() {
 		changed.clear();
 		save();
+		MoveSettings.reset();
 		hero = null;
-		return "Every movement number is back to Deadcraft's own.";
+		return "Every movement number and setting is back to Deadcraft's own.";
 	}
 
 	private static void save() {
@@ -162,7 +163,7 @@ public final class HeroMovement {
 		if (!changed.isEmpty()) s += " Changed: " + changed + ".";
 		if (frames > 0) s += String.format(" It takes %.3f ms a frame.", stepNanos / 1e6 / frames);
 		stepNanos = frames = 0;
-		return s + " /deadcraft move on, off, course, set, reset";
+		return s + " /deadcraft move on, off, course, ring, sound, lag, set, reset";
 	}
 
 	/** At the start of every frame. */
@@ -270,10 +271,13 @@ public final class HeroMovement {
 		p.yHeadRotO = p.yBodyRot = p.yBodyRotO = yaw;
 
 		boolean sliding = at.mode == HeroMove.Mode.SLIDE;
-		// Before the new input: a jump is told from an air jump by how long it was in the air.
-		if ((happened & (HeroMove.JUMPED | HeroMove.AIR_JUMPED | HeroMove.WALL_JUMPED)) != 0) HeroRenderer.ability("citadel_ability_jump", Double.NaN);
+		double a = Math.toRadians(yaw), fx = -Math.sin(a), fz = Math.cos(a);
+		// Before the new input: a jump from the ground is one the last frame still stood on.
+		if ((happened & HeroMove.WALL_JUMPED) != 0) HeroRenderer.ability("wall_jump", way(at.vx, at.vz, fx, fz, false), Double.NaN);
+		else if ((happened & HeroMove.AIR_JUMPED) != 0) HeroRenderer.ability("air_jump", Double.NaN);
+		else if ((happened & HeroMove.JUMPED) != 0) HeroRenderer.ability("citadel_ability_jump", Double.NaN);
 		if ((happened & (HeroMove.DASHED | HeroMove.AIR_DASHED)) != 0) {
-			HeroRenderer.ability("citadel_ability_dash", Double.NaN);
+			HeroRenderer.ability("citadel_ability_dash", way(hero.dashX(), hero.dashZ(), fx, fz, (happened & HeroMove.DASHED) != 0), Double.NaN);
 			DeadlockCamera.lag((happened & HeroMove.AIR_DASHED) != 0);
 			if ((happened & HeroMove.AIR_DASHED) != 0) DeadlockCamera.airDash();
 		}
@@ -281,12 +285,16 @@ public final class HeroMovement {
 		sounds(mc, p, at, dt);
 
 		Vec3 v = new Vec3(at.vx / B, at.vy / B, at.vz / B);
-		double a = Math.toRadians(yaw), fx = -Math.sin(a), fz = Math.cos(a);
 		float eye = at.crouched && !sliding ? 55 : 86;
 		DeadlockCamera.setEyeHeight(eye, sliding, System.nanoTime() / 1e9);
 		Effects.movement(at.grounded, sliding, v);
 		HeroRenderer.setInput(new HeroAnimator.Input(v.x * fx + v.z * fz, v.z * fx - v.x * fz, v.y, at.grounded, eye, at.crouched ? 64 : 112,
 			Follow.wallBeside(mc, p, fx, fz), p.getXRot(), 0, false));
+	}
+
+	/** For the animator: going that way, as seen by someone looking along (fx, fz). */
+	private static HeroAnimator.Input way(double x, double z, double fx, double fz, boolean grounded) {
+		return new HeroAnimator.Input(x * fx + z * fz, z * fx - x * fz, 0, grounded, 86, 112, HeroAnimator.Wall.NONE);
 	}
 
 	private static void sounds(Minecraft mc, LocalPlayer p, HeroMove at, double dt) {
@@ -302,7 +310,7 @@ public final class HeroMovement {
 		sinceStep += at.grounded && at.mode == HeroMove.Mode.MOVE ? at.speed() / B * dt : 0;
 		if (sinceStep < 1.7 && (happened & HeroMove.LANDED) == 0) return;
 		sinceStep = 0;
-		if (!under.isAir()) p.playSound(under.getSoundType().getStepSound(), under.getSoundType().getVolume() * 0.15f, under.getSoundType().getPitch());
+		if (!under.isAir()) p.playSound(under.getSoundType().getStepSound(), under.getSoundType().getVolume() * 0.12f * MoveSettings.SOUND.share(), under.getSoundType().getPitch());
 	}
 
 	/** After each step: how long and far jumps and dashes went. */

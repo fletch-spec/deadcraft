@@ -73,6 +73,7 @@ internal static class HeroData
 		.. Directions.Select(d => ("out_of_combat_run_" + d, new[] { "weapon_run_" + d })),
 		.. Directions.Select(d => ("out_of_combat_crouch_run_" + d, new[] { "weapon_crouch_run_" + d })),
 		("jump_air", ["jump_ground"]),
+		("in_air_apex", ["in_air_loop_apex"]),
 		("in_air_loop_down", ["jump_in_air_loop"]),
 		("landing_impact_idle", ["jump_landing"]),
 		("melee_quick_in_air_1", ["melee_quick_1"]),
@@ -102,7 +103,7 @@ internal static class HeroData
 	];
 
 	/// <summary>Whether a stand-in for <paramref name="clip"/> loops: aim poses and falling do.</summary>
-	public static bool Loops(string clip) => clip.StartsWith("aim_", StringComparison.Ordinal) || clip.Contains("_loop_");
+	public static bool Loops(string clip) => clip.StartsWith("aim_", StringComparison.Ordinal) || clip.Contains("_loop_") || clip == "in_air_apex";
 
 	/// <summary>Every clip the abilities play, for the model pack, with whether it loops.</summary>
 	public static IEnumerable<(string Name, bool Loop)> AbilityClipNames()

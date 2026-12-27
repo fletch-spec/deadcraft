@@ -1,4 +1,4 @@
-package dev.deadcraft.client.move;
+package dev.deadcraft.move;
 
 /**
  * A hero moving as in Deadlock, worked out here instead of by Deadlock: running, jumping, dashing, sliding, wall jumps and
@@ -42,9 +42,10 @@ public final class HeroMove implements Cloneable {
 	public double stepped;
 
 	private double now, jumpWanted = LONG_AGO, dashWanted = LONG_AGO, leftGround = LONG_AGO, jumpedAt = LONG_AGO, landedAt = LONG_AGO;
-	private double began = LONG_AGO, dirX, dirZ, beforeX, beforeZ;
+	private double began = LONG_AGO, dirX, dirZ;
 	private double airDashEnded = LONG_AGO, slideEnded = LONG_AGO, slideJumped = LONG_AGO, dashedOff = LONG_AGO, dashSlid = LONG_AGO, flatSince = LONG_AGO;
-	private boolean landedSlide;
+	private boolean landedSlide, crouchHeld;
+	private double crouchPressed = LONG_AGO;
 	private int airJumps, airDashes, wallJumps;
 	private double wallJumpedAt = LONG_AGO, wallX, wallZ;
 	private double climbY, climbUp, fromX, fromY, fromZ, toX, toZ;
@@ -79,6 +80,15 @@ public final class HeroMove implements Cloneable {
 		return (climbY - fromY) / 64;
 	}
 
+	/** The way it dashes, one long. */
+	public double dashX() {
+		return dirX;
+	}
+
+	public double dashZ() {
+		return dirZ;
+	}
+
 	/** Air jumps and air dashes used since it last stood on something. */
 	public int airJumps() {
 		return airJumps;
@@ -110,6 +120,8 @@ public final class HeroMove implements Cloneable {
 		happened = 0;
 		if (keys.jumped) jumpWanted = now;
 		if (keys.dashed) dashWanted = now;
+		if (keys.crouch && !crouchHeld) crouchPressed = now;
+		crouchHeld = keys.crouch;
 		stamina = Math.min(feel.stamina, stamina + feel.staminaRegen * dt);
 		if (mode != Mode.CLIMB) act(keys, solids);
 		if (mode == Mode.CLIMB) {
@@ -133,16 +145,17 @@ public final class HeroMove implements Cloneable {
 				}
 			}
 			case AIR_DASH -> {
-				// From the speed it had to the dash's own, evenly; then only the air slows it.
-				double t = now + dt - began, part = Math.min(1, t / feel.airDashRamp);
-				double v = (feel.airDashDistance / feel.airDashTime + feel.airDashKeep * Math.max(0, beforeX * dirX + beforeZ * dirZ)) * Math.exp(-feel.airDrag * t);
-				vx = beforeX + (dirX * v - beforeX) * part;
-				vz = beforeZ + (dirZ * v - beforeZ) * part;
-				vy = fall = 0;
-				if (now - began >= feel.airDashTime || grounded) {
+				// Deadlock looks at the clock one step late.
+				if (now - began - STEP >= feel.airDashTime || grounded) {
 					mode = Mode.MOVE;
 					airDashEnded = now;
-					fall = feel.gravity;
+				} else {
+					// Pushed up to the dash's speed of the moment along it, whatever it had; what it had across stays. Slower than that, no drag.
+					double over = Math.min(1, (now - began) / feel.airDashTime), most = feel.airDashDistance / (feel.airDashTime * (1 + feel.airDashEnd) / 2);
+					double wish = feel.airDashShare * most * (1 - (1 - feel.airDashEnd) * over);
+					if (vx * dirX + vz * dirZ < wish) push(dirX, dirZ, wish, feel.airDashPush * wish * dt);
+					else drag(feel.airDrag, dt);
+					vy = fall = 0;
 				}
 			}
 			case SLIDE -> sliding(keys, solids, dt);
@@ -185,10 +198,11 @@ public final class HeroMove implements Cloneable {
 		double drag = feel.airDrag;
 		if (now - slideJumped < feel.slideJumpDragTime) drag *= feel.slideJumpDrag;
 		if (now < dashedOff) drag = feel.dashOffEdgeDrag;
-		if (now - airDashEnded < feel.airDashAfterTime && speed() > feel.airDashAfterSpeed) drag = feel.airDashAfter;
-		double keep = Math.exp(-drag * dt), wx = keys.x, wz = keys.z;
-		vx *= keep;
-		vz *= keep;
+		double after = now - airDashEnded + dt;
+		if (after <= feel.airDashAfterTime + dt / 2)
+			drag = Math.max(drag, feel.airDashAfter * after / feel.airDashAfterTime * Math.clamp((speed() - feel.airDashAfterFrom) / (feel.airDashAfterFull - feel.airDashAfterFrom), 0, 1));
+		drag(drag, dt);
+		double wx = keys.x, wz = keys.z;
 		if (now - wallJumpedAt < feel.wallKeysOff) {
 			double back = wx * wallX + wz * wallZ;
 			if (back < 0) {
@@ -205,6 +219,12 @@ public final class HeroMove implements Cloneable {
 		if (add <= 0) return;
 		vx += wx * add;
 		vz += wz * add;
+	}
+
+	private void drag(double drag, double dt) {
+		double keep = Math.exp(-drag * dt);
+		vx *= keep;
+		vz *= keep;
 	}
 
 	private void slow(double by, double least) {
@@ -234,8 +254,6 @@ public final class HeroMove implements Cloneable {
 		} else {
 			mode = Mode.AIR_DASH;
 			airDashes++;
-			beforeX = vx;
-			beforeZ = vz;
 			vy = 0;
 			happened |= AIR_DASHED;
 		}
@@ -270,6 +288,10 @@ public final class HeroMove implements Cloneable {
 				return;
 			}
 			if (mode == Mode.SLIDE) {
+				if (flatSince <= dashSlid) {
+					vx *= feel.dashSlideJumpKeep;
+					vz *= feel.dashSlideJumpKeep;
+				}
 				slideJumped = now;
 				slideEnded = LONG_AGO;
 			}
@@ -295,7 +317,7 @@ public final class HeroMove implements Cloneable {
 			return;
 		}
 		airJumps++;
-		push(keys.x, keys.z, feel.airJumpTop, feel.airJumpPush);
+		push(keys.x, keys.z, feel.run, feel.airJumpPush);
 		up(feel.airJump, AIR_JUMPED);
 	}
 
@@ -414,9 +436,12 @@ public final class HeroMove implements Cloneable {
 		}
 		if (!keys.crouch || !grounded || now - slideEnded < feel.slideAgain) return;
 		if (mode == Mode.DASH) {
-			if (now - began < feel.dashJumpFrom) return;
-			vx = dirX * feel.dashSlide;
-			vz = dirZ * feel.dashSlide;
+			// Crouch pressed too early in the dash: a slow slide at once. Held since before it: a proper one as soon as there can be one.
+			double since = now - began;
+			boolean early = since < feel.dashJumpFrom;
+			if (early && (crouchPressed < began || since < feel.dashSlideSoonest)) return;
+			vx = dirX * (early ? feel.dashSlideEarly : feel.dashSlide);
+			vz = dirZ * (early ? feel.dashSlideEarly : feel.dashSlide);
 			dashSlid = now;
 		} else if (speed() < feel.slideFrom) {
 			if (speed() < feel.stopSpeed || slope(solids, vx, vz) < feel.slopeMin) return;

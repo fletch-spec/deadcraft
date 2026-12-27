@@ -2,7 +2,9 @@ package dev.deadcraft.client;
 
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.deadcraft.client.fx.FxSettings;
 import dev.deadcraft.client.hero.ArenaProps;
 import dev.deadcraft.client.hero.HeroRenderer;
@@ -12,6 +14,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -20,6 +23,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 public final class DeadcraftClient implements ClientModInitializer {
+	private static LiteralArgumentBuilder<FabricClientCommandSource> percent(MoveSettings s) {
+		return ClientCommands.literal(s.key())
+			.then(ClientCommands.argument("percent", IntegerArgumentType.integer(s.least, s.most)).executes(c -> reply(c.getSource(), s.say(IntegerArgumentType.getInteger(c, "percent")))))
+			.executes(c -> reply(c.getSource(), s.say(null)));
+	}
+
 	@Override
 	public void onInitializeClient() {
 		ClientTickEvents.END_CLIENT_TICK.register(Follow::clientTick);
@@ -74,8 +83,11 @@ public final class DeadcraftClient implements ClientModInitializer {
 					.then(ClientCommands.literal("off").executes(c -> reply(c.getSource(), HeroMovement.turn(false))))
 					.then(ClientCommands.literal("course").executes(c -> reply(c.getSource(), HeroMovement.course())))
 					.then(ClientCommands.literal("reset").executes(c -> reply(c.getSource(), HeroMovement.reset())))
+					.then(percent(MoveSettings.RING))
+					.then(percent(MoveSettings.SOUND))
+					.then(percent(MoveSettings.LAG))
 					.then(ClientCommands.literal("set").then(ClientCommands.argument("number", StringArgumentType.word())
-						.suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(dev.deadcraft.client.move.Feel.names(), b))
+						.suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(dev.deadcraft.move.Feel.names(), b))
 						.executes(c -> reply(c.getSource(), HeroMovement.number(StringArgumentType.getString(c, "number"), null)))
 						.then(ClientCommands.argument("value", FloatArgumentType.floatArg(0, 10000))
 							.executes(c -> reply(c.getSource(), HeroMovement.number(StringArgumentType.getString(c, "number"), (double) FloatArgumentType.getFloat(c, "value")))))))

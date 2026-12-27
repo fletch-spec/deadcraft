@@ -3,7 +3,7 @@ package dev.deadcraft.client;
 import com.mojang.blaze3d.audio.SoundBuffer;
 import dev.deadcraft.client.hero.HeroAnimator;
 import dev.deadcraft.client.hero.HeroRenderer;
-import dev.deadcraft.client.move.HeroMove;
+import dev.deadcraft.move.HeroMove;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -44,6 +44,8 @@ public final class MoveSounds {
 	private static final float LOUD = 0.35f;
 	/** What a hero's shoe finds under it is this much quieter than the shoe, dB. A guess: how Deadlock mixes them isn't in the files read. */
 	private static final float GROUND = -12, HARD_GROUND = -18;
+	/** A fifth quieter than Deadlock's file has them, as asked for after playing (2026-12-28), dB. */
+	private static final float STEPS = -1.94f;
 	/** Crouched, one's own steps (Deadlock's file), dB. */
 	private static final float CROUCHED = -6;
 	/** In the air this long, coming down is a landing. */
@@ -118,7 +120,7 @@ public final class MoveSounds {
 		return HeroRenderer.playing() != null && pack(HeroRenderer.heroName()) != null;
 	}
 
-	/** Every frame: what happened in it ({@link dev.deadcraft.client.move.HeroMove}'s bits) and how the hero moves now. */
+	/** Every frame: what happened in it ({@link dev.deadcraft.move.HeroMove}'s bits) and how the hero moves now. */
 	static void frame(int happened, HeroMove at, SoundType ground, double dt) {
 		if (shared()) {
 			if ((happened & HeroMove.DASH_JUMPED) != 0) play(SHARED, "dash_jump", 0);
@@ -175,6 +177,7 @@ public final class MoveSounds {
 	/** A sound of the hero's own, with the ground's if it's a foot coming down. */
 	private static void step(HeroMove at, SoundType ground, String event) {
 		float quieter = at.crouched && at.mode == HeroMove.Mode.MOVE ? CROUCHED : 0;
+		if (event.equals("footstep")) quieter += STEPS;
 		play(HeroRenderer.heroName(), event, quieter);
 		if (ground == null || !shared() || !event.equals("footstep") && !event.equals("jumpland")) return;
 		String kind = kind(ground);
@@ -205,7 +208,7 @@ public final class MoveSounds {
 	}
 
 	private static float gain(float decibels) {
-		return LOUD * (float) Math.pow(10, decibels / 20);
+		return LOUD * MoveSettings.SOUND.share() * (float) Math.pow(10, decibels / 20);
 	}
 
 	static void stop() {

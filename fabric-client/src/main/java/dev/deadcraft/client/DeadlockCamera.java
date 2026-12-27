@@ -214,11 +214,11 @@ public final class DeadlockCamera {
 	}
 
 	public static double lagXBlocks() {
-		return lagX / Proto.UNITS_PER_BLOCK;
+		return lagX * MoveSettings.LAG.share() / Proto.UNITS_PER_BLOCK;
 	}
 
 	public static double lagZBlocks() {
-		return lagZ / Proto.UNITS_PER_BLOCK;
+		return lagZ * MoveSettings.LAG.share() / Proto.UNITS_PER_BLOCK;
 	}
 
 	static String set(float newDistance, float newRight, float newUp) {

@@ -1,4 +1,4 @@
-package dev.deadcraft.client.move;
+package dev.deadcraft.move;
 
 import java.util.ArrayList;
 import java.util.List;

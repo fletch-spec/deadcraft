@@ -1,4 +1,4 @@
-package dev.deadcraft.client.move;
+package dev.deadcraft.move;
 
 /** What a hero can bump into. */
 public interface Solids {

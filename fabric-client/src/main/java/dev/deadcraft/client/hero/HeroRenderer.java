@@ -117,7 +117,12 @@ public final class HeroRenderer {
 
 	/** A Deadlock ability was used: movement abilities start animation moves. */
 	public static void ability(String name, double ledgeBlocks) {
-		if (drawn != null) drawn.animator.ability(name, input, ledgeBlocks);
+		ability(name, input, ledgeBlocks);
+	}
+
+	/** The same, with the way it goes: a dash or a kick off a wall begins before the hero's speed says so. */
+	public static void ability(String name, HeroAnimator.Input way, double ledgeBlocks) {
+		if (drawn != null) drawn.animator.ability(name, way, ledgeBlocks);
 	}
 
 	/** True when this player should be drawn as the hero (the pack loaded). */
