@@ -19,6 +19,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -113,6 +115,7 @@ final class Hits {
 	static void made(ServerPlayer from, Referee r) {
 		var f = r.fighter;
 		if (f == null) return;
+		Urn.step(from, r.press());
 		if (f.happened == 0) {
 			Combat.cast(from, f);
 			return;
@@ -183,12 +186,12 @@ final class Hits {
 			}
 			Vec3 from = blocks(a), to = blocks(b);
 			double wide = f.bullet.gun.radius() / B;
-			for (var e : f.level.getEntities(f.from, new AABB(from, to).inflate(wide + 0.5), e -> !(e instanceof ServerPlayer) && e.getId() != f.not && !f.through.contains(e.getId()) && (Props.isProp(e) || e instanceof LivingEntity && e.isAlive()))) {
+			for (var e : f.level.getEntities(f.from, new AABB(from, to).inflate(wide + 0.5), e -> meets(e) && whole(e).getId() != f.not && !f.through.contains(whole(e).getId()) && (f.what == null || !Crates.is(e)))) {
 				var box = e.getBoundingBox().inflate(wide);
 				double t = box.contains(from) ? 0 : box.clip(from, to).map(at -> at.distanceTo(from) / Math.max(1e-9, to.distanceTo(from))).orElse(2.0);
 				if (t >= stop) continue;
 				stop = t;
-				whom = e;
+				whom = whole(e);
 				head = false;
 			}
 			if (stop > 1) {
@@ -216,7 +219,21 @@ final class Hits {
 		return true;
 	}
 
+	/** Whether a bullet or a fist can meet it. A dragon is met by its parts: most of the box round it is air. */
+	private static boolean meets(Entity e) {
+		return Props.isProp(e) || Crates.is(e) || e instanceof EnderDragonPart p && p.parentMob.isAlive() || e instanceof LivingEntity && !(e instanceof ServerPlayer) && !(e instanceof EnderDragon) && e.isAlive();
+	}
+
+	/** The dragon a part is of. */
+	private static Entity whole(Entity e) {
+		return e instanceof EnderDragonPart p ? p.parentMob : e;
+	}
+
 	private static void hit(Flight f, Entity whom, boolean head, Point at) {
+		if (Crates.is(whom)) {
+			Crates.hit(f.from, whom);
+			return;
+		}
 		if (Props.isProp(whom)) {
 			var runner = DhgServer.runner();
 			if (runner != null) runner.shot(f.from, whom);
@@ -266,7 +283,8 @@ final class Hits {
 		double a = Math.toRadians(yaw);
 		var ahead = new Vec3(-Math.sin(a), 0, Math.cos(a));
 		double reach = Arms.REACH / B;
-		for (var e : from.level().getEntities(from, new AABB(origin, origin).inflate(reach), e -> !(e instanceof ServerPlayer) && (Props.isProp(e) || e instanceof LivingEntity && e.isAlive()))) {
+		var met = new java.util.HashSet<Entity>();
+		for (var e : from.level().getEntities(from, new AABB(origin, origin).inflate(reach), Hits::meets)) {
 			var box = e.getBoundingBox();
 			var at = new Vec3(Math.clamp(origin.x, box.minX, box.maxX), Math.clamp(origin.y, box.minY, box.maxY), Math.clamp(origin.z, box.minZ, box.maxZ));
 			var to = box.getCenter().subtract(origin);
@@ -278,7 +296,8 @@ final class Hits {
 			if (!Props.isProp(e) && Shots.ray(solids, units(origin), units(at)) <= 1) continue;
 			if (Props.isProp(e)) {
 				if (DhgServer.runner() != null) DhgServer.runner().punched(from, e);
-			} else any |= Combat.damage((LivingEntity) e, new Combat.Blow(from, amount, Combat.Kind.MELEE, false, at, origin)) > 0;
+			} else if (Crates.is(e)) Crates.hit(from, e);
+			else if (met.add(whole(e))) any |= Combat.damage((LivingEntity) whole(e), new Combat.Blow(from, amount, Combat.Kind.MELEE, false, at, origin)) > 0;
 		}
 		if (any && heavy) {
 			f.hit();

@@ -162,6 +162,11 @@ public final class Combat {
 		return l == null ? 1 : l.level;
 	}
 
+	static int souls(ServerPlayer player) {
+		var l = life(player);
+		return l == null ? 0 : l.souls;
+	}
+
 	/** Back to how a match begins: no souls, all their health, nothing put on them. */
 	static void fresh(ServerPlayer player) {
 		player.setHealth(player.getMaxHealth());
@@ -185,7 +190,8 @@ public final class Combat {
 		if (!(target instanceof ServerPlayer player)) {
 			var by = by(blow, target);
 			double amount = blow.amount + adds(by, target, blow);
-			target.setInvulnerableTime(0);
+			// Minecraft lets nothing be hurt again for half a second: a gun would hit twice a second.
+			target.damageCooldownTime = 0;
 			if (!target.hurtServer(level, source, (float) (amount * TO_CREATURES))) return 0;
 			tell(blow, target, amount, target.isAlive() ? 0 : Struck.KILLED);
 			counted(by, target, blow, amount);
@@ -229,7 +235,7 @@ public final class Combat {
 		// Minecraft does the dying, and the match hears of it as of any other.
 		l.health = 1;
 		tell(blow, player, amount, Struck.KILLED);
-		player.setInvulnerableTime(0);
+		player.damageCooldownTime = 0;
 		player.hurtServer(level, source, Float.MAX_VALUE);
 		counted(by, player, blow, amount);
 		return amount;

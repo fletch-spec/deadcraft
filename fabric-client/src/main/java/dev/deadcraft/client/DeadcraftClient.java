@@ -40,6 +40,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(Others::tick);
 		LevelRenderEvents.COLLECT_SUBMITS.register(ArenaProps::render);
 		LevelRenderEvents.COLLECT_SUBMITS.register(dev.deadcraft.client.hero.BorderWall::render);
+		LevelRenderEvents.COLLECT_SUBMITS.register(MarkHud::beams);
 		Payloads.register();
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Heroes.TYPE, (heroes, context) -> PlayerHeroes.set(heroes.heroes()));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Props.TYPE, (props, context) -> {
@@ -81,6 +82,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 		dev.deadcraft.client.fx.Effects.register();
 		dev.deadcraft.client.fx.HazeFx.register();
 		MobDamage.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("deadcraft-combat.properties"));
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "marks"), (graphics, delta) -> MarkHud.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "roll"), (graphics, delta) -> RollHud.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "test_hud"), (graphics, delta) -> TestHud.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "movement"), (graphics, delta) -> HeroMovement.draw(graphics));

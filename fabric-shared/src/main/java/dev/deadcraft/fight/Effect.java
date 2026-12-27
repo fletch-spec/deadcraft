@@ -41,7 +41,13 @@ public enum Effect {
 	/** Nothing slows, stuns, silences or lifts them. */
 	UNSTOPPABLE(true),
 	/** Does more with abilities by the share; several add up. */
-	SPIRITED(true);
+	SPIRITED(true),
+	/** Heals this much, health a second; several add up. */
+	MENDING(true),
+	/** Cooldowns are that share shorter to begin with, as {@link Boost#COOLDOWN}. */
+	READY(true),
+	/** Carries something with both hands: can run and jump and parry, and nothing else. Not bad, or it could be shaken off. */
+	LADEN(true);
 
 	/** Whether it's good to have. The others come from enemies. */
 	public final boolean good;
@@ -52,6 +58,6 @@ public enum Effect {
 
 	/** An amount that isn't a share. */
 	boolean plain() {
-		return this == HASTE || this == POWER || this == FRENZY || this == SPIRITED;
+		return this == HASTE || this == POWER || this == FRENZY || this == SPIRITED || this == MENDING;
 	}
 }

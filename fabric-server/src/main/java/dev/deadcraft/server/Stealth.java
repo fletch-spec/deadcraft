@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Who can't be seen. An invisible player isn't sent to the others at all, so no changed game can show them: only to whoever is near enough
@@ -36,6 +37,13 @@ public final class Stealth {
 	/** Whether that other isn't to see them now, for whatever reason. */
 	public static boolean hides(ServerPlayer player, ServerPlayer viewer) {
 		return Night.hides(player, viewer) || unseen(player, viewer);
+	}
+
+	/** Whether a creature there sees them: the invisible only from half as near as a player does, or just after they've been hurt. */
+	static boolean seen(ServerPlayer player, Vec3 from) {
+		var since = Stealth.since.get(player.getUUID());
+		double now = HeroMoves.now();
+		return since == null || now < since + SmokeBomb.FADE || now < shown.getOrDefault(player.getUUID(), -1.0) || player.position().distanceTo(from) < NEAR / 2;
 	}
 
 	private static boolean unseen(ServerPlayer player, ServerPlayer viewer) {

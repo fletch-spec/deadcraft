@@ -76,7 +76,7 @@ final class FightHud {
 		g.text(mc.font, souls, x + WIDE - mc.font.width(souls), y - 10, SOULS, true);
 	}
 
-	private static void bar(GuiGraphicsExtractor g, int x, int y, int wide, int high, double share, double trail, int colour) {
+	static void bar(GuiGraphicsExtractor g, int x, int y, int wide, int high, double share, double trail, int colour) {
 		g.fill(x - 1, y - 1, x + wide + 1, y + high + 1, BACK);
 		int to = (int) Math.round(wide * share), lost = (int) Math.round(wide * trail);
 		if (lost > to) g.fill(x + to, y, x + lost, y + high, LOST);
@@ -151,18 +151,30 @@ final class FightHud {
 	private static final Map<Effect, String> EFFECTS = Map.ofEntries(Map.entry(Effect.SLOW, "Slowed"), Map.entry(Effect.STUN, "Stunned"), Map.entry(Effect.SILENCE, "Silenced"), Map.entry(Effect.INVISIBLE, "Invisible"),
 		Map.entry(Effect.LIFTED, "Lifted"), Map.entry(Effect.SLEEP, "Asleep"), Map.entry(Effect.UNHEALING, "Healing less"), Map.entry(Effect.WEAK, "Hurt more"), Map.entry(Effect.BULLET_WEAK, "Bullets hurt more"),
 		Map.entry(Effect.ABILITY_WEAK, "Abilities hurt more"), Map.entry(Effect.EVASION, "Evading"), Map.entry(Effect.UNSTOPPABLE, "Unstoppable"), Map.entry(Effect.LIFESTEAL, "Healing by bullets"),
-		Map.entry(Effect.FRENZY, "Shooting faster"), Map.entry(Effect.HASTE, "Faster"));
+		Map.entry(Effect.FRENZY, "Shooting faster"), Map.entry(Effect.HASTE, "Faster"), Map.entry(Effect.MENDING, "Healing"), Map.entry(Effect.READY, "Shorter cooldowns"), Map.entry(Effect.LADEN, "Carrying the Soul Urn"));
 
 	/** What's on them, over the health bar: the worst first. */
 	private static void effects(GuiGraphicsExtractor g, Minecraft mc, Fighter f) {
-		int y = g.guiHeight() - 58;
+		// Two of a kind to a line, or a few of them would reach the crosshair.
+		var lines = new java.util.ArrayList<String>();
+		var good = new java.util.ArrayList<Boolean>();
 		for (var e : Effect.values()) {
 			double left = f.has(e) ? f.left(e) : 0;
 			String name = EFFECTS.get(e);
 			if (left <= 0 || name == null) continue;
-			String text = left < 60 ? String.format("%s %.1f", name, left) : name;
-			g.text(mc.font, text, g.guiWidth() / 2 - mc.font.width(text) / 2, y, e.good ? 0xFF9FE0B0 : 0xFFFF9A7A, true);
-			y -= 10;
+			String text = e == Effect.LADEN ? name + ", " + FightKeys.melee() + " drops it" : left < 60 ? String.format("%s %.1f", name, left) : left < 600 ? String.format("%s %d:%02d", name, (int) left / 60, (int) left % 60) : name;
+			int last = lines.size() - 1;
+			if (last >= 0 && good.get(last) == e.good && !lines.get(last).contains("   ") && mc.font.width(lines.get(last) + text) < 230) lines.set(last, lines.get(last) + "   " + text);
+			else {
+				lines.add(text);
+				good.add(e.good);
+			}
+		}
+		int y = g.guiHeight() - 58;
+		for (int i = 0; i < lines.size(); i++) {
+			g.text(mc.font, lines.get(i), g.guiWidth() / 2 - mc.font.width(lines.get(i)) / 2, y, good.get(i) ? 0xFF9FE0B0 : 0xFFFF9A7A, true);
+			// Minecraft's messages stand over the first of them.
+			y -= i == 0 ? 22 : 10;
 		}
 		if (!f.has(Effect.INVISIBLE)) return;
 		int w = g.guiWidth(), h = g.guiHeight(), deep = h / 5;
@@ -200,7 +212,7 @@ final class FightHud {
 	}
 
 	/** Where something in the world is on the screen; null if it isn't. */
-	private static Vec3 onScreen(GuiGraphicsExtractor g, Minecraft mc, Vec3 at) {
+	static Vec3 onScreen(GuiGraphicsExtractor g, Minecraft mc, Vec3 at) {
 		var camera = mc.gameRenderer.mainCamera();
 		var f = camera.forwardVector();
 		if (at.subtract(camera.position()).dot(new Vec3(f.x(), f.y(), f.z())) < 0.2) return null;

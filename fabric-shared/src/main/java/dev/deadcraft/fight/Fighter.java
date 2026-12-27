@@ -21,6 +21,8 @@ public final class Fighter {
 	public static final int SHOOTING = 1, RELOADING = 2, WINDING_UP = 4, PARRYING = 8, STUNNED = 16, HIDDEN = 32, HELD_UP = 64, CASTING = 128, ASLEEP = 1 << 11;
 
 	private static final double STEP = HeroMove.STEP, LONG_AGO = -99;
+	/** What someone {@link Effect#LADEN} can't do. */
+	private static final int LADEN_KEYS = Press.FIRE | Press.RELOAD | Press.MELEE | Press.ABILITY * 15 | HeroMove.DASH_PRESSED;
 	/** While shooting and this long after, slower; and this long after, no sprint. */
 	private static final double SHOT_SLOWS = 0.3, SHOT_SLOW = 0.75, NO_SPRINT = 1;
 	/** Held this long, a melee is a heavy one. From one to the next; after a heavy one from when it sets off, by whether it hit. */
@@ -121,10 +123,12 @@ public final class Fighter {
 		double t = time();
 		on.removeIf(e -> e.until <= t);
 		boolean helpless = helpless();
-		int keys = h.held || helpless ? 0 : press.pressed(), pressed = keys & ~before;
+		boolean laden = has(Effect.LADEN);
+		int free = laden ? press.pressed() & ~LADEN_KEYS : press.pressed();
+		int keys = h.held || helpless ? 0 : free, pressed = keys & ~before;
 		before = press.pressed();
 
-		if (helpless) {
+		if (helpless || laden) {
 			burst = 0;
 			if (melee != Melee.NONE) endMelee(h);
 			aiming = -1;
@@ -162,7 +166,7 @@ public final class Fighter {
 			if (slots[i].began > LONG_AGO) h.pace *= skills[i].pace(this);
 			if (casting(i)) skills[i].step(this, h, press, t - slots[i].cast);
 		}
-		h.step(STEP, HeroMove.keys(press.yaw(), helpless ? 0 : press.pressed()), solids);
+		h.step(STEP, HeroMove.keys(press.yaw(), helpless ? 0 : free), solids);
 		for (int i = 0; i < 4; i++) if (casting(i)) skills[i].moved(this, h, press, t - slots[i].cast);
 	}
 
@@ -555,7 +559,7 @@ public final class Fighter {
 	public double boost(Boost b) {
 		double more = boosts[b.ordinal()];
 		for (int i = 0; i < 4; i++) if (skills[i] != null && tier(i) >= 0) more += skills[i].boost(this, b);
-		return more;
+		return b == Boost.MORE_REGEN ? more + sum(Effect.MENDING) : b == Boost.COOLDOWN ? more + sum(Effect.READY) : more;
 	}
 
 	/** What items add. */
