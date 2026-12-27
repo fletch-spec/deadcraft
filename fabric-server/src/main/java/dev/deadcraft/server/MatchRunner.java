@@ -59,6 +59,7 @@ public final class MatchRunner {
 	private final Set<UUID> flying = new HashSet<>();
 	private final Props props;
 	private final Rolls rolls;
+	private final MapLife life;
 	/** Chests of Deadlock items, and fists; or machines and statues, and Minecraft's weapons. Everyone is a hero in both. */
 	private boolean heroesOn;
 	private int started;
@@ -76,6 +77,7 @@ public final class MatchRunner {
 		bar.setVisible(false);
 		props = new Props(arena, random);
 		rolls = new Rolls(random);
+		life = new MapLife(this, arena, random);
 		props.practice();
 	}
 
@@ -96,6 +98,10 @@ public final class MatchRunner {
 
 	Rolls rolls() {
 		return rolls;
+	}
+
+	MapLife life() {
+		return life;
 	}
 
 	/** Their client has just said it can hear us. */
@@ -150,6 +156,7 @@ public final class MatchRunner {
 
 	/** Drops the match and everything on screen; for a new arena or the server stopping. */
 	void close() {
+		life.clear();
 		props.close();
 		bar.removeAllPlayers();
 	}
@@ -403,6 +410,7 @@ public final class MatchRunner {
 		int now = server.getTickCount();
 		props.tick(online, now, match.phase() == Phase.LOBBY);
 		rolls.tick(online, now);
+		life.tick(sinceGo());
 		landing.entrySet().removeIf(e -> {
 			var player = server.getPlayerList().getPlayer(e.getKey());
 			if (player == null || now - started > LANDING) return true;
@@ -434,6 +442,7 @@ public final class MatchRunner {
 				sound(SoundEvents.NOTE_BLOCK_PLING.value(), 2);
 				started = server.getTickCount();
 				launch();
+				life.start();
 				if (!heroesOn) for (UUID id : match.alive()) {
 					var player = server.getPlayerList().getPlayer(id);
 					if (player != null) player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SNOWBALL, Gear.SNOWBALLS));
@@ -466,6 +475,7 @@ public final class MatchRunner {
 				sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 1);
 			}
 			case Event.Ended e -> {
+				life.clear();
 				if (e.winner() != null) lastWinner = name(e.winner());
 				String result = e.winner() != null ? name(e.winner()) + " wins!" : names.size() > 1 ? "A draw!" : "Match over";
 				title(Component.literal(result).withStyle(ChatFormatting.GOLD));
@@ -499,6 +509,7 @@ public final class MatchRunner {
 	}
 
 	private void reset() {
+		life.clear();
 		pedestals.clear();
 		rolls.clear(server.getPlayerList().getPlayers());
 		props.clear();
@@ -521,7 +532,7 @@ public final class MatchRunner {
 
 	// ---- what players see and hear ----
 
-	private void say(Component text) {
+	void say(Component text) {
 		server.getPlayerList().broadcastSystemMessage(text, false);
 	}
 
@@ -530,7 +541,7 @@ public final class MatchRunner {
 		server.getPlayerList().broadcastAll(new ClientboundSetTitleTextPacket(text));
 	}
 
-	private void sound(SoundEvent sound, float pitch) {
+	void sound(SoundEvent sound, float pitch) {
 		for (ServerPlayer p : server.getPlayerList().getPlayers()) p.level().playSound(null, p.getX(), p.getY(), p.getZ(), sound, SoundSource.MASTER, 0.6f, pitch);
 	}
 
