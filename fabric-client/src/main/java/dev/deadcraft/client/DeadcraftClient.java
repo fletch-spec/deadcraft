@@ -81,6 +81,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 		dev.deadcraft.client.fx.Effects.register();
 		dev.deadcraft.client.fx.HazeFx.register();
 		dev.deadcraft.client.fx.AbramsFx.register();
+		dev.deadcraft.client.fx.InfernusFx.register();
 		MobDamage.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("deadcraft-combat.properties"));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "roll"), (graphics, delta) -> RollHud.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "test_hud"), (graphics, delta) -> TestHud.draw(graphics));

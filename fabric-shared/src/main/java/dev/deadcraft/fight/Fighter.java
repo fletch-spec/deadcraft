@@ -269,7 +269,7 @@ public final class Fighter {
 		boolean held = (keys & Press.MELEE) != 0;
 		switch (melee) {
 			case NONE -> {
-				if (!held && t - wanted > WANTED || t < nextMelee || busy(h) || h.mode == HeroMove.Mode.DASH || h.mode == HeroMove.Mode.AIR_DASH) return;
+				if (!held && t - wanted > WANTED || t < nextMelee || busy(h) || !punches() || h.mode == HeroMove.Mode.DASH || h.mode == HeroMove.Mode.AIR_DASH) return;
 				melee = Melee.WIND_UP;
 				wanted = LONG_AGO;
 				began = t;
@@ -307,6 +307,11 @@ public final class Fighter {
 				if (t - began >= (heavy ? HEAVY_REST : LIGHT_REST)) melee = Melee.NONE;
 			}
 		}
+	}
+
+	private boolean punches() {
+		for (int i = 0; i < 4; i++) if (casting(i) && !skills[i].punches()) return false;
+		return true;
 	}
 
 	private void lunge(HeroMove h, Near near, double t) {

@@ -93,7 +93,7 @@ public final class PlayAbilities implements ClientModInitializer {
 		key.setDown(now >= 0 && now < (skill.passive() ? 45 : skill.aims() ? 10 : 2));
 		if (FIRE >= 0 && !skill.passive()) mc.options.keyAttack.setDown(now >= FIRE && now < FIRE + 3);
 		// At what's below, by then: he's in the air.
-		if (now == FIRE - 3) mc.player.setXRot(85);
+		if (FIRE >= 0 && now == FIRE - 3) mc.player.setXRot(85);
 		for (int i = 0; i < WHEN.length; i++) if (now == WHEN[i]) shot(mc, HERO + "-" + (slot + 1) + "-" + (i + 1));
 		if (now == 85) LOG.info("PLAY {} {}: {} dealt, again in {} s", slot + 1, skill.name, Math.round(Fights.dealt - dealt), String.format("%.1f", f.castIn(slot)));
 	}

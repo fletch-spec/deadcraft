@@ -81,6 +81,11 @@ public abstract class Skill {
 		return true;
 	}
 
+	/** Whether they can punch while it goes on, if it leaves their {@link #hands} free. */
+	public boolean punches() {
+		return true;
+	}
+
 	/** Whether it goes by where they aim all the while, not only when it begins. Its key can't be pressed {@link #again} then. */
 	public boolean follows() {
 		return false;
@@ -129,6 +134,7 @@ public abstract class Skill {
 		return switch (hero) {
 			case "haze" -> HazeSkills.ALL;
 			case "atlas" -> AbramsSkills.ALL;
+			case "inferno" -> InfernusSkills.ALL;
 			default -> NONE;
 		};
 	}
@@ -143,6 +149,7 @@ public abstract class Skill {
 		return switch (hero) {
 			case "haze" -> new int[] {0, 0, 1, 1, 2, 2, 2, 3, 3, 0, 2, 3, 1, 0, 3, 1};
 			case "atlas" -> new int[] {0, 0, 1, 1, 2, 0, 2, 3, 1, 0, 3, 2, 3, 1, 2, 3};
+			case "inferno" -> new int[] {0, 0, 1, 0, 2, 2, 2, 3, 1, 0, 3, 1, 2, 3, 1, 3};
 			default -> new int[] {0, 0, 1, 1, 2, 2, 0, 3, 3, 1, 2, 3, 0, 1, 2, 3};
 		};
 	}
