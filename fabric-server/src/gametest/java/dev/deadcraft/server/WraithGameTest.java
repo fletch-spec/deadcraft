@@ -194,7 +194,7 @@ final class WraithGameTest extends SpellGameTest {
 			check(did.isEmpty(), "unhurt so far");
 			lookAt = a.position().add(0, 0, -20);
 			x = b.getZ();
-		}).thenIdle(20).thenExecute(() -> {
+		}).thenIdle(24).thenExecute(() -> {
 			about(dealt(Combat.Kind.ABILITY), 100 + spirit(), 0.001, "slammed");
 			about(x - b.getZ(), 13 * 39.37 / B, 0.1, "blocks thrown, where she looks now");
 			check(b.getY() < middle.getY() + 1.5 && test.getLevel().noCollision(b), "on the floor");
@@ -222,7 +222,7 @@ final class WraithGameTest extends SpellGameTest {
 		play.thenExecute(() -> place(souls(3, 3), 5, 9.5)).thenIdle(5).thenExecute(() -> cast(3)).thenIdle(26).thenExecute(() -> {
 			check(fighter(b).has(Effect.LIFTED) && fighter(c).has(Effect.LIFTED), "both of them, 16 metres");
 			x = b.getX();
-		}).thenIdle(20).thenExecute(() -> {
+		}).thenIdle(24).thenExecute(() -> {
 			about(did.getFirst().amount(), 200 + spirit(), 0.001, "slammed with every upgrade");
 			about(did.size(), 2, 0, "once each");
 			about(b.getX() - x, 19 * 39.37 / B, 0.1, "blocks thrown, further");
