@@ -81,6 +81,12 @@ class CityWalkTest {
 				}
 			}
 		}
+		for (var chest : l.chests()) {
+			var at = chest.pos();
+			int sides = 0;
+			for (int[] s : new int[][] {{0, -1}, {1, 0}, {0, 1}, {-1, 0}}) if (paths.floor(at.x() + s[0] + 0.5, at.y(), at.z() + s[1] + 0.5, 0.1)) sides++;
+			if (sides < 2 || city.block(at.x(), at.y() + 1, at.z()) != null || city.block(at.x(), at.y() + 2, at.z()) != null || !paths.floor(at.x() + 0.5, at.y() + 1, at.z() + 0.5, 0.2)) wrong.add("no room for " + chest + ", " + sides + " sides, on " + city.block(at.x(), at.y() - 1, at.z()));
+		}
 		wrong.stream().limit(60).forEach(System.out::println);
 		assertEquals(0, wrong.size());
 		for (int i = 0; i < 6; i++) for (int j = 0; j < i; j++) {

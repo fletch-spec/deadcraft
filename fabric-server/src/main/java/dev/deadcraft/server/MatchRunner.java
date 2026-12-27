@@ -235,6 +235,7 @@ public final class MatchRunner {
 
 	/** Starts with whoever is here, those who said they're ready first; past six, the rest watch. Returns why not, or null. */
 	public String start() {
+		if (CityBuilding.on()) return CityBuilding.progress();
 		List<ServerPlayer> players = new ArrayList<>(server.getPlayerList().getPlayers());
 		players.sort(java.util.Comparator.comparing(p -> !ready.contains(p.getUUID())));
 		List<ServerPlayer> playing = players.subList(0, Math.min(players.size(), Match.MAX_PLAYERS));

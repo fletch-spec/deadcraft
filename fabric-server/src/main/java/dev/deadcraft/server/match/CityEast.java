@@ -57,8 +57,8 @@ final class CityEast {
 		c.place("urn", 140, 0, -57);
 		c.place("urn", 92, 0, 152);
 		c.place("dropoff", 98, 0, -112, "name", "Crane Quay");
-		c.machine(126, 3, -92);
-		c.machine(151, 0, -104);
+		c.machine(126, 3, -108);
+		c.machine(164, 1, -60);
 		c.machine(76, 0, 112);
 	}
 

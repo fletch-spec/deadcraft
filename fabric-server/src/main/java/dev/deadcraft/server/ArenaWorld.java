@@ -1,5 +1,6 @@
 package dev.deadcraft.server;
 
+import dev.deadcraft.server.match.City;
 import dev.deadcraft.server.match.Islands;
 import dev.deadcraft.server.match.Layout;
 import dev.deadcraft.server.match.Loot;
@@ -33,18 +34,22 @@ import net.minecraft.world.phys.AABB;
 
 /**
  * The arena as it stands in the overworld: the test arena, where a small file in the world folder says it was built,
- * or a match world, with {@link Layout#FILE} in its folder: the islands, or the map it came with. Without either file this mod leaves the world and its
+ * or a match world, with {@link Layout#FILE} in its folder: the city, the islands, or the map it came with. Without either file this mod leaves the world and its
  * players alone.
  */
 public final class ArenaWorld {
-	private static final String FILE = "deadcraft-arena.properties", ISLANDS_FILE = "deadcraft-islands.properties";
+	private static final String FILE = "deadcraft-arena.properties", ISLANDS_FILE = "deadcraft-islands.properties", CITY_FILE = "deadcraft-city.properties";
 	/** Clouds are at 192: these hang just above them. */
 	private static final int ISLANDS_AWAY = 4096, ISLANDS_Y = 214, ISLANDS_TRIES = 4;
+	/** As far away again as the islands are from everything. */
+	private static final BlockPos CITY = new BlockPos(ISLANDS_AWAY, ISLANDS_Y, ISLANDS_AWAY);
 
 	private final ServerLevel level;
 	private final BlockPos origin;
 	private final Layout arena;
 	private final boolean built;
+	/** The city, when some of it is there already: what stands where it goes is its own. */
+	private boolean stands;
 
 	private ArenaWorld(ServerLevel level, BlockPos origin, Layout arena, boolean built) {
 		this.built = built;
@@ -84,20 +89,83 @@ public final class ArenaWorld {
 		return server.getWorldPath(LevelResource.ROOT).resolve(FILE);
 	}
 
-	/** The map chosen last. With none chosen: the islands in a match world, the test arena where that was built, and otherwise null. */
+	/** The map chosen last. With none chosen: the city in a match world, the test arena where that was built, and otherwise null. */
 	static ArenaWorld load(MinecraftServer server) {
 		var islands = read(server.getWorldPath(LevelResource.ROOT).resolve(ISLANDS_FILE));
-		if (islands != null && "true".equals(islands.getProperty("chosen"))) {
-			var world = islands(server, islands);
-			if (world != null) return world;
-		} else if (islands == null && isMatchWorld(server)) {
-			try {
-				return islands(server);
-			} catch (CantBuild e) {
-				DhgServer.LOG.warn("Deadcraft: {} Using the map this world came with.", e.getMessage());
-			}
+		var city = read(server.getWorldPath(LevelResource.ROOT).resolve(CITY_FILE));
+		if (chosen(city) || city == null && islands == null && isMatchWorld(server)) return city(server);
+		return chosen(islands) ? islands(server, islands) : own(server);
+	}
+
+	private static boolean chosen(Properties p) {
+		return p != null && "true".equals(p.getProperty("chosen"));
+	}
+
+	/**
+	 * The city, to wait in at once while the rest goes up ({@link CityBuilding}): its lobby is finished when this returns. For when the world opens;
+	 * that takes a second or two.
+	 */
+	private static ArenaWorld city(MinecraftServer server) {
+		var city = new City();
+		var world = cityAt(server, city);
+		boolean finished = world.standing();
+		if (!finished) {
+			var states = new States();
+			// The lobby is all there is north of the border.
+			int edge = (int) (world.arena.borderZ() - world.arena.borderSize() / 2);
+			TestArena.Pos from = world.arena.from();
+			world.stands = true;
+			world.startedCity();
+			for (int x = -16; x < 16; x++) for (int z = from.z(); z < edge; z++) world.column(city, states, world.origin.getX() + x, world.origin.getZ() + z);
 		}
-		return own(server);
+		CityBuilding.begin(world, finished ? null : city, problem -> {
+			if (!finished && problem == null) world.finishedCity();
+		});
+		return world;
+	}
+
+	/**
+	 * Builds the city if it isn't there, or loads it, while the game goes on where it is; {@code done} gets it, or why not. It's the map from then on.
+	 */
+	static void city(MinecraftServer server, java.util.function.BiConsumer<ArenaWorld, String> done) {
+		CityBuilding.draw(server, city -> {
+			var world = cityAt(server, city);
+			CityBuilding.begin(world, world.standing() ? null : city, problem -> {
+				if (problem == null) world.finishedCity();
+				done.accept(world, problem);
+			});
+		});
+	}
+
+	private static ArenaWorld cityAt(MinecraftServer server, City city) {
+		var p = read(server.getWorldPath(LevelResource.ROOT).resolve(CITY_FILE));
+		var world = new ArenaWorld(server.overworld(), p == null ? CITY : origin(p), city.layout(), true);
+		world.stands = p != null;
+		return world;
+	}
+
+	/** Whether this version of it is all there. */
+	private boolean standing() {
+		var p = read(folder().resolve(CITY_FILE));
+		return p != null && ("" + City.VERSION).equals(p.getProperty("version"));
+	}
+
+	boolean standsHere() {
+		return stands;
+	}
+
+	/** Notes where it is before the first block, so a server that stops halfway goes on with it. */
+	void startedCity() {
+		var p = read(folder().resolve(CITY_FILE));
+		write(folder().resolve(CITY_FILE), origin, Map.of("version", "0", "chosen", p == null ? "" + isMatchWorld(level.getServer()) : p.getProperty("chosen", "false")));
+	}
+
+	private void finishedCity() {
+		write(folder().resolve(CITY_FILE), origin, Map.of("version", "" + City.VERSION, "chosen", "true"));
+	}
+
+	boolean isCity() {
+		return arena.name().equals(City.NAME);
 	}
 
 	/** Made for matches by Setup. */
@@ -178,6 +246,7 @@ public final class ArenaWorld {
 			world.put(plan);
 		}
 		write(file, world.origin, Map.of("version", "" + Islands.VERSION, "chosen", "true"));
+		forget(server, CITY_FILE);
 		return world;
 	}
 
@@ -189,8 +258,13 @@ public final class ArenaWorld {
 	}
 
 	/** Goes back to {@link #own} from the next time the world opens. */
-	static void forgetIslandsChoice(MinecraftServer server) {
-		Path file = server.getWorldPath(LevelResource.ROOT).resolve(ISLANDS_FILE);
+	static void chooseOwn(MinecraftServer server) {
+		forget(server, ISLANDS_FILE);
+		forget(server, CITY_FILE);
+	}
+
+	private static void forget(MinecraftServer server, String map) {
+		Path file = server.getWorldPath(LevelResource.ROOT).resolve(map);
 		var p = read(file);
 		if (p != null) write(file, origin(p), Map.of("version", p.getProperty("version", "0"), "chosen", "false"));
 	}
@@ -211,9 +285,17 @@ public final class ArenaWorld {
 	/** Its blocks, and air wherever it has none. */
 	private void put(Plan plan) {
 		var states = new States();
-		var at = new BlockPos.MutableBlockPos();
 		TestArena.Pos from = arena.from(), to = arena.to();
-		for (int x = from.x(); x < to.x(); x++) for (int z = from.z(); z < to.z(); z++) for (int y = from.y(); y < to.y(); y++) {
+		for (int x = from.x(); x < to.x(); x++) for (int z = from.z(); z < to.z(); z++) column(plan, states, origin.getX() + x, origin.getZ() + z);
+	}
+
+	/** One column of it, at that place in the world; nothing if it's outside its box. */
+	void column(Plan plan, States states, int wx, int wz) {
+		TestArena.Pos from = arena.from(), to = arena.to();
+		int x = wx - origin.getX(), z = wz - origin.getZ();
+		if (x < from.x() || x >= to.x() || z < from.z() || z >= to.z()) return;
+		var at = new BlockPos.MutableBlockPos();
+		for (int y = from.y(); y < to.y(); y++) {
 			var state = states.of(plan.block(x, y, z));
 			at.setWithOffset(origin, x, y, z);
 			if (level.getBlockState(at) == state) continue;
@@ -289,7 +371,7 @@ public final class ArenaWorld {
 	}
 
 	/** What a plan's words mean, each read once. */
-	private static final class States {
+	static final class States {
 		private final Map<String, BlockState> known = new HashMap<>();
 
 		BlockState of(String block) {
@@ -359,6 +441,8 @@ public final class ArenaWorld {
 	}
 
 	void emptyChests() {
+		// Those of a city that's being built are new, and most of its chunks aren't there yet.
+		if (isCity() && CityBuilding.on()) return;
 		for (var chest : arena.chests()) if (level.getBlockEntity(at(chest.pos())) instanceof BaseContainerBlockEntity box) box.clearContent();
 	}
 

@@ -84,8 +84,8 @@ final class CityWest {
 		c.place("urn", -154, hill(-154, 104) / 2, 104);
 		c.place("urn", -124, 0, -57);
 		c.place("dropoff", -90, 0, 14, "name", "Drowned Steps");
-		c.machine(-101, 2, -101);
-		c.machine(-150, 8, 151);
+		c.machine(-101, 0, -101);
+		c.machine(-150, 4, 150);
 	}
 
 	private static void theatre(City c) {
