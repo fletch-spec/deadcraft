@@ -208,13 +208,6 @@ final class FightGameTest {
 		check(did == 150 && near(before - Combat.health(b), 150, 0.01), "weaker: " + did);
 		Combat.item(b, dev.deadcraft.server.match.Loot.ITEMS.getFirst());
 		check(java.util.stream.IntStream.range(0, 36).anyMatch(i -> DeadlockItems.idOf(b.getInventory().getItem(i)).equals("upgrade_clip_size")), "given an item");
-		var cast = new ArrayList<Fighter>();
-		Combat.casts("atlas", (by, fighter, press) -> cast.add(fighter));
-		HeroMoves.fighter(b).skills[0] = () -> 10;
-		HeroMoves.drive(b, 3, List.of(), r -> new Press(90, Press.ABILITY));
-		check(cast.size() == 1 && near(HeroMoves.fighter(b).castIn(0), 10, 0.1), "cast once, and not again yet");
-		Combat.casts("atlas");
-		HeroMoves.fighter(b).skills[0] = null;
 		check(Combat.damage(b, new Combat.Blow(a, 5000, Combat.Kind.BULLET, true, b.position(), a.position())) > 0 && b.isSpectator(), "and that's the end of them");
 		check(near(Combat.most(b), 760, 0), "souls are gone with them");
 	}

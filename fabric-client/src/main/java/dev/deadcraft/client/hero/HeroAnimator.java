@@ -18,22 +18,28 @@ public final class HeroAnimator {
 	 * where the camera looks, degrees, positive down; {@code buttons} what the player holds (Deadlock's
 	 * InputButton bits); {@code channeling} whether a signature ability is channelling; {@code abilitiesReady}
 	 * bit n: signature ability n+1 would cast if pressed; {@code reload} how far through the weapon's reload
-	 * (0 to 1, NaN if reloading but unknown how far; negative when not reloading).
+	 * (0 to 1, NaN if reloading but unknown how far; negative when not reloading); {@code casting} bit n: signature ability
+	 * n+1 is going on, or -1 if there's nobody to say so.
 	 */
 	public record Input(double forward, double right, double up, boolean grounded, float eyeHeight, float hullHeight, Wall wall,
-		float pitch, long buttons, boolean channeling, int abilitiesReady, float reload) {
+		float pitch, long buttons, boolean channeling, int abilitiesReady, float reload, int casting) {
 		public Input(double forward, double right, double up, boolean grounded, float eyeHeight, float hullHeight, Wall wall) {
-			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, 0, 0, false, 0xF, -1);
+			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, 0, 0, false, 0xF, -1, -1);
 		}
 
 		public Input(double forward, double right, double up, boolean grounded, float eyeHeight, float hullHeight, Wall wall,
 			float pitch, long buttons, boolean channeling) {
-			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, pitch, buttons, channeling, 0xF, -1);
+			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, pitch, buttons, channeling, 0xF, -1, -1);
 		}
 
 		public Input(double forward, double right, double up, boolean grounded, float eyeHeight, float hullHeight, Wall wall,
 			float pitch, long buttons, boolean channeling, int abilitiesReady) {
-			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, pitch, buttons, channeling, abilitiesReady, -1);
+			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, pitch, buttons, channeling, abilitiesReady, -1, -1);
+		}
+
+		public Input(double forward, double right, double up, boolean grounded, float eyeHeight, float hullHeight, Wall wall,
+			float pitch, long buttons, boolean channeling, int abilitiesReady, float reload) {
+			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, pitch, buttons, channeling, abilitiesReady, reload, -1);
 		}
 
 		boolean reloading() {
@@ -910,6 +916,7 @@ public final class HeroAnimator {
 
 	/** Whether a held ability has just ended. */
 	private boolean holdOver(HeroData.Ability held, Input in) {
+		if (in.casting() >= 0) return (in.casting() & 1 << heldSlot) == 0 && actionTime > 0.1f;
 		float sinceCast = holdCastAt < 0 ? -1 : actionTime - holdCastAt;
 		return switch (held.until()) {
 			// When the channel ends, or at once on a quick release: the cast came and no channel followed.

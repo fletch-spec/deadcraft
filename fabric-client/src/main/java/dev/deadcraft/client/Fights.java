@@ -7,6 +7,7 @@ import dev.deadcraft.fight.Arms;
 import dev.deadcraft.fight.Fighter;
 import dev.deadcraft.fight.Press;
 import dev.deadcraft.fight.Shots;
+import dev.deadcraft.fight.Skill;
 import dev.deadcraft.fight.Shots.Point;
 import dev.deadcraft.move.BlockSolids;
 import dev.deadcraft.move.HeroMove;
@@ -63,6 +64,7 @@ public final class Fights {
 		harms.clear();
 		flying.clear();
 		bounced.clear();
+		Shows.clear();
 	}
 
 	static void vitals(Payloads.Vitals v) {
@@ -120,7 +122,7 @@ public final class Fights {
 		int h = fighter.happened;
 		if (h == 0) return;
 		var mc = Minecraft.getInstance();
-		animate(h, (name) -> HeroRenderer.ability(name, Double.NaN), HeroRenderer::shot);
+		animate(fighter.arms.hero(), h, (name) -> HeroRenderer.ability(name, Double.NaN), HeroRenderer::shot);
 		double now = now();
 		MoveSounds.MINE.fight(h, now - lastShot > 0.5, hero.grounded);
 		if ((h & Fighter.FIRED) == 0) return;
@@ -146,7 +148,9 @@ public final class Fights {
 	}
 
 	/** What the hero's body does for it. */
-	static void animate(int happened, Animation to, Runnable shot) {
+	static void animate(String hero, int happened, Animation to, Runnable shot) {
+		var skills = Skill.of(hero);
+		for (int i = 0; i < 4; i++) if ((happened & Fighter.BEGAN << i) != 0 && skills[i] != null) to.play(skills[i].id);
 		if ((happened & Fighter.FIRED) != 0) shot.run();
 		if ((happened & Fighter.SWUNG) != 0) to.play("melee_light");
 		if ((happened & Fighter.HITS_HEAVY) != 0) to.play("melee_heavy");

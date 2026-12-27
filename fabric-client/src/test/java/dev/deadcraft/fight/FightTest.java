@@ -256,16 +256,82 @@ class FightTest {
 		g.fighter.boost(Boost.MAGAZINE, 0.5);
 		g.play(3, n -> Press.FIRE | HeroMove.AHEAD);
 		g.play(0.7, n -> Press.MELEE | HeroMove.AHEAD);
-		var back = new Fighter("gigawatt", 5);
-		back.state(g.fighter.state());
-		assertArrayEquals(g.fighter.state(), back.state());
+		same(g.fighter, new Fighter("gigawatt", 5), 0.3, 0.25);
+		var h = new Ground("haze");
+		h.fighter.level(Arms.LEVEL_MOST);
+		h.play(1.3, n -> n == 0 ? Press.ABILITY << 1 : n == 40 ? Press.ABILITY << 3 : 0);
+		assertTrue(h.fighter.casting(3) && h.fighter.castIn(1) > 0);
+		same(h.fighter, new Fighter("haze", 5), -1, -1);
+	}
+
+	private static void same(Fighter one, Fighter back, double first, double second) throws ReflectiveOperationException {
+		back.state(one.state());
+		assertArrayEquals(one.state(), back.state());
 		for (var f : Fighter.class.getDeclaredFields()) {
 			if (Modifier.isStatic(f.getModifiers()) || f.getName().equals("happened") || f.getName().equals("arms") || f.getName().equals("skills")) continue;
 			f.setAccessible(true);
-			Object a = f.get(g.fighter), b = f.get(back);
+			Object a = f.get(one), b = f.get(back);
 			if (a instanceof double[] d) assertArrayEquals(d, (double[]) b, f.getName());
+			else if (a instanceof int[] n) assertArrayEquals(n, (int[]) b, f.getName());
+			else if (a instanceof Object[] slots) {
+				for (int i = 0; i < slots.length; i++) for (var in : slots[i].getClass().getDeclaredFields()) {
+					in.setAccessible(true);
+					Object x = in.get(slots[i]), y = in.get(((Object[]) b)[i]);
+					if (x instanceof double[] d) assertArrayEquals(d, (double[]) y, in.getName());
+					else assertEquals(x, y, in.getName());
+				}
+			}
 			else assertEquals(a, b, f.getName());
 		}
-		assertEquals(2, Arrays.stream(back.state()).filter(d -> d == 0.3 || d == 0.25).count());
+		if (first > 0) assertEquals(2, Arrays.stream(back.state()).filter(d -> d == first || d == second).count());
+	}
+
+	/** Every ability there is, with every upgrade: it takes effect after its delay, once for a press, and comes back when it should. */
+	@Test
+	void abilitiesTakeEffectAndComeBack() {
+		for (String name : HEROES) for (int i = 0; i < 4; i++) {
+			var g = new Ground(name);
+			var f = g.fighter;
+			f.level(Arms.LEVEL_MOST);
+			var skill = f.skills[i];
+			if (skill == null || skill.passive()) continue;
+			int key = Press.ABILITY << i, slot = i;
+			var cast = new ArrayList<Double>();
+			double due = Double.NaN;
+			for (int n = 0; n < 64 * 6; n++) {
+				// Let go of once: some are held to aim.
+				int now = n;
+				g.play(1 / 64.0, k -> now < 20 ? key : 0);
+				if ((f.happened & Fighter.CAST << slot) != 0) {
+					cast.add(g.step / 64.0);
+					due = f.castIn(slot);
+				}
+			}
+			assertEquals(1, cast.size(), name + " " + skill.name);
+			assertEquals((skill.aims() ? 20 / 64.0 : 0) + skill.delay(f), cast.getFirst(), 0.04, name + " " + skill.name);
+			assertTrue(due > 0 || f.castIn(slot) > 0 || f.casting(slot), name + " " + skill.name + " could be used again at once");
+		}
+	}
+
+	@Test
+	void sixteenLevelsBringFourAbilitiesAndTwelveUpgrades() {
+		int[] first = {1, 3, 5, 8};
+		for (String name : HEROES) {
+			var f = new Fighter(name, 0);
+			var had = new int[] {-1, -1, -1, -1};
+			for (int level = 1; level <= Arms.LEVEL_MOST; level++) {
+				f.level(level);
+				int more = 0, news = 0;
+				for (int i = 0; i < 4; i++) {
+					more += f.tier(i) - had[i];
+					if (had[i] < 0 && f.tier(i) >= 0) news++;
+					had[i] = f.tier(i);
+				}
+				assertEquals(1, more, name + " at level " + level);
+				int at = level;
+				assertEquals(Arrays.stream(first).anyMatch(l -> l == at) ? 1 : 0, news, name + " at level " + level);
+			}
+			assertArrayEquals(new int[] {3, 3, 3, 3}, had, name);
+		}
 	}
 }

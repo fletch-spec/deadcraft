@@ -12,9 +12,13 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
 
-/** The keys to fight with, as in Deadlock: the attack button shoots, R reloads, Q is melee (held: a heavy one), F parries. */
+/**
+ * The keys to fight with, as in Deadlock: the attack button shoots, R reloads, Q is melee (held: a heavy one), F parries, 1 to 4 are the abilities. While
+ * those are the hero's, the hotbar has the wheel and the other numbers.
+ */
 public final class FightKeys {
 	private static final KeyMapping RELOAD = key("reload", InputConstants.KEY_R), MELEE = key("melee", InputConstants.KEY_Q), PARRY = key("parry", InputConstants.KEY_F);
+	private static final KeyMapping[] ABILITIES = {key("ability1", InputConstants.KEY_1), key("ability2", InputConstants.KEY_2), key("ability3", InputConstants.KEY_3), key("ability4", InputConstants.KEY_4)};
 	private static final Path KEYS_SET = FabricLoader.getInstance().getConfigDir().resolve("deadcraft-fight-keys-set");
 	/** Pressed since the last step, though it may be up again. */
 	private static int tapped;
@@ -27,6 +31,7 @@ public final class FightKeys {
 
 	static void register() {
 		for (var k : new KeyMapping[] {RELOAD, MELEE, PARRY}) KeyMappingHelper.registerKeyMapping(k);
+		for (var k : ABILITIES) KeyMappingHelper.registerKeyMapping(k);
 		ClientLifecycleEvents.CLIENT_STARTED.register(FightKeys::free);
 	}
 
@@ -58,6 +63,17 @@ public final class FightKeys {
 		return name(PARRY);
 	}
 
+	static String ability(int slot) {
+		return name(ABILITIES[slot]);
+	}
+
+	/** Before Minecraft reads its keys: those that cast don't change what's held. */
+	static void hotbar(Minecraft mc) {
+		if (!HeroMovement.fighting() || RollHud.picking() || mc.gui.screen() != null) return;
+		for (var slot : mc.options.keyHotbarSlots) for (var k : ABILITIES)
+			if (slot.same(k)) while (slot.consumeClick()) ;
+	}
+
 	private static String name(KeyMapping key) {
 		return key.getTranslatedKeyMessage().getString();
 	}
@@ -75,6 +91,11 @@ public final class FightKeys {
 		boolean here = mc.gui.screen() == null;
 		int held = 0;
 		held |= bit(RELOAD, Press.RELOAD) | bit(MELEE, Press.MELEE) | bit(PARRY, Press.PARRY);
+		for (int i = 0; i < 4; i++) {
+			int bit = bit(ABILITIES[i], Press.ABILITY << i);
+			if (RollHud.picking()) tapped &= ~(Press.ABILITY << i);
+			else held |= bit;
+		}
 		boolean attack = mc.options.keyAttack.isDown();
 		if (gun()) {
 			while (mc.options.keyAttack.consumeClick()) tapped |= Press.FIRE;

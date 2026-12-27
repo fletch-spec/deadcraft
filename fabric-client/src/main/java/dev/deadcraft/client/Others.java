@@ -150,7 +150,7 @@ public final class Others {
 		if (o == null) return;
 		double a = Math.toRadians(o.playback.yaw);
 		for (var s : o.started) MoveAnimation.start(s.sight.happened(), s.sight.vx(), s.sight.vz(), Math.cos(s.sight.dash()), Math.sin(s.sight.dash()), s.sight.climb(), -Math.sin(a), Math.cos(a), to);
-		for (var s : o.started) Fights.animate(s.sight.act().happened(), name -> to.play(name, null, Double.NaN), shot);
+		for (var s : o.started) Fights.animate(PlayerHeroes.heroOf(p.getUUID()), s.sight.act().happened(), name -> to.play(name, null, Double.NaN), shot);
 		o.started.clear();
 	}
 

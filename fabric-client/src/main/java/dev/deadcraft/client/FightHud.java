@@ -1,19 +1,23 @@
 package dev.deadcraft.client;
 
+import dev.deadcraft.client.hero.AbilityArt;
 import dev.deadcraft.fight.Arms;
+import dev.deadcraft.fight.Effect;
 import dev.deadcraft.fight.Fighter;
 import dev.deadcraft.net.Payloads;
+import java.util.Map;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 /** A hero's screen: health, level and souls where Minecraft has hearts and experience; ammunition and abilities; what hits and what hurts. */
 final class FightHud {
-	private static final int BACK = 0xA0101318, WHITE = 0xFFFFFFFF, DIM = 0xFF8A9099, HEALTH = 0xFF58D68A, HURT = 0xFFE8503A, LOST = 0xFFFFFFFF, SOULS = 0xFF7FE8D8, HEAD = 0xFFFFC23C, FOE = 0xFFE05A4A;
+	private static final int BACK = 0xA0101318, WHITE = 0xFFFFFFFF, DIM = 0xFF8A9099, HEALTH = 0xFF58D68A, HURT = 0xFFE8503A, LOST = 0xFFFFFFFF, SOULS = 0xFF7FE8D8, HEAD = 0xFFFFC23C, FOE = 0xFFE05A4A, BARRIER = 0xFFE8F4FF;
 	private static final int WIDE = 182, HIGH = 9, SLOT = 18;
 	/** What the bar still shows of what was just lost, as a share, and when it was last drawn. */
 	private static double trail = 1, drawnAt;
@@ -51,7 +55,10 @@ final class FightHud {
 		harms(g, mc);
 		cross(g);
 		var fighter = HeroMovement.fighter();
-		if (fighter != null) hands(g, mc, fighter);
+		if (fighter != null) {
+			hands(g, mc, fighter);
+			effects(g, mc, fighter);
+		}
 	}
 
 	private static void health(GuiGraphicsExtractor g, Minecraft mc, Payloads.Vitals v) {
@@ -60,7 +67,8 @@ final class FightHud {
 		drawnAt = now;
 		trail = trail < share ? share : Math.max(share, trail - dt * 0.5);
 		bar(g, x, y, WIDE, HIGH, share, trail, share < 0.3 ? HURT : HEALTH);
-		String text = Math.round(Math.ceil(v.health())) + " / " + Math.round(v.most());
+		if (v.barrier() > 0) g.fill(x, y - 1, x + (int) Math.round(WIDE * Math.min(1, v.barrier() / Math.max(1, v.most()))), y + 2, BARRIER);
+		String text = Math.round(Math.ceil(v.health())) + " / " + Math.round(v.most()) + (v.barrier() > 0 ? "  +" + Math.round(v.barrier()) : "");
 		g.text(mc.font, text, x + WIDE / 2 - mc.font.width(text) / 2, y + 1, WHITE, true);
 		int next = Arms.souls(v.level() + 1);
 		String level = "Level " + v.level(), souls = next < 0 ? v.souls() + " souls" : v.souls() + " / " + next + " souls";
@@ -77,19 +85,13 @@ final class FightHud {
 
 	/** The gun, melee's and the parry's keys, and the four abilities, right of the hotbar. */
 	private static void hands(GuiGraphicsExtractor g, Minecraft mc, Fighter f) {
-		int right = g.guiWidth() - 6, bottom = g.guiHeight() - 6;
+		int right = g.guiWidth() - 6, bottom = g.guiHeight() - 12;
 		for (int i = 3; i >= 0; i--) {
 			int x = right - (4 - i) * (SLOT + 3) + 3, y = bottom - SLOT;
-			boolean there = f.skills[i] != null;
-			double in = there ? f.castIn(i) : 0;
-			g.fill(x, y, x + SLOT, y + SLOT, BACK);
-			if (there) {
-				if (in > 0) g.fill(x, y + SLOT - (int) Math.round(SLOT * (1 - Math.min(1, in / f.skills[i].cooldown()))), x + SLOT, y + SLOT, 0x60FFFFFF);
-				String text = in > 0 ? String.valueOf((int) Math.ceil(in)) : String.valueOf(i + 1);
-				g.text(mc.font, text, x + SLOT / 2 - mc.font.width(text) / 2, y + 5, in > 0 ? DIM : WHITE, true);
-			}
+			if (f.skills[i] != null) ability(g, mc, f, i, x, y);
+			else g.fill(x, y, x + SLOT, y + SLOT, BACK);
 		}
-		int y = bottom - SLOT - 14;
+		int y = bottom - SLOT - 28;
 		double parry = f.parryIn();
 		String keys = FightKeys.melee() + " melee   " + FightKeys.parry() + (parry > 0 ? String.format(" parry %.0f", Math.ceil(parry)) : " parry");
 		g.text(mc.font, keys, right - mc.font.width(keys), y, parry > 0 ? DIM : WHITE, true);
@@ -106,6 +108,66 @@ final class FightHud {
 			g.fill(cx - 16, cy - 1, cx + 16, cy + 3, BACK);
 			g.fill(cx - 15, cy, cx - 15 + (int) Math.round(30 * reload), cy + 2, WHITE);
 		}
+	}
+
+	/** One of the four: its picture, what's left until it can be used again, its upgrades, its key; or the level it needs. */
+	private static void ability(GuiGraphicsExtractor g, Minecraft mc, Fighter f, int i, int x, int y) {
+		var skill = f.skills[i];
+		int tier = f.tier(i);
+		boolean on = f.casting(i) || f.beginning(i), aims = f.aiming() == i, ready = tier >= 0 && (skill.passive() || f.castIn(i) <= 0);
+		g.fill(x - 1, y - 1, x + SLOT + 1, y + SLOT + 1, on || aims ? 0xFFFFD27A : 0);
+		g.fill(x, y, x + SLOT, y + SLOT, tier < 0 ? 0xD0101318 : skill.passive() ? 0xC0303A48 : BACK | 0xFF000000);
+		var art = AbilityArt.get(f.arms.hero(), i);
+		int tint = tier < 0 ? 0xFF4A5058 : ready || on ? WHITE : 0xFF6A7078;
+		if (art != null) g.blit(RenderPipelines.GUI_TEXTURED, art, x + 1, y + 1, 0, 0, SLOT - 2, SLOT - 2, SLOT - 2, SLOT - 2, tint);
+		if (tier < 0) {
+			String text = "Lv " + f.levelFor(i, 0);
+			small(g, mc, text, x + SLOT / 2f, y + SLOT + 2, DIM);
+			return;
+		}
+		if (f.casting(i)) {
+			double left = f.left(i);
+			if (left > 0 && left < 999) small(g, mc, String.format("%.1f", left), x + SLOT / 2f, y - 8, 0xFFFFD27A);
+		}
+		if (!ready) {
+			double in = f.castIn(i), all = f.castAgain(i);
+			g.fill(x, y, x + SLOT, y + (int) Math.round(SLOT * Math.min(1, in / Math.max(all, 0.01))), 0xA0000000);
+			String text = in < 1 ? String.format("%.1f", in) : String.valueOf((int) Math.ceil(in));
+			g.text(mc.font, text, x + SLOT / 2 - mc.font.width(text) / 2, y + 5, WHITE, true);
+		}
+		if (f.charges(i) > 1) small(g, mc, String.valueOf(f.chargesLeft(i)), x + SLOT - 3, y + 1, SOULS);
+		for (int n = 0; n < 3; n++) g.fill(x + 3 + n * 5, y + SLOT - 2, x + 6 + n * 5, y + SLOT, n < tier ? 0xFFFFD27A : 0x80404850);
+		small(g, mc, skill.passive() ? "always" : FightKeys.ability(i), x + SLOT / 2f, y + SLOT + 2, DIM);
+	}
+
+	private static void small(GuiGraphicsExtractor g, Minecraft mc, String text, float x, float y, int colour) {
+		g.pose().pushMatrix();
+		g.pose().translate(x - mc.font.width(text) * 0.3f, y);
+		g.pose().scale(0.6f, 0.6f);
+		g.text(mc.font, text, 0, 0, colour, true);
+		g.pose().popMatrix();
+	}
+
+	private static final Map<Effect, String> EFFECTS = Map.ofEntries(Map.entry(Effect.SLOW, "Slowed"), Map.entry(Effect.STUN, "Stunned"), Map.entry(Effect.SILENCE, "Silenced"), Map.entry(Effect.INVISIBLE, "Invisible"),
+		Map.entry(Effect.LIFTED, "Lifted"), Map.entry(Effect.SLEEP, "Asleep"), Map.entry(Effect.UNHEALING, "Healing less"), Map.entry(Effect.WEAK, "Hurt more"), Map.entry(Effect.BULLET_WEAK, "Bullets hurt more"),
+		Map.entry(Effect.ABILITY_WEAK, "Abilities hurt more"), Map.entry(Effect.EVASION, "Evading"), Map.entry(Effect.UNSTOPPABLE, "Unstoppable"), Map.entry(Effect.LIFESTEAL, "Healing by bullets"),
+		Map.entry(Effect.FRENZY, "Shooting faster"), Map.entry(Effect.HASTE, "Faster"));
+
+	/** What's on them, over the health bar: the worst first. */
+	private static void effects(GuiGraphicsExtractor g, Minecraft mc, Fighter f) {
+		int y = g.guiHeight() - 58;
+		for (var e : Effect.values()) {
+			double left = f.has(e) ? f.left(e) : 0;
+			String name = EFFECTS.get(e);
+			if (left <= 0 || name == null) continue;
+			String text = left < 60 ? String.format("%s %.1f", name, left) : name;
+			g.text(mc.font, text, g.guiWidth() / 2 - mc.font.width(text) / 2, y, e.good ? 0xFF9FE0B0 : 0xFFFF9A7A, true);
+			y -= 10;
+		}
+		if (!f.has(Effect.INVISIBLE)) return;
+		int w = g.guiWidth(), h = g.guiHeight(), deep = h / 5;
+		g.fillGradient(0, 0, w, deep, 0x703A2060, 0x003A2060);
+		g.fillGradient(0, h - deep, w, h, 0x003A2060, 0x703A2060);
 	}
 
 	/** On the crosshair for a moment after each hit: white, gold for the head, red for the last one. */

@@ -60,6 +60,9 @@ public sealed class Exporter : IDisposable
 	/// <summary>Whether the sounds of moving are all there, for these heroes.</summary>
 	public static bool HasSounds(string folder, IEnumerable<string> names) => names.Prepend("movement").All(n => SoundPack.IsCurrent(Path.Combine(folder, n + ".dcsounds")));
 
+	/// <summary>A hero's four, in order.</summary>
+	private IEnumerable<KVObject> Signature(KVObject hero) => Enumerable.Range(1, 4).Select(i => abilities[(string)hero["m_mapBoundAbilities"][$"ESlot_Signature_{i}"]]);
+
 	/// <summary>
 	/// Writes the sounds of moving (see <see cref="SoundPack"/>): what everyone shares and these heroes' own. Those already there stay,
 	/// unless <paramref name="all"/>.
@@ -72,7 +75,7 @@ public sealed class Exporter : IDisposable
 		foreach (string name in names)
 		{
 			string own = Path.Combine(outDir, name + ".dcsounds");
-			if ((all || !SoundPack.IsCurrent(own)) && heroes.TryGetValue("hero_" + name, out var data)) SoundPack.Write(package, loader, name, (string)data["m_strModelName"], own);
+			if ((all || !SoundPack.IsCurrent(own)) && heroes.TryGetValue("hero_" + name, out var data)) SoundPack.Write(package, loader, name, (string)data["m_strModelName"], Signature(data), own);
 		}
 	}
 

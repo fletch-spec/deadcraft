@@ -13,6 +13,7 @@ import java.util.UUID;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
@@ -153,9 +154,26 @@ public class MatchGameTest {
 		}
 	}
 
-	@GameTest(maxTicks = 20000)
+	/**
+	 * What's tested besides matches, by name. With DEADCRAFT_TESTS set to some of the names ("haze, wraith"), only those: about 20 seconds
+	 * instead of minutes.
+	 */
+	private static void others(GameTestHelper helper, GameTestSequence play, java.util.function.Predicate<String> which) {
+		SpellGameTest.clock(helper);
+		if (which.test("fights")) new FightGameTest(helper).fights(play);
+		if (which.test("haze")) new HazeGameTest(helper).fights(play);
+	}
+
+	@GameTest(maxTicks = 40000)
 	public void matchesPlayFromLobbyToWinner(GameTestHelper helper) {
 		test = helper;
+		String only = System.getenv("DEADCRAFT_TESTS");
+		if (only != null && !only.isBlank()) {
+			var some = helper.startSequence();
+			others(helper, some, java.util.Set.of(only.trim().split("[ ,]+"))::contains);
+			some.thenSucceed();
+			return;
+		}
 		var level = helper.getLevel();
 		var server = level.getServer();
 		var border = level.getWorldBorder();
@@ -379,7 +397,7 @@ public class MatchGameTest {
 				leave(p[0]);
 				leave(p[1]);
 			});
-		new FightGameTest(helper).fights(play);
+		others(helper, play, name -> true);
 		play.thenSucceed();
 	}
 }

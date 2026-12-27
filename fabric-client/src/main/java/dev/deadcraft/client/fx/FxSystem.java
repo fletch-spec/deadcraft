@@ -299,6 +299,12 @@ public final class FxSystem {
 		}
 	}
 
+	/** Doesn't draw those of its parts whose names have that in them. */
+	void without(String part) {
+		if (def.path.substring(def.path.lastIndexOf('/') + 1).contains(part)) renderers.clear();
+		for (Child ch : children) ch.system.without(part);
+	}
+
 	public int particleCount() {
 		int[] n = {0};
 		forEach(s -> n[0] += s.particles.size());

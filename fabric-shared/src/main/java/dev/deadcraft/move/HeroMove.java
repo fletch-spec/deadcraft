@@ -56,8 +56,8 @@ public final class HeroMove implements Cloneable {
 	public int happened;
 	/** How far stairs have lifted and dropped it, ever: the camera smooths what's added. */
 	public double stepped;
-	/** What it's doing besides moving, set before each step: how fast it runs and falls, as shares; whether it sprints; and how much the air slows it at least. */
-	public double pace = 1, fall = 1, airSlow;
+	/** What it's doing besides moving, set before each step: how fast it runs and falls, as shares; whether it sprints; how much the air slows it at least; and how far a dash goes, as a share. */
+	public double pace = 1, fall = 1, airSlow, dashes = 1;
 	public boolean sprints = true;
 
 	private double now, jumpWanted = LONG_AGO, dashWanted = LONG_AGO, leftGround = LONG_AGO, jumpedAt = LONG_AGO, landedAt = LONG_AGO;
@@ -133,6 +133,11 @@ public final class HeroMove implements Cloneable {
 		}
 		if (dt > 0) then.step(dt, keys, solids);
 		return then;
+	}
+
+	/** How fast it runs, sprinting ({@link #sprints}) or not, units a second. */
+	public double top() {
+		return sprints ? feel.run : feel.base;
 	}
 
 	/** Thrown: this much faster, and off the ground if that's upwards. Ends a dash, a slide or a climb. */
@@ -221,8 +226,8 @@ public final class HeroMove implements Cloneable {
 		double fall = feel.gravity * this.fall;
 		switch (mode) {
 			case DASH -> {
-				vx = dirX * feel.dashDistance / feel.dashTime;
-				vz = dirZ * feel.dashDistance / feel.dashTime;
+				vx = dirX * feel.dashDistance * dashes / feel.dashTime;
+				vz = dirZ * feel.dashDistance * dashes / feel.dashTime;
 				if (now - began >= feel.dashTime) {
 					mode = Mode.MOVE;
 				} else if (!grounded) {

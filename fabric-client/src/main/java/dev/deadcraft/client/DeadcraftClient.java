@@ -35,6 +35,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(PlayerHeroes::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(ArenaProps::tick);
 		ClientTickEvents.START_CLIENT_TICK.register(RollHud::keys);
+		ClientTickEvents.START_CLIENT_TICK.register(FightKeys::hotbar);
 		ClientTickEvents.END_CLIENT_TICK.register(HeroMovement::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(Others::tick);
 		LevelRenderEvents.COLLECT_SUBMITS.register(ArenaProps::render);
@@ -51,6 +52,8 @@ public final class DeadcraftClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Vitals.TYPE, (vitals, context) -> Fights.vitals(vitals));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Struck.TYPE, (struck, context) -> Fights.struck(struck));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Harmed.TYPE, (harmed, context) -> Fights.harmed(harmed));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Show.TYPE, (show, context) -> Shows.show(show));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Gone.TYPE, (gone, context) -> Shows.gone(gone));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Fog.TYPE, (fog, context) -> NightFog.set(fog));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Offer.TYPE, (offer, context) -> RollHud.open(offer));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Hurry.TYPE, (hurry, context) -> RollHud.hurry(hurry));
@@ -75,6 +78,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 		FightHud.register();
 		FeedbackScreen.register();
 		dev.deadcraft.client.fx.Effects.register();
+		dev.deadcraft.client.fx.HazeFx.register();
 		MobDamage.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("deadcraft-combat.properties"));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "roll"), (graphics, delta) -> RollHud.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "test_hud"), (graphics, delta) -> TestHud.draw(graphics));

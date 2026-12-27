@@ -223,7 +223,7 @@ public final class Bots {
 			var other = p.level().getServer().getPlayerList().getPlayer(id);
 			if (other == null || other == p || !runner.match().isAlive(id)) continue;
 			double far = other.distanceTo(p);
-			boolean seen = far < SEES_FAR && !Night.hides(other, p) && Shots.ray(paths, eyes, seen(other, SEES).middle(arms(other))) > 1;
+			boolean seen = far < SEES_FAR && !Stealth.hides(other, p) && Shots.ray(paths, eyes, seen(other, SEES).middle(arms(other))) > 1;
 			// Someone in sight before anyone nearer who isn't; and rather the same as before.
 			double how = far + (seen ? 0 : 1000) - (other == b.target ? 6 : 0);
 			if (how >= least) continue;

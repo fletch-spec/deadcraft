@@ -13,15 +13,15 @@ namespace Deadcraft.HeroExport;
 /// Packs the sounds of moving and fighting for the Minecraft client (fabric-client's MoveSounds), from the player's own Deadlock install;
 /// never committed. Zips: movement.dcsounds (what everyone shares) and &lt;hero&gt;.dcsounds, each holding
 /// <code>
-/// manifest.txt   "version 2", then per layer of a sound "event &lt;name&gt; &lt;dB&gt; &lt;pitch&gt; &lt;pitch from&gt; &lt;pitch to&gt; &lt;chance&gt; &lt;clip,clip,...&gt;"
+/// manifest.txt   "version 3", then per layer of a sound "event &lt;name&gt; &lt;dB&gt; &lt;pitch&gt; &lt;pitch from&gt; &lt;pitch to&gt; &lt;chance&gt; &lt;clip,clip,...&gt;"
 ///                (one of the clips each time; layers play together), and "cue &lt;animation&gt; &lt;0..1&gt; &lt;event&gt;" for the sounds
-///                Deadlock's animations start themselves: steps, cloth, climbs
+///                Deadlock's animations start themselves: steps, cloth, climbs; the abilities' events by Deadlock's own names
 /// &lt;n&gt;.pcm        a clip: 44.1 kHz, 16 bit, one channel
 /// </code>
 /// </summary>
 internal static class SoundPack
 {
-	private const string Version = "version 2";
+	private const string Version = "version 3";
 	public const string Shared = "movement.dcsounds";
 
 	private static readonly Dictionary<string, string> Events = new()
@@ -81,7 +81,7 @@ internal static class SoundPack
 		foreach (string ground in Grounds) pack.Clips($"ground_{ground}", 0, Files(Find(all, "Base.Footsteps", "vsnd_files_footstep_" + ground)));
 	}
 
-	public static void Write(Package package, GameFileLoader loader, string hero, string modelPath, string outPath)
+	public static void Write(Package package, GameFileLoader loader, string hero, string modelPath, IEnumerable<KVObject> abilities, string outPath)
 	{
 		if (!Names.TryGetValue(hero, out var called)) return;
 		var all = All(package, loader);
@@ -89,6 +89,7 @@ internal static class SoundPack
 		foreach (var (tag, source) in Tags) pack.Event(all, tag, called + "." + source);
 		foreach (var (name, sources) in Gun)
 			if (sources.FirstOrDefault(s => all.ContainsKey(called + "." + s)) is { } source) pack.Event(all, name, called + "." + source);
+		foreach (string name in abilities.SelectMany(Texts).Where(all.ContainsKey).Distinct(StringComparer.OrdinalIgnoreCase)) pack.Event(all, name, name);
 		string folder = modelPath[..(modelPath.LastIndexOf('/') + 1)] + "clips/";
 		foreach (var entry in package.Entries!.GetValueOrDefault("vnmclip_c") ?? [])
 		{
@@ -99,6 +100,16 @@ internal static class SoundPack
 				if (!e.TryGetValue("_class", out var kind) || (string)kind != "CNmTaggedSoundEvent" || !Tags.ContainsKey((string)e["m_name"])) continue;
 				pack.Line($"cue {entry.FileName} {(float)e["m_flStartTime"]["m_flValue"]:0.####} {(string)e["m_name"]}");
 			}
+		}
+	}
+
+	/// <summary>Everything written anywhere in it.</summary>
+	private static IEnumerable<string> Texts(KVObject node)
+	{
+		foreach (var (_, child) in node.Children)
+		{
+			if (child.IsCollection || child.IsArray) foreach (string text in Texts(child)) yield return text;
+			else if (child.ValueType == KVValueType.String) yield return (string)child;
 		}
 	}
 

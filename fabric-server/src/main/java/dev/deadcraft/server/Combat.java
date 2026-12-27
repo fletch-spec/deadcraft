@@ -4,17 +4,21 @@ import dev.deadcraft.fight.Arms;
 import dev.deadcraft.fight.Boost;
 import dev.deadcraft.fight.Effect;
 import dev.deadcraft.fight.Fighter;
-import dev.deadcraft.fight.Press;
 import dev.deadcraft.net.Payloads;
 import dev.deadcraft.net.Payloads.Struck;
 import dev.deadcraft.server.match.Loot;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
@@ -31,15 +35,12 @@ public final class Combat {
 	/** {@code from}: null for nobody; {@code at}: where it hits, {@code origin}: where it comes from, blocks. */
 	public record Blow(ServerPlayer from, double amount, Kind kind, boolean head, Vec3 at, Vec3 origin) {}
 
-	/** What an ability does on the server when it's cast. */
-	public interface Cast {
-		void cast(ServerPlayer by, Fighter fighter, Press press);
-	}
-
 	/** Minecraft's creatures have a tenth of a hero's health or less: what a hero's damage is to them. */
 	private static final double TO_CREATURES = 0.1;
 	/** Minecraft hears of a hero's health in steps this big. */
 	private static final float STEP = 0.2f;
+	/** Nothing wakes a sleeper sooner than that, and then it takes them this long, seconds. */
+	private static final double MIN_SLEEP = 0.2, WAKES_UP = 0.1;
 	/** Everyone hears everyone's health again after this many ticks, whether or not it's changed. */
 	private static final int AGAIN = 40;
 	/** Being pushed off something counts for whoever hurt them, for this many ticks. */
@@ -50,6 +51,9 @@ public final class Combat {
 		final Arms arms;
 		double health, most;
 		int souls, level = 1;
+		/** What stands before their health, each until its time. */
+		final List<double[]> barriers = new ArrayList<>();
+		double slept = -99;
 		/** Minecraft's health, as last seen or set here. */
 		float shown;
 		Payloads.Vitals told;
@@ -70,7 +74,8 @@ public final class Combat {
 	}
 
 	private static final Map<UUID, Life> lives = new HashMap<>();
-	private static final Map<String, Cast[]> casts = new HashMap<>();
+	private static final Map<String, Spell[]> casts = new HashMap<>();
+	private static final Random random = new Random();
 	private static final Map<Pair, Sum> news = new LinkedHashMap<>();
 
 	/** For tests: every blow that counted, and what it did. */
@@ -100,7 +105,7 @@ public final class Combat {
 			life = new Life(player, Arms.of(hero.fileName()));
 			if (before != null) life.souls = before.souls;
 			life.level = Arms.level(life.souls);
-			life.most = life.arms.health(life.level);
+			life.most = most(life);
 			// Another hero in the middle of it all is as hurt as the one before.
 			life.health = life.most * (player.isAlive() ? player.getHealth() / player.getMaxHealth() : 1);
 			life.shown = player.getHealth();
@@ -108,6 +113,21 @@ public final class Combat {
 		}
 		read(life);
 		return life;
+	}
+
+	private static double most(Life l) {
+		var f = HeroMoves.fighter(l.player);
+		double most = l.arms.health(l.level);
+		return f == null ? most : most * (1 + f.boost(Boost.HEALTH)) + f.boost(Boost.MORE_HEALTH);
+	}
+
+	/** Their level or what adds to their health has changed. What's added they have at once. */
+	private static void grow(Life l) {
+		double most = most(l);
+		if (most == l.most) return;
+		l.health = Math.clamp(l.health + most - l.most, 1, most);
+		l.most = most;
+		show(l);
 	}
 
 	/** Whatever Minecraft has done to its health in the meantime. */
@@ -147,9 +167,12 @@ public final class Combat {
 		player.setHealth(player.getMaxHealth());
 		lives.remove(player.getUUID());
 		life(player);
+		Spells.forget(player);
+		for (var spells : casts.values()) for (var s : spells) if (s != null) s.forget(player.getUUID());
 		var fighter = HeroMoves.fighter(player);
 		if (fighter == null) return;
 		fighter.fresh();
+		fighter.level(shownLevel(lives.get(player.getUUID())));
 		HeroMoves.changed(player);
 	}
 
@@ -160,10 +183,13 @@ public final class Combat {
 		if (!target.isAlive() || !(target.level() instanceof ServerLevel level)) return 0;
 		var source = blow.from == null ? level.damageSources().generic() : level.damageSources().playerAttack(blow.from);
 		if (!(target instanceof ServerPlayer player)) {
+			var by = by(blow, target);
+			double amount = blow.amount + adds(by, target, blow);
 			target.setInvulnerableTime(0);
-			if (!target.hurtServer(level, source, (float) (blow.amount * TO_CREATURES))) return 0;
-			tell(blow, target, blow.amount, target.isAlive() ? 0 : Struck.KILLED);
-			return blow.amount;
+			if (!target.hurtServer(level, source, (float) (amount * TO_CREATURES))) return 0;
+			tell(blow, target, amount, target.isAlive() ? 0 : Struck.KILLED);
+			counted(by, target, blow, amount);
+			return amount;
 		}
 		if (player.isSpectator() || player.isCreative() || player.isInvulnerable() || blow.from != null && blow.from != player && !blow.from.canHarmPlayer(player)) return 0;
 		var runner = DhgServer.runner();
@@ -171,14 +197,33 @@ public final class Combat {
 		var l = life(player);
 		if (l == null) return 0;
 		var fighter = HeroMoves.fighter(player);
-		double amount = blow.amount;
-		if (fighter != null) amount *= (1 + fighter.amount(Effect.WEAK)) * (1 - Math.min(0.9, fighter.boost(blow.kind == Kind.ABILITY ? Boost.ABILITY_ARMOUR : Boost.BULLET_ARMOUR)));
+		boolean ability = blow.kind == Kind.ABILITY;
+		if (fighter != null && blow.kind == Kind.BULLET && random.nextDouble() < fighter.amount(Effect.EVASION)) return 0;
+		var by = by(blow, player);
+		double amount = blow.amount + adds(by, player, blow);
+		if (fighter != null) amount *= (1 + fighter.amount(Effect.WEAK)) * (1 + fighter.amount(ability ? Effect.ABILITY_WEAK : Effect.BULLET_WEAK)) * (1 - fighter.amount(ability ? Effect.ABILITY_GUARD : Effect.BULLET_GUARD))
+			* (1 - Math.min(0.9, fighter.boost(ability ? Boost.ABILITY_ARMOUR : Boost.BULLET_ARMOUR)));
 		if (!(amount > 0)) return 0;
 		if (blow.from != null && blow.from != player) player.setLastHurtByPlayer(blow.from, CREDIT);
-		l.health -= amount;
+		double now = HeroMoves.now(), left = amount;
+		for (var b : l.barriers) {
+			double takes = b[1] > now ? Math.min(b[0], left) : 0;
+			b[0] -= takes;
+			left -= takes;
+		}
+		l.health -= left;
+		if (fighter != null && fighter.has(Effect.SLEEP) && now - l.slept > MIN_SLEEP) {
+			fighter.take(Effect.SLEEP);
+			fighter.put(Effect.STUN, 1, WAKES_UP);
+			HeroMoves.changed(player);
+		}
+		Stealth.hurt(player);
 		if (l.health > 0) {
 			show(l);
 			tell(blow, player, amount, 0);
+			counted(by, player, blow, amount);
+			var on = Spells.Caster.of(player);
+			if (on != null) for (var s : spells(on.fighter())) s.hurt(on, blow, amount);
 			return amount;
 		}
 		// Minecraft does the dying, and the match hears of it as of any other.
@@ -186,12 +231,58 @@ public final class Combat {
 		tell(blow, player, amount, Struck.KILLED);
 		player.setInvulnerableTime(0);
 		player.hurtServer(level, source, Float.MAX_VALUE);
+		counted(by, player, blow, amount);
 		return amount;
+	}
+
+	/** Whoever's blow it is, for their abilities; null for nobody's, or one's own. */
+	private static Spells.Caster by(Blow blow, LivingEntity to) {
+		return blow.from == null || blow.from == to ? null : Spells.Caster.of(blow.from);
+	}
+
+	private static double adds(Spells.Caster by, LivingEntity to, Blow blow) {
+		double more = 0;
+		if (by != null) for (var s : spells(by.fighter())) more += s.adds(by, to, blow);
+		return more;
+	}
+
+	/** What a blow that counted does for whoever's it is. */
+	private static void counted(Spells.Caster by, LivingEntity to, Blow blow, double amount) {
+		if (by == null) return;
+		var f = by.fighter();
+		if (blow.kind == Kind.BULLET) heal(by.player(), amount * (f.sum(Effect.LIFESTEAL) + f.boost(Boost.LIFESTEAL)));
+		if (blow.kind == Kind.MELEE) heal(by.player(), amount * f.boost(Boost.MELEE_LIFESTEAL));
+		for (var s : spells(f)) s.hit(by, to, blow, amount);
+	}
+
+	/** What they can do now, by {@link Fighter#tier}. */
+	private static List<Spell> spells(Fighter f) {
+		var four = casts.get(f.arms.hero());
+		if (four == null) return List.of();
+		var there = new ArrayList<Spell>();
+		for (int i = 0; i < four.length; i++) if (four[i] != null && f.tier(i) >= 0) there.add(four[i]);
+		return there;
+	}
+
+	/** Takes the next damage in place of their health. */
+	public static void barrier(ServerPlayer player, double amount, double seconds) {
+		var l = life(player);
+		if (l != null && amount > 0) l.barriers.add(new double[] {amount, HeroMoves.now() + seconds});
+	}
+
+	/** What's left of all of those. */
+	public static double barrier(ServerPlayer player) {
+		var l = life(player);
+		double now = HeroMoves.now();
+		return l == null ? 0 : l.barriers.stream().filter(b -> b[1] > now).mapToDouble(b -> b[0]).sum();
 	}
 
 	public static void heal(ServerPlayer player, double amount) {
 		var l = life(player);
-		if (l == null || !player.isAlive() || !(amount > 0)) return;
+		if (l == null || !player.isAlive()) return;
+		var fighter = HeroMoves.fighter(player);
+		if (fighter != null) amount *= 1 - fighter.amount(Effect.UNHEALING);
+		if (!(amount > 0)) return;
 		l.health = Math.min(l.most, l.health + amount);
 		show(l);
 	}
@@ -201,8 +292,31 @@ public final class Combat {
 		var fighter = HeroMoves.fighter(player);
 		if (fighter == null) return;
 		fighter.put(effect, amount, seconds);
+		var l = life(player);
+		if (l != null && effect == Effect.SLEEP) l.slept = HeroMoves.now();
 		HeroMoves.changed(player);
 	}
+
+	/** On whoever it is. Of Minecraft's creatures, those that aren't {@link #steady} are slowed, or stopped, by Minecraft's own slowness. */
+	public static void effect(LivingEntity target, Effect effect, double amount, double seconds) {
+		if (target instanceof ServerPlayer player) {
+			effect(player, effect, amount, seconds);
+			return;
+		}
+		if (steady.test(target)) return;
+		int ticks = (int) Math.ceil(seconds * 20);
+		switch (effect) {
+			case SLOW -> target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, ticks, Math.clamp(Math.round(amount / 0.15) - 1, 0, 5), false, false));
+			case STUN, SLEEP, LIFTED -> {
+				target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, ticks, 9, false, false));
+				target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, ticks, 9, false, false));
+			}
+			default -> {}
+		}
+	}
+
+	/** Creatures nothing slows or stops: bosses. */
+	static java.util.function.Predicate<LivingEntity> steady = e -> false;
 
 	/** Souls make levels, and those health and damage. What a new level adds to their health they have at once. */
 	public static void souls(ServerPlayer player, int souls) {
@@ -210,10 +324,23 @@ public final class Combat {
 		if (l == null) return;
 		l.souls = Math.max(0, l.souls + souls);
 		l.level = Arms.level(l.souls);
-		double most = l.arms.health(l.level);
-		l.health = Math.clamp(l.health + most - l.most, 1, most);
-		l.most = most;
-		show(l);
+		learn(l);
+		grow(l);
+	}
+
+	/** What their level is for their abilities. In the lobby, and where there's no match at all, everyone has everything, to try it. */
+	private static int shownLevel(Life l) {
+		var runner = DhgServer.runner();
+		boolean trying = runner == null || runner.match().phase() == dev.deadcraft.server.match.Match.Phase.LOBBY;
+		return l == null ? 1 : trying && l.souls == 0 ? Arms.LEVEL_MOST : l.level;
+	}
+
+	private static void learn(Life l) {
+		var f = HeroMoves.fighter(l.player);
+		int level = shownLevel(l);
+		if (f == null || f.level() == level) return;
+		f.level(level);
+		HeroMoves.changed(l.player);
 	}
 
 	/** A Deadlock item, into their pockets or at their feet. */
@@ -224,15 +351,26 @@ public final class Combat {
 		player.level().addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(player.level(), at.x, at.y, at.z, stack));
 	}
 
-	/** What a hero's four abilities do on the server; null for those there aren't yet. */
-	public static void casts(String hero, Cast... four) {
+	/** What a hero's four abilities do on the server; null for those that do nothing there. */
+	static void casts(String hero, Spell... four) {
 		casts.put(hero, four);
 	}
 
-	static void cast(ServerPlayer by, Fighter fighter, Press press) {
+	/** After each of their steps. */
+	static void cast(ServerPlayer player, Fighter fighter) {
 		var four = casts.get(fighter.arms.hero());
 		if (four == null) return;
-		for (int i = 0; i < four.length; i++) if (four[i] != null && (fighter.happened & Fighter.CAST << i) != 0) four[i].cast(by, fighter, press);
+		Spells.Caster by = null;
+		for (int i = 0; i < four.length; i++) {
+			if (four[i] == null) continue;
+			int happened = fighter.happened >> i & (Fighter.BEGAN | Fighter.CAST | Fighter.ENDED);
+			if (happened == 0 && !fighter.casting(i)) continue;
+			if (by == null) by = Spells.Caster.of(player);
+			if ((happened & Fighter.BEGAN) != 0) four[i].begins(by);
+			if ((happened & Fighter.CAST) != 0) four[i].cast(by);
+			if (fighter.casting(i)) four[i].step(by);
+			if ((happened & Fighter.ENDED) != 0) four[i].over(by);
+		}
 	}
 
 	/** Their melee ran into someone's parry. */
@@ -272,12 +410,17 @@ public final class Combat {
 		for (ServerPlayer player : players) {
 			var l = life(player);
 			if (l == null) continue;
-			if (player.isAlive() && !player.isSpectator() && l.health < l.most) {
-				var fighter = HeroMoves.fighter(player);
-				l.health = Math.min(l.most, l.health + l.arms.regen() * (1 + (fighter == null ? 0 : fighter.boost(Boost.REGEN))) / 20);
-				show(l);
+			learn(l);
+			grow(l);
+			double clock = HeroMoves.now();
+			l.barriers.removeIf(b -> b[1] <= clock || b[0] <= 0);
+			var fighter = HeroMoves.fighter(player);
+			if (player.isAlive() && !player.isSpectator()) {
+				if (l.health < l.most) heal(player, (l.arms.regen() * (1 + (fighter == null ? 0 : fighter.boost(Boost.REGEN))) + (fighter == null ? 0 : fighter.boost(Boost.MORE_REGEN))) / 20);
+				var on = fighter == null ? null : Spells.Caster.of(player);
+				if (on != null) for (var s : spells(fighter)) s.tick(on);
 			}
-			var now = new Payloads.Vitals(player.getId(), Math.round(l.health * 10) / 10f, (float) l.most, l.level, l.souls);
+			var now = new Payloads.Vitals(player.getId(), Math.round(l.health * 10) / 10f, (float) l.most, Math.round(barrier(player)), l.level, l.souls);
 			if (now.equals(l.told) && (server.getTickCount() + player.getId()) % AGAIN != 0) continue;
 			l.told = now;
 			for (ServerPlayer to : players) if (to.level() == player.level()) HeroNews.send(to, now);

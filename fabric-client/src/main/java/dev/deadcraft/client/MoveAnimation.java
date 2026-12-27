@@ -36,7 +36,7 @@ public final class MoveAnimation {
 	/** The same, with what they do with their hands: {@link Fighter#doing} and how far through reloading. */
 	public static HeroAnimator.Input input(HeroAnimator.Input moving, int doing, double reload) {
 		long buttons = ((doing & Fighter.SHOOTING) != 0 ? HeroAnimator.ATTACK : 0) | ((doing & Fighter.WINDING_UP) != 0 ? HeroAnimator.MELEE : 0);
-		return new HeroAnimator.Input(moving.forward(), moving.right(), moving.up(), moving.grounded(), moving.eyeHeight(), moving.hullHeight(), moving.wall(), moving.pitch(), buttons, false, 0xF, (float) reload);
+		return new HeroAnimator.Input(moving.forward(), moving.right(), moving.up(), moving.grounded(), moving.eyeHeight(), moving.hullHeight(), moving.wall(), moving.pitch(), buttons, false, 0xF, (float) reload, doing / Fighter.CASTING & 0xF);
 	}
 
 	static float eye(boolean crouched, boolean sliding) {

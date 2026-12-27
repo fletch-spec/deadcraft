@@ -71,7 +71,7 @@ public final class MoveSounds {
 				try (var in = zip.getInputStream(zip.getEntry("manifest.txt"))) {
 					lines = new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\n");
 				}
-				if (!lines[0].trim().matches("version [12]")) throw new IOException(file + " is from another version of Deadcraft (" + lines[0].trim() + ")");
+				if (!lines[0].trim().matches("version [123]")) throw new IOException(file + " is from another version of Deadcraft (" + lines[0].trim() + ")");
 				for (String line : lines) {
 					String[] w = line.trim().split(" ");
 					if (w[0].equals("event")) {
@@ -208,6 +208,35 @@ public final class MoveSounds {
 		return true;
 	}
 
+	/** One of a hero's abilities', by Deadlock's name for it, there, or the player's own (null). */
+	static void ability(String hero, String event, Vec3 at) {
+		var one = at == null ? MINE : new MoveSounds();
+		if (at != null) one.at = at;
+		if (pack(hero) != null) one.play(hero, event, 0);
+	}
+
+	/** The same, over and over. {@code at}: where it is, every tick; null for the player's own. */
+	static void loop(String hero, String event, java.util.function.Supplier<Vec3> at, java.util.function.BooleanSupplier over) {
+		var from = pack(hero);
+		var layers = from == null ? null : from.events.get(event);
+		if (layers == null) return;
+		var one = at == null ? MINE : new MoveSounds();
+		if (at != null) one.at = at.get();
+		for (var l : layers) {
+			var sound = new Slide(one, id(hero, l.clips[0]), l.pitch, gain(l.decibels)) {
+				@Override
+				public void tick() {
+					if (at != null) one.at = at.get();
+					ends = over.getAsBoolean();
+					super.tick();
+				}
+			};
+			sound.share = 1;
+			Minecraft.getInstance().getSoundManager().play(sound);
+		}
+		one.count(event);
+	}
+
 	private void minecraft(SoundEvent sound, float volume, float pitch) {
 		var mc = Minecraft.getInstance();
 		var from = at;
@@ -330,7 +359,7 @@ public final class MoveSounds {
 		}
 	}
 
-	private static final class Slide extends AbstractTickableSoundInstance {
+	private static class Slide extends AbstractTickableSoundInstance {
 		/** Fades out over this many ticks (Deadlock's half a second). */
 		private static final float FADE = 10;
 		private final MoveSounds of;

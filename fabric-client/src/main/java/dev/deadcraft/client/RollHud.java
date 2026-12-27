@@ -58,6 +58,11 @@ final class RollHud {
 		offer = null;
 	}
 
+	/** Whether 1 to 3 pick now. */
+	static boolean picking() {
+		return offer != null && pickedAt == 0;
+	}
+
 	/** Before Minecraft reads its keys, so 1 to 3 pick and don't change what's held. */
 	static void keys(Minecraft mc) {
 		if (offer == null || pickedAt != 0 || mc.gui.screen() != null) return;

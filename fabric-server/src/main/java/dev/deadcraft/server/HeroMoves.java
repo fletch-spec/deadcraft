@@ -108,6 +108,8 @@ public final class HeroMoves {
 		server.getPlayerList().getPlayers().forEach(HeroMoves::left);
 		movers.clear();
 		Hits.clear();
+		Spells.forget(null);
+		Stealth.clear();
 		Combat.clear();
 		heroes.clear();
 		on = false;
@@ -266,6 +268,12 @@ public final class HeroMoves {
 		return mover == null || mover.referee == null ? null : mover.referee.fighter;
 	}
 
+	/** Null while no hero moves them. */
+	static Referee referee(ServerPlayer player) {
+		var mover = movers.get(player.getUUID());
+		return mover == null ? null : mover.referee;
+	}
+
 	/** Their game must hear of what's just been done to {@link #fighter}. */
 	static void changed(ServerPlayer player) {
 		var mover = movers.get(player.getUUID());
@@ -396,7 +404,9 @@ public final class HeroMoves {
 			course(player, mover);
 		}
 		Hits.tick(server);
+		Spells.tick();
 		Combat.tick(server);
+		Stealth.tick(server);
 	}
 
 	private static void warn(ServerPlayer player, Mover mover) {

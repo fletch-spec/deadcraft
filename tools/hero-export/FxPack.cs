@@ -15,7 +15,7 @@ namespace Deadcraft.HeroExport;
 /// the player's own Deadlock install; never committed. A zip (&lt;hero&gt;.dcfx) holding:
 /// <code>
 /// abilities.txt         every setting of each of the hero's abilities ("ability &lt;name&gt;", then "path value" lines)
-/// manifest.txt          "version 1", "scale &lt;f&gt;" (the model's particle scale),
+/// manifest.txt          "version 2", "scale &lt;f&gt;" (the model's particle scale),
 ///                       "effect &lt;ability&gt; &lt;key&gt; &lt;path&gt;" for every effect the hero's abilities name
 ///                       (Celeste's gun: citadel_weapon_unicorn_set m_szBulletTravelTracerParticle ...),
 ///                       "ambient &lt;path&gt;" for the model's own (the horn sparkle)
@@ -27,17 +27,49 @@ namespace Deadcraft.HeroExport;
 /// textures/&lt;path&gt;.png   each texture they draw with, and textures/&lt;path&gt;.sheet for sprite sheets:
 ///                       per sequence "sequence &lt;id&gt; &lt;clamp 0|1&gt; &lt;total time&gt;", then per frame
 ///                       "frame &lt;display time&gt; u0 v0 u1 v1" (the first image, cropped, in 0..1)
+/// icons/&lt;n&gt;.png         the four abilities' pictures
 /// </code>
 /// The roots are every effect named by the hero's bound abilities, the model's ambient effects, and every
 /// system in the hero's own particle folders (animation effects, such as the reload's, are started by
 /// animation tags, not ability data).
 /// </summary>
-internal static class FxPack
+public static class FxPack
 {
-	public const int Version = 1;
+	public const int Version = 2;
 	private const int TextureMax = 512;
 	private static readonly Regex ChildRef = new("resource:\"([^\"]+\\.vpcf)\"", RegexOptions.Compiled);
 	private static readonly Regex TextureRef = new("resource:\"([^\"]+\\.vtex)\"", RegexOptions.Compiled);
+
+	public static bool IsCurrent(string file)
+	{
+		if (!File.Exists(file)) return false;
+		try
+		{
+			using var zip = ZipFile.OpenRead(file);
+			using var reader = new StreamReader(zip.GetEntry("manifest.txt")!.Open());
+			return reader.ReadLine() == $"version {Version}";
+		}
+		catch (Exception e) when (e is InvalidDataException or IOException or NullReferenceException)
+		{
+			return false;
+		}
+	}
+
+	private static void Icon(ZipArchive zip, GameFileLoader loader, KVObject ability, int slot)
+	{
+		// "file://{images}/hud/abilities/haze/haze_smoke_bomb.psd"
+		if (!ability.TryGetValue("m_strAbilityImage", out var named)) return;
+		string path = ((string)named).Replace("file://{images}/", "panorama/images/").Replace(".psd", "_psd.vtex");
+		if (loader.LoadFileCompiled(path)?.DataBlock is not Texture texture)
+		{
+			Console.Error.WriteLine($"fx: no picture {path}");
+			return;
+		}
+		using var full = texture.GenerateBitmap();
+		using var small = full.Resize(new SKImageInfo(64, 64, SKColorType.Rgba8888, SKAlphaType.Unpremul), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+		using var stream = zip.CreateEntry($"icons/{slot}.png", CompressionLevel.Optimal).Open();
+		small.Encode(stream, SKEncodedImageFormat.Png, 100);
+	}
 
 	public static void Write(Package package, GameFileLoader loader, string hero, string modelPath, string outPath)
 	{
@@ -146,6 +178,8 @@ internal static class FxPack
 			Text(zip, "abilities.txt", abilitySettings.ToString());
 			Text(zip, "attachments.txt", attachments.ToString());
 			Text(zip, "bones.txt", bones.ToString());
+			for (int i = 1; i <= 4; i++)
+				if (heroData is { } own && own["m_mapBoundAbilities"].TryGetValue($"ESlot_Signature_{i}", out var four)) Icon(zip, loader, abilities[(string)four], i);
 			int written = 0;
 			foreach (var (path, text) in effects)
 			{

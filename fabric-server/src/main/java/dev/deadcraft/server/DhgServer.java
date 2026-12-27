@@ -55,6 +55,7 @@ public final class DhgServer implements ModInitializer {
 	public void onInitialize() {
 		HeroNews.register();
 		HeroMoves.register();
+		HazeSpells.register();
 		Hosting.register();
 		Feedback.register();
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -162,6 +163,12 @@ public final class DhgServer implements ModInitializer {
 					int n = IntegerArgumentType.getInteger(c, "how many");
 					String problem = Bots.set(c.getSource().getServer(), n);
 					return problem != null ? fail(c.getSource(), problem) : reply(c.getSource(), n == 0 ? "No bots." : n + (n == 1 ? " bot plays" : " bots play") + " in the next match.");
+				})))
+			.then(Commands.literal("souls").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.then(Commands.argument("how many", IntegerArgumentType.integer(-100_000, 100_000)).executes(c -> {
+					var player = c.getSource().getPlayerOrException();
+					Combat.souls(player, IntegerArgumentType.getInteger(c, "how many"));
+					return reply(c.getSource(), "You're level " + Combat.level(player) + " now.");
 				})))
 			// Opens this world to friends, by name.
 			.then(Commands.literal("host").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))

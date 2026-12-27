@@ -13,10 +13,12 @@ import java.util.List;
  * <p>Times are from Deadlock's data files, and those of melee and of slowing down to shoot are measured in three recorded matches.
  */
 public final class Fighter {
-	/** What happened in the last step, as bits of {@link #happened}. CAST is the first ability's; the others are the three above it. */
-	public static final int FIRED = 1, RELOADS = 2, RELOADED = 4, SWUNG = 8, WINDS_UP = 16, LUNGED = 32, HITS_LIGHT = 64, HITS_HEAVY = 128, PARRIES = 256, CAST = 512;
-	/** What they're doing, for {@link #doing}. */
-	public static final int SHOOTING = 1, RELOADING = 2, WINDING_UP = 4, PARRYING = 8, STUNNED = 16, HIDDEN = 32, HELD_UP = 64;
+	/** What happened in the last step, as bits of {@link #happened}. */
+	public static final int FIRED = 1, RELOADS = 2, RELOADED = 4, SWUNG = 8, WINDS_UP = 16, LUNGED = 32, HITS_LIGHT = 64, HITS_HEAVY = 128, PARRIES = 256;
+	/** The same, of abilities: one begins, takes effect, and is over. Each is the first ability's; the others' are the three above it. */
+	public static final int CAST = 1 << 9, BEGAN = 1 << 13, ENDED = 1 << 17;
+	/** What they're doing, for {@link #doing}. CASTING: an ability goes on, from its beginning; the first one's, as above. */
+	public static final int SHOOTING = 1, RELOADING = 2, WINDING_UP = 4, PARRYING = 8, STUNNED = 16, HIDDEN = 32, HELD_UP = 64, CASTING = 128, ASLEEP = 1 << 11;
 
 	private static final double STEP = HeroMove.STEP, LONG_AGO = -99;
 	/** While shooting and this long after, slower; and this long after, no sprint. */
@@ -43,6 +45,18 @@ public final class Fighter {
 		boolean anyone(HeroMove hero, double dx, double dz);
 	}
 
+	/** How much an ability can remember by itself, numbers. */
+	public static final int MEMORY = 4;
+
+	/** One ability's. */
+	private static final class Slot {
+		/** When it was pressed and hasn't taken effect yet, when it last did, until when it goes on, when the next charge is back, and when it can be cast again. */
+		double began = LONG_AGO, cast = LONG_AGO, until = LONG_AGO, next = LONG_AGO, gap = LONG_AGO;
+		/** Charges not back yet. */
+		int spent;
+		final double[] memory = new double[MEMORY];
+	}
+
 	/** On them, until that time of theirs. */
 	public record On(Effect effect, double amount, double until) {}
 
@@ -64,7 +78,11 @@ public final class Fighter {
 	private int lunge;
 	private double began = LONG_AGO, wanted = LONG_AGO, nextMelee = LONG_AGO, lungeX, lungeY, lungeZ;
 	private double parried = LONG_AGO, nextParry = LONG_AGO, parryWon = LONG_AGO;
-	private final double[] ready = {LONG_AGO, LONG_AGO, LONG_AGO, LONG_AGO}, cast = {LONG_AGO, LONG_AGO, LONG_AGO, LONG_AGO};
+	private final Slot[] slots = {new Slot(), new Slot(), new Slot(), new Slot()};
+	/** The ability being aimed, or -1. */
+	private int aiming = -1;
+	private int level = 1;
+	private final int[] order;
 	private final double[] boosts = new double[Boost.values().length];
 	private List<On> on = new ArrayList<>();
 
@@ -72,7 +90,8 @@ public final class Fighter {
 	public Fighter(String hero, int seed) {
 		arms = Arms.of(hero);
 		this.seed = seed;
-		skills = Skill.of(hero);
+		skills = Skill.of(hero).clone();
+		order = Skill.order(hero);
 		ammo = arms.gun().magazine();
 	}
 
@@ -82,6 +101,7 @@ public final class Fighter {
 		f.now = now;
 		f.before = before;
 		f.shots = shots;
+		f.level = level;
 		return f;
 	}
 
@@ -107,6 +127,9 @@ public final class Fighter {
 		if (helpless) {
 			burst = 0;
 			if (melee != Melee.NONE) endMelee(h);
+			aiming = -1;
+			for (var s : slots) s.began = LONG_AGO;
+			for (int i = 0; i < 4; i++) if (skills[i] != null && skills[i].hands()) end(i, h);
 		}
 		if ((pressed & Press.MELEE) != 0) wanted = t;
 		melee(h, keys, press, near, t);
@@ -115,11 +138,12 @@ public final class Fighter {
 			nextParry = t + PARRY_AGAIN;
 			happened |= PARRIES;
 		}
-		cast(h, press, pressed, t);
+		cast(h, press, keys, pressed, t);
 		gun(h, keys, pressed, t);
 
-		h.pace = 1 + boost(Boost.SPEED);
 		h.sprints = t - lastShot >= NO_SPRINT && melee == Melee.NONE && !parrying();
+		h.pace = 1 + boost(Boost.SPEED) + sum(Effect.HASTE) / h.top();
+		h.dashes = 1 - amount(Effect.SHORT_DASH);
 		h.fall = 1;
 		h.airSlow = 0;
 		if (t - lastShot < SHOT_SLOWS) h.pace *= SHOT_SLOW;
@@ -134,8 +158,12 @@ public final class Fighter {
 		}
 		for (var e : on) if (e.effect == Effect.SLOW) h.pace *= 1 - e.amount;
 		if (has(Effect.LIFTED)) h.fall = 0;
-		for (int i = 0; i < 4; i++) if (casting(i)) skills[i].step(this, h, press, t - cast[i]);
+		for (int i = 0; i < 4; i++) {
+			if (slots[i].began > LONG_AGO) h.pace *= skills[i].pace(this);
+			if (casting(i)) skills[i].step(this, h, press, t - slots[i].cast);
+		}
 		h.step(STEP, HeroMove.keys(press.yaw(), helpless ? 0 : press.pressed()), solids);
+		for (int i = 0; i < 4; i++) if (casting(i)) skills[i].moved(this, h, press, t - slots[i].cast);
 	}
 
 	/** Seconds since it began; everything here goes by it. */
@@ -144,11 +172,12 @@ public final class Fighter {
 	}
 
 	private boolean helpless() {
-		return has(Effect.STUN) || has(Effect.LIFTED);
+		return has(Effect.STUN) || has(Effect.SLEEP) || has(Effect.LIFTED);
 	}
 
 	/** Nothing else can begin now. */
 	private boolean busy(HeroMove h) {
+		for (int i = 0; i < 4; i++) if (slots[i].began > LONG_AGO || skills[i] != null && skills[i].hands() && casting(i)) return true;
 		return helpless() || h.held || h.mode == HeroMove.Mode.CLIMB || h.mode == HeroMove.Mode.LUNGE || time() - parried < PARRY_MISSED && parryWon < parried;
 	}
 
@@ -187,13 +216,13 @@ public final class Fighter {
 		burst--;
 		// Shot after shot, the time between them is kept on average, though each has to wait for a step.
 		double from = t - nextShot < STEP ? nextShot : t;
-		nextShot = from + (burst > 0 ? gun.burstGap() : gun.cycle()) / (1 + boost(Boost.FIRE_RATE));
+		nextShot = from + (burst > 0 ? gun.burstGap() : gun.cycle()) / (1 + boost(Boost.FIRE_RATE) + sum(Effect.FRENZY));
 		lastShot = t;
 		shotSpread = gun.spread() + spread;
 		spread = Math.min(gun.spreadMost(), spread + gun.spreadShot());
 		shots++;
 		// A slide shoots for nothing.
-		if (h.mode != HeroMove.Mode.SLIDE) ammo--;
+		if (h.mode != HeroMove.Mode.SLIDE && !has(Effect.ENDLESS)) ammo--;
 		if (ammo == 0) burst = 0;
 		happened |= FIRED;
 	}
@@ -310,32 +339,196 @@ public final class Fighter {
 
 	// ---- abilities ---------------------------------------------------------------------------
 
-	private void cast(HeroMove h, Press press, int pressed, double t) {
+	private void cast(HeroMove h, Press press, int keys, int pressed, double t) {
 		for (int i = 0; i < 4; i++) {
-			if ((pressed & Press.ABILITY << i) == 0 || skills[i] == null || t < ready[i] || busy(h) || has(Effect.SILENCE)) continue;
-			ready[i] = t + skills[i].cooldown() / (1 + boost(Boost.COOLDOWN));
-			cast[i] = t;
+			var skill = skills[i];
+			var s = slots[i];
+			if (skill == null) continue;
+			for (int most = charges(i); s.spent > 0 && t >= s.next; s.next += cooldown(i)) s.spent = Math.min(most, s.spent) - 1;
+			if (s.until > LONG_AGO && t > s.until) end(i, h);
+			if (s.began > LONG_AGO && t - s.began >= skill.delay(this)) takeEffect(i, h, press, t);
+			boolean now = (pressed & Press.ABILITY << i) != 0, held = (keys & Press.ABILITY << i) != 0;
+			if (now && s.until > LONG_AGO) {
+				skill.again(this, h, press);
+				continue;
+			}
+			if (aiming == i ? held : !now || skill.passive() || !ready(i) || busy(h) || has(Effect.SILENCE) || !skill.can(this, h)) continue;
+			if (now && skill.aims()) {
+				aiming = i;
+				continue;
+			}
+			if (aiming == i && (busy(h) || has(Effect.SILENCE) || !skill.can(this, h))) {
+				aiming = -1;
+				continue;
+			}
+			aiming = -1;
 			if (melee == Melee.WIND_UP) endMelee(h);
-			happened |= CAST << i;
+			burst = 0;
+			s.began = t;
+			happened |= BEGAN << i;
+			if (skill.delay(this) <= 0) takeEffect(i, h, press, t);
 		}
 	}
 
-	/** Whether it's still going on. */
+	private void takeEffect(int i, HeroMove h, Press press, double t) {
+		var skill = skills[i];
+		var s = slots[i];
+		s.began = LONG_AGO;
+		if (s.spent == 0) s.next = t + cooldown(i);
+		s.spent++;
+		s.gap = t + skill.gap(this);
+		s.cast = t;
+		java.util.Arrays.fill(s.memory, 0);
+		double lasts = skill.lasts(this);
+		s.until = lasts > 0 ? t + lasts : LONG_AGO;
+		happened |= CAST << i;
+		skill.cast(this, h, press);
+	}
+
+	private boolean ready(int slot) {
+		return tier(slot) >= 0 && slots[slot].spent < charges(slot) && time() >= slots[slot].gap;
+	}
+
+	private double cooldown(int slot) {
+		return skills[slot].cooldown(this) / (1 + boost(Boost.COOLDOWN));
+	}
+
+	/** Ends an ability that goes on. */
+	public void end(int slot, HeroMove h) {
+		if (slots[slot].until <= LONG_AGO) return;
+		slots[slot].until = LONG_AGO;
+		happened |= ENDED << slot;
+		skills[slot].over(this, h);
+	}
+
+	/** Whether it has taken effect and still goes on. */
 	public boolean casting(int slot) {
-		return skills[slot] != null && time() - cast[slot] <= skills[slot].lasts();
+		return skills[slot] != null && slots[slot].until > LONG_AGO;
+	}
+
+	/** Whether it has begun and not taken effect yet. */
+	public boolean beginning(int slot) {
+		return slots[slot].began > LONG_AGO;
+	}
+
+	/** The ability being aimed, or -1. */
+	public int aiming() {
+		return aiming;
+	}
+
+	/** What's left of one that goes on, seconds. */
+	public double left(int slot) {
+		return casting(slot) ? slots[slot].until - time() : 0;
+	}
+
+	/** Goes on until then, seconds from now. */
+	public void until(int slot, double seconds) {
+		if (casting(slot)) slots[slot].until = time() + seconds;
+	}
+
+	/** An ability's own numbers, all 0 when it takes effect. */
+	public double[] memory(int slot) {
+		return slots[slot].memory;
 	}
 
 	/** Seconds until it can be cast, 0 if it can. */
 	public double castIn(int slot) {
-		return Math.max(0, ready[slot] - time());
+		if (skills[slot] == null || tier(slot) < 0) return 0;
+		var s = slots[slot];
+		return Math.max(0, (s.spent < charges(slot) ? s.gap : Math.max(s.next, s.gap)) - time());
+	}
+
+	/** Seconds {@link #castIn} counts down from. */
+	public double castAgain(int slot) {
+		return slots[slot].spent < charges(slot) ? skills[slot].gap(this) : cooldown(slot);
+	}
+
+	/** Charges there are, and those left now. */
+	public int charges(int slot) {
+		return Math.max(1, skills[slot].charges(this));
+	}
+
+	public int chargesLeft(int slot) {
+		return Math.max(0, charges(slot) - slots[slot].spent);
+	}
+
+	/** Gives back a charge, or more. */
+	public void recharge(int slot, int by) {
+		slots[slot].spent = Math.max(0, slots[slot].spent - by);
+	}
+
+	/** Everything can be cast again at once. */
+	public void ready() {
+		for (var s : slots) {
+			s.spent = 0;
+			s.gap = LONG_AGO;
+		}
+	}
+
+	// ---- levels ------------------------------------------------------------------------------
+
+	public int level() {
+		return level;
+	}
+
+	public void level(int to) {
+		level = Math.clamp(to, 1, Arms.LEVEL_MOST);
+	}
+
+	/** How many of its upgrades an ability has; -1 if it isn't there yet. */
+	public int tier(int slot) {
+		int tier = -1;
+		for (int i = 0; i < level && i < order.length; i++) if (order[i] == slot) tier++;
+		return tier;
+	}
+
+	/** The level at which an ability is there with that many upgrades. */
+	public int levelFor(int slot, int tier) {
+		for (int i = 0; i < order.length; i++) if (order[i] == slot && tier-- == 0) return i + 1;
+		return -1;
+	}
+
+	/** Which ability a level brings or betters; -1 past the last. */
+	public int brings(int level) {
+		return level < 1 || level > order.length ? -1 : order[level - 1];
+	}
+
+	/** What makes abilities do more. */
+	public double spirit() {
+		return arms.spirit() * (level - 1) + boost(Boost.SPIRIT);
 	}
 
 	// ---- what's been put on them -------------------------------------------------------------
 
 	public void put(Effect effect, double amount, double seconds) {
 		if (!(seconds > 0) || Double.isNaN(amount)) return;
-		on.add(new On(effect, Math.clamp(amount, 0, 1), time() + seconds));
+		if (has(Effect.UNSTOPPABLE) && (effect == Effect.SLOW || effect == Effect.SHORT_DASH || effect == Effect.SILENCE || stops(effect))) return;
+		on.add(new On(effect, effect.plain() ? Math.max(0, amount) : Math.clamp(amount, 0, 1), time() + seconds * (effect.good ? 1 : 1 - Math.clamp(boost(Boost.STEADY), 0, 0.9))));
 		if (on.size() > MOST_EFFECTS) on.remove(on.stream().min(java.util.Comparator.comparingDouble(On::until)).orElseThrow());
+	}
+
+	/** Whether it leaves them helpless. */
+	private static boolean stops(Effect e) {
+		return e == Effect.STUN || e == Effect.SLEEP || e == Effect.LIFTED;
+	}
+
+	/** Takes everything bad off them. */
+	public void cleanse() {
+		on.removeIf(e -> !e.effect.good);
+	}
+
+	/** The amounts of all of one kind added up. */
+	public double sum(Effect effect) {
+		double sum = 0;
+		for (var e : on) if (e.effect == effect) sum += e.amount;
+		return sum;
+	}
+
+	/** Seconds the longest of one kind still has. */
+	public double left(Effect effect) {
+		double left = 0;
+		for (var e : on) if (e.effect == effect) left = Math.max(left, e.until - time());
+		return left;
 	}
 
 	public void take(Effect effect) {
@@ -358,18 +551,24 @@ public final class Fighter {
 		return List.copyOf(on);
 	}
 
+	/** From items and from their abilities. */
 	public double boost(Boost b) {
-		return boosts[b.ordinal()];
+		double more = boosts[b.ordinal()];
+		for (int i = 0; i < 4; i++) if (skills[i] != null && tier(i) >= 0) more += skills[i].boost(this, b);
+		return more;
 	}
 
+	/** What items add. */
 	public void boost(Boost b, double share) {
 		boosts[b.ordinal()] = Math.max(-0.9, share);
 		if (b == Boost.MAGAZINE) ammo = Math.min(ammo, magazine());
 	}
 
 	public int doing() {
-		return (time() - lastShot < SHOT_SLOWS ? SHOOTING : 0) | (reloading ? RELOADING : 0) | (melee == Melee.WIND_UP ? WINDING_UP : 0) | (parrying() ? PARRYING : 0) | (has(Effect.STUN) ? STUNNED : 0)
-			| (has(Effect.INVISIBLE) ? HIDDEN : 0) | (has(Effect.LIFTED) ? HELD_UP : 0);
+		int casting = 0;
+		for (int i = 0; i < 4; i++) if (casting(i) || beginning(i)) casting |= CASTING << i;
+		return casting | (time() - lastShot < SHOT_SLOWS ? SHOOTING : 0) | (reloading ? RELOADING : 0) | (melee == Melee.WIND_UP ? WINDING_UP : 0) | (parrying() ? PARRYING : 0) | (has(Effect.STUN) ? STUNNED : 0)
+			| (has(Effect.INVISIBLE) ? HIDDEN : 0) | (has(Effect.LIFTED) ? HELD_UP : 0) | (has(Effect.SLEEP) ? ASLEEP : 0);
 	}
 
 	/** Back to how a life begins: a full magazine, nothing put on them, everything ready. */
@@ -379,8 +578,8 @@ public final class Fighter {
 		burst = 0;
 		melee = Melee.NONE;
 		nextShot = lastShot = wanted = nextMelee = parried = nextParry = parryWon = LONG_AGO;
-		java.util.Arrays.fill(ready, LONG_AGO);
-		java.util.Arrays.fill(cast, LONG_AGO);
+		aiming = -1;
+		for (int i = 0; i < 4; i++) slots[i] = new Slot();
 		on.clear();
 	}
 
@@ -388,12 +587,14 @@ public final class Fighter {
 
 	/** Everything about it that changes. */
 	public double[] state() {
-		double[] s = new double[36 + boosts.length + on.size() * 3];
+		double[] s = new double[40 + 4 * (6 + MEMORY) + boosts.length + on.size() * 3];
 		int i = 0;
 		for (double d : new double[] {now, before, shots, shotSpread, spread, nextShot, lastShot, ammo, burst, reloading ? 1 : 0, loaded, melee.ordinal(), heavy ? 1 : 0, lunge, began, wanted, nextMelee,
-			lungeX, lungeY, lungeZ, parried, nextParry, parryWon}) s[i++] = d;
-		for (double d : ready) s[i++] = d;
-		for (double d : cast) s[i++] = d;
+			lungeX, lungeY, lungeZ, parried, nextParry, parryWon, level, aiming}) s[i++] = d;
+		for (var slot : slots) {
+			for (double d : new double[] {slot.began, slot.cast, slot.until, slot.next, slot.gap, slot.spent}) s[i++] = d;
+			for (double d : slot.memory) s[i++] = d;
+		}
 		for (double d : boosts) s[i++] = d;
 		s[i++] = on.size();
 		for (var e : on) {
@@ -429,8 +630,17 @@ public final class Fighter {
 		parried = s[i++];
 		nextParry = s[i++];
 		parryWon = s[i++];
-		for (int k = 0; k < 4; k++) ready[k] = s[i++];
-		for (int k = 0; k < 4; k++) cast[k] = s[i++];
+		level = (int) s[i++];
+		aiming = (int) s[i++];
+		for (var slot : slots) {
+			slot.began = s[i++];
+			slot.cast = s[i++];
+			slot.until = s[i++];
+			slot.next = s[i++];
+			slot.gap = s[i++];
+			slot.spent = (int) s[i++];
+			for (int k = 0; k < MEMORY; k++) slot.memory[k] = s[i++];
+		}
 		for (int k = 0; k < boosts.length; k++) boosts[k] = s[i++];
 		int n = (int) s[i++];
 		on = new ArrayList<>();

@@ -15,7 +15,8 @@ public record Arms(String hero, double health, double regen, double healthPerLev
 	public static final double PARRY_STUN = 2.75, PARRY_WEAK = 0.25;
 
 	/** Souls for each level, the first at none. */
-	private static final int[] LEVELS = {0, 200, 500, 900, 1400, 2000, 2600, 3200, 3900, 4600, 5300, 6000};
+	private static final int[] LEVELS = {0, 200, 500, 900, 1400, 2000, 2600, 3200, 3900, 4600, 5300, 6000, 6800, 7600, 8400, 9200};
+	public static final int LEVEL_MOST = LEVELS.length;
 
 	/**
 	 * {@code cycle}: between shots, or from the last of a burst to the next one's first. {@code firstShell}: before the first of a gun loaded
@@ -53,6 +54,11 @@ public record Arms(String hero, double health, double regen, double healthPerLev
 		public static final double RADIUS = 11;
 	}
 
+	/** Points of spirit each level after the first adds. */
+	public double spirit() {
+		return hero.equals("haze") ? 0.5 : 1.1;
+	}
+
 	public static int level(int souls) {
 		int level = 1;
 		while (level < LEVELS.length && souls >= LEVELS[level]) level++;
@@ -62,6 +68,11 @@ public record Arms(String hero, double health, double regen, double healthPerLev
 	/** Souls needed for that level, or -1 past the last. */
 	public static int souls(int level) {
 		return level > LEVELS.length ? -1 : LEVELS[level - 1];
+	}
+
+	/** A bullet that isn't a gun's: an ability's dagger or ball, for {@link Shots.Bullet}. It does no damage by itself. */
+	public static Gun thrown(double speed, double fall, double life, double radius) {
+		return new Gun(0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 2, speed, fall, life, radius, 0, 0, 0, 0, null);
 	}
 
 	public double health(int level) {

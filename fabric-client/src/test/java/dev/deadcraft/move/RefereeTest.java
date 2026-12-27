@@ -283,7 +283,7 @@ class RefereeTest {
 	void theStateIsWhole() throws ReflectiveOperationException {
 		var all = Arrays.stream(HeroMove.class.getDeclaredFields()).filter(f -> !Modifier.isStatic(f.getModifiers()) && !f.getName().equals("feel") && !f.getName().equals("happened")
 			// Set by the fighter before each step.
-			&& !List.of("pace", "fall", "airSlow", "sprints").contains(f.getName())).toList();
+			&& !List.of("pace", "fall", "airSlow", "sprints", "dashes").contains(f.getName())).toList();
 		var a = new HeroMove(Feel.of("haze"));
 		assertEquals(all.size(), a.state().length);
 		int i = 1;

@@ -18,7 +18,7 @@ public static partial class Heroes
 	{
 		string folder = Exporter.DefaultFolder;
 		// The .dcfx is written last: with it, the hero is complete.
-		var toMake = HeroData.Heroes.Where(h => all || !HeroPack.IsCurrent(Path.Combine(folder, h + ".dchero")) || !File.Exists(Path.Combine(folder, h + ".dcfx"))).ToList();
+		var toMake = HeroData.Heroes.Where(h => all || !HeroPack.IsCurrent(Path.Combine(folder, h + ".dchero")) || !FxPack.IsCurrent(Path.Combine(folder, h + ".dcfx"))).ToList();
 		bool arena = all || !ArenaPack.IsCurrent(folder);
 		bool sounds = all || !Exporter.HasSounds(folder, HeroData.Heroes);
 		if (toMake.Count == 0 && !arena && !sounds)

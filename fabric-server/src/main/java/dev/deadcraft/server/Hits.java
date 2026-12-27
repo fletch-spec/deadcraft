@@ -36,6 +36,8 @@ final class Hits {
 		final Arms arms;
 		final ServerLevel level;
 		final double boost;
+		/** More for each bullet, before that. */
+		double power;
 		final int by;
 		final Vec3 origin;
 		final Map<Integer, Payloads.Saw> saw;
@@ -46,6 +48,9 @@ final class Hits {
 		boolean bounced;
 		int not = -1;
 		double share = 1;
+		/** An ability's; null for the gun's. */
+		Spells.Missile what;
+		java.util.Set<Integer> through = java.util.Set.of();
 
 		Flight(ServerPlayer from, Arms arms, double boost, int by, Vec3 origin, Map<Integer, Payloads.Saw> saw, Shots.Bullet bullet) {
 			this.from = from;
@@ -76,7 +81,7 @@ final class Hits {
 
 	/** Which step of everyone else's was on their screen in the step just made. */
 	@SuppressWarnings("unchecked")
-	private static Map<Integer, Payloads.Saw> saw(Referee r) {
+	static Map<Integer, Payloads.Saw> saw(Referee r) {
 		var saw = new HashMap<Integer, Payloads.Saw>();
 		if (r.with() instanceof List<?> l) for (var s : (List<Payloads.Saw>) l) saw.put(s.entity(), new Payloads.Saw(s.entity(), s.session(), (float) (s.step() - r.before())));
 		return saw;
@@ -107,10 +112,20 @@ final class Hits {
 	/** Whatever the step just made did to others. */
 	static void made(ServerPlayer from, Referee r) {
 		var f = r.fighter;
-		if (f == null || f.happened == 0) return;
+		if (f == null) return;
+		if (f.happened == 0) {
+			Combat.cast(from, f);
+			return;
+		}
 		if ((f.happened & Fighter.FIRED) != 0) shoot(from, r);
 		if ((f.happened & (Fighter.HITS_LIGHT | Fighter.HITS_HEAVY)) != 0) melee(from, r, (f.happened & Fighter.HITS_HEAVY) != 0);
-		Combat.cast(from, f, r.press());
+		Combat.cast(from, f);
+	}
+
+	static void launch(Spells.Caster by, Shots.Bullet bullet, Spells.Missile what) {
+		var flight = new Flight(by.player(), by.fighter().arms, 1, 1, blocks(bullet.at), by.saw(), bullet);
+		flight.what = what;
+		if (!fly(flight)) flying.add(flight);
 	}
 
 	private static void shoot(ServerPlayer from, Referee r) {
@@ -123,6 +138,7 @@ final class Hits {
 		for (var way : Shots.ways(gun, press.aimYaw(), press.aimPitch(), f.shotSpread, f.seed(), f.shots)) {
 			var flight = new Flight(from, f.arms, 1 + f.boost(Boost.BULLET_DAMAGE), level, blocks(start), saw,
 				new Shots.Bullet(gun, start, new Point(way.x() * gun.speed(), way.y() * gun.speed(), way.z() * gun.speed())));
+			flight.power = f.sum(dev.deadcraft.fight.Effect.POWER);
 			if (!fly(flight)) flying.add(flight);
 		}
 	}
@@ -150,6 +166,7 @@ final class Hits {
 			}
 			// What nobody else's steps hold up still takes its time.
 			if (f.saw.isEmpty() && HeroMoves.now() < due) return false;
+			if (f.what != null && !f.what.flies(f.bullet)) return true;
 			var a = f.bullet.at;
 			var b = f.bullet.next();
 			f.age++;
@@ -157,7 +174,7 @@ final class Hits {
 			Entity whom = null;
 			boolean head = false;
 			for (var p : others) {
-				if (p.getId() == f.not) continue;
+				if (p.getId() == f.not || f.through.contains(p.getId())) continue;
 				var hit = Shots.hit(body(p, f.saw.get(p.getId()), f.age), arms(p), a, b, f.bullet.gun.radius());
 				if (hit == null || hit.t() >= stop) continue;
 				stop = hit.t();
@@ -166,7 +183,7 @@ final class Hits {
 			}
 			Vec3 from = blocks(a), to = blocks(b);
 			double wide = f.bullet.gun.radius() / B;
-			for (var e : f.level.getEntities(f.from, new AABB(from, to).inflate(wide + 0.5), e -> !(e instanceof ServerPlayer) && e.getId() != f.not && (Props.isProp(e) || e instanceof LivingEntity && e.isAlive()))) {
+			for (var e : f.level.getEntities(f.from, new AABB(from, to).inflate(wide + 0.5), e -> !(e instanceof ServerPlayer) && e.getId() != f.not && !f.through.contains(e.getId()) && (Props.isProp(e) || e instanceof LivingEntity && e.isAlive()))) {
 				var box = e.getBoundingBox().inflate(wide);
 				double t = box.contains(from) ? 0 : box.clip(from, to).map(at -> at.distanceTo(from) / Math.max(1e-9, to.distanceTo(from))).orElse(2.0);
 				if (t >= stop) continue;
@@ -181,9 +198,21 @@ final class Hits {
 			var at = a.plus(b.minus(a), stop);
 			var way = b.minus(a).one();
 			f.bullet.move(at);
+			if (f.what != null) {
+				if (whom == null) {
+					var side = Shots.side(solids, at, way);
+					f.what.ends(blocks(at), new Vec3(side.x(), side.y(), side.z()));
+					return true;
+				}
+				if (!f.what.hits(whom, blocks(at))) return true;
+				f.through = new java.util.HashSet<>(f.through);
+				f.through.add(whom.getId());
+				continue;
+			}
 			if (whom != null) hit(f, whom, head, at);
 			if (!bounce(f, whom, whom == null ? Shots.side(solids, at, way) : null, at, way, others, solids)) return true;
 		}
+		if (f.what != null) f.what.ends(blocks(f.bullet.at), null);
 		return true;
 	}
 
@@ -193,7 +222,7 @@ final class Hits {
 			if (runner != null) runner.shot(f.from, whom);
 			return;
 		}
-		double amount = f.arms.gun().damage(blocks(at).distanceTo(f.origin) * B, f.by) * f.boost * f.share;
+		double amount = (f.arms.gun().damage(blocks(at).distanceTo(f.origin) * B, f.by) + f.power) * f.boost * f.share;
 		if (head && whom instanceof ServerPlayer p) amount *= Arms.headShot(f.arms, arms(p));
 		Combat.damage((LivingEntity) whom, new Combat.Blow(f.from, amount, Combat.Kind.BULLET, head, blocks(at), f.origin));
 	}
