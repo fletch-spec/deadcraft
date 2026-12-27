@@ -101,6 +101,16 @@ public final class Fighter {
 		ammo = arms.gun().magazine();
 	}
 
+	/** Whatever it's doing is over at once, and the hero's feet are its own again. */
+	public void stop(HeroMove h) {
+		for (int i = 0; i < 4; i++) {
+			slots[i].began = LONG_AGO;
+			end(i, h);
+		}
+		endMelee(h);
+		if (h.mode == HeroMove.Mode.LUNGE) h.mode = HeroMove.Mode.MOVE;
+	}
+
 	/** As another hero, in the middle of it all: a full magazine, and time and shots go on. */
 	public Fighter as(String hero) {
 		var f = new Fighter(hero, seed);
@@ -143,7 +153,7 @@ public final class Fighter {
 			if (melee != Melee.NONE) endMelee(h);
 			aiming = -1;
 			for (var s : slots) s.began = LONG_AGO;
-			for (int i = 0; i < 4; i++) if (skills[i] != null && skills[i].hands()) end(i, h);
+			for (int i = 0; i < 4; i++) if (skills[i] != null && (skills[i].hands() || laden && skills[i].rushes())) end(i, h);
 		}
 		if ((pressed & Press.MELEE) != 0) wanted = t;
 		melee(h, keys, press, near, t);
@@ -565,6 +575,11 @@ public final class Fighter {
 
 	public void take(Effect effect) {
 		on.removeIf(e -> e.effect == effect);
+	}
+
+	/** Only those of that strength: something else may have given the others. */
+	public void take(Effect effect, double amount) {
+		on.removeIf(e -> e.effect == effect && Math.abs(e.amount - amount) < 1e-3);
 	}
 
 	/** Only that one. */

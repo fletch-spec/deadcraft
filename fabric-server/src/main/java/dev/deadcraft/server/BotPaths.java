@@ -258,7 +258,12 @@ final class BotPaths implements Solids {
 		}
 
 		void go(int most) {
-			for (int i = 0; path == null && i < most; i++) {
+			go(most, Long.MAX_VALUE);
+		}
+
+		/** {@code until}: as {@link System#nanoTime} has it. */
+		void go(int most, long until) {
+			for (int i = 0; path == null && i < most && System.nanoTime() < until; i++) {
 				var next = open.poll();
 				if (next == null || ++looked > MOST || next.at.key() == goal.key()) {
 					finish(next == null || looked > MOST ? nearest : next.at);

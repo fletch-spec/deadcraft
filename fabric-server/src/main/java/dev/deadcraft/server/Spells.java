@@ -11,8 +11,11 @@ import dev.deadcraft.move.HeroMove;
 import dev.deadcraft.net.Payloads;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -101,11 +104,11 @@ final class Spells {
 		return found;
 	}
 
-	/** Whoever is nearest to their crosshair, at most that far and that many degrees off it, and in sight; null for nobody. */
+	/** Whoever is nearest to their crosshair, at most that far and that many degrees off it, and can be seen by them; null for nobody. */
 	static LivingEntity aimed(Caster by, double blocks, double degrees) {
 		var from = Hits.blocks(by.gun());
 		var way = new Vec3(by.way().x(), by.way().y(), by.way().z());
-		return cone(by.player, from, way, blocks, degrees, true).stream().max(Comparator.comparingDouble(e -> middle(e).subtract(from).normalize().dot(way))).orElse(null);
+		return cone(by.player, from, way, blocks, degrees, true).stream().filter(e -> !(e instanceof ServerPlayer p && Stealth.hides(p, by.player))).max(Comparator.comparingDouble(e -> middle(e).subtract(from).normalize().dot(way))).orElse(null);
 	}
 
 	static Vec3 middle(LivingEntity e) {
@@ -279,7 +282,7 @@ final class Spells {
 		double now = HeroMoves.now();
 		for (var t : List.copyOf(tasks)) {
 			while (!t.over && t.next <= now) {
-				if (t.by.hasDisconnected() || t.next > t.until) {
+				if (t.by.hasDisconnected() || !t.by.isAlive() || t.next > t.until) {
 					t.over = true;
 					break;
 				}
@@ -289,35 +292,107 @@ final class Spells {
 			}
 		}
 		tasks.removeIf(t -> t.over);
+		if (++ticks % LOOKS_AGAIN == 0) for (var s : List.copyOf(running)) s.look();
 	}
 
 	/** Theirs are over; or everyone's, for null. */
 	static void forget(ServerPlayer player) {
 		tasks.removeIf(t -> {
-			if (player != null && t.by != player) return false;
+			if (player != null && !t.by.getUUID().equals(player.getUUID())) return false;
 			t.over = true;
 			return true;
 		});
+		// What's in the air already flies on.
+		for (var s : List.copyOf(running)) if (player == null || s.by.getUUID().equals(player.getUUID()) && !s.flies()) s.gone(0, s.at());
+		if (player == null) running.clear();
 	}
 
 	// ---- shown -------------------------------------------------------------------------------
 
-	private static int shown;
+	/** How often it's looked at who sees it, ticks; and what's too short for anyone to come upon later, seconds. */
+	private static final int LOOKS_AGAIN = 4;
+	private static final double SHORT = 0.5;
 
-	/** Something being shown. */
-	record Shown(Payloads.Show news, ServerLevel level, Vec3 at) {
+	private static int shown, ticks;
+	private static final List<Shown> running = new ArrayList<>();
+
+	/**
+	 * Something being shown, to whoever can see it: nobody's game is told of what's on someone hidden from them, or of what someone hidden does far away.
+	 * It's sent to those who come to see it later too, as far on as it is then.
+	 */
+	static final class Shown {
+		private final ServerPlayer by;
+		private final Entity on;
+		private final ServerLevel level;
+		private final Set<UUID> told = new HashSet<>();
+		private Payloads.Show news;
+		private double began = HeroMoves.now();
+
+		private Shown(Payloads.Show news, ServerPlayer by, Entity on) {
+			this.news = news;
+			this.by = by;
+			this.on = on;
+			level = by.level();
+		}
+
+		/** Seconds since it was last sent anywhere. */
+		private double age() {
+			return HeroMoves.now() - began;
+		}
+
+		private boolean flies() {
+			return on == null && news.seconds() > 0.11 && news.vx() * news.vx() + news.vy() * news.vy() + news.vz() * news.vz() > 1e-6;
+		}
+
+		/** Where it is by now. */
+		private Vec3 at() {
+			if (on != null) return on.position();
+			double t = flies() ? age() : 0;
+			return new Vec3(news.x() + news.vx() * t, news.y() + news.vy() * t - (flies() ? news.fall() * t * t / 2 : 0), news.z() + news.vz() * t);
+		}
+
+		private boolean seen(ServerPlayer p, Vec3 at) {
+			if (p.position().distanceTo(at) >= SHOWN || on instanceof ServerPlayer o && Stealth.hides(o, p)) return false;
+			return on != null || by == p || !Night.hides(at, p);
+		}
+
+		/** Who else sees it now, and who doesn't any more. */
+		private void look() {
+			double left = news.seconds() - age();
+			if (left < SHORT || on != null && on.isRemoved()) {
+				if (left < 0 || on != null && on.isRemoved()) running.remove(this);
+				return;
+			}
+			var at = at();
+			for (var p : level.players()) {
+				boolean sees = seen(p, at);
+				if (sees && told.add(p.getUUID())) {
+					double fell = flies() ? news.fall() * age() : 0;
+					HeroNews.send(p, new Payloads.Show(news.id(), news.what(), news.by(), news.on(), (float) at.x, (float) at.y, (float) at.z, news.vx(), (float) (news.vy() - fell), news.vz(), news.fall(), news.size(), (float) left));
+				} else if (!sees && on != null && told.remove(p.getUUID())) HeroNews.send(p, new Payloads.Gone(news.id(), Payloads.Gone.UNSEEN, 0, 0, 0));
+			}
+		}
+
+		/** For tests. */
+		boolean told(ServerPlayer p) {
+			return told.contains(p.getUUID());
+		}
+
 		/** It goes on from there, that way now, blocks a second. */
 		void goes(Vec3 at, Vec3 way) {
-			tell(new Payloads.Show(news.id(), news.what(), news.by(), news.on(), (float) at.x, (float) at.y, (float) at.z, (float) way.x, (float) way.y, (float) way.z, news.fall(), news.size(), news.seconds()));
+			news = new Payloads.Show(news.id(), news.what(), news.by(), news.on(), (float) at.x, (float) at.y, (float) at.z, (float) way.x, (float) way.y, (float) way.z, news.fall(), news.size(), news.seconds());
+			began = HeroMoves.now();
+			for (var p : level.players()) if (told(p)) HeroNews.send(p, news);
 		}
 
 		/** It's over, there. {@code how}: see {@link Payloads.Gone}. */
 		void gone(int how, Vec3 at) {
-			tell(new Payloads.Gone(news.id(), how, (float) at.x, (float) at.y, (float) at.z));
-		}
-
-		private void tell(net.minecraft.network.protocol.common.custom.CustomPacketPayload what) {
-			for (var p : level.players()) if (p.position().distanceTo(at) < SHOWN * 2) HeroNews.send(p, what);
+			running.remove(this);
+			for (var p : level.players()) {
+				if (!told.remove(p.getUUID())) continue;
+				boolean hidden = on instanceof ServerPlayer o && Stealth.hides(o, p);
+				HeroNews.send(p, hidden ? new Payloads.Gone(news.id(), Payloads.Gone.UNSEEN, 0, 0, 0) : new Payloads.Gone(news.id(), how, (float) at.x, (float) at.y, (float) at.z));
+			}
 		}
 	}
 
@@ -353,8 +428,10 @@ final class Spells {
 	static Shown show(String what, ServerPlayer by, Entity on, Vec3 at, Vec3 way, double fall, double size, double seconds) {
 		var level = by.level();
 		var news = new Payloads.Show(++shown, what, by.getId(), on == null ? -1 : on.getId(), (float) at.x, (float) at.y, (float) at.z, (float) way.x, (float) way.y, (float) way.z, (float) fall, (float) size, (float) seconds);
-		for (var p : level.players()) if (p.position().distanceTo(at) < SHOWN && !(on instanceof ServerPlayer o && Stealth.hides(o, p))) HeroNews.send(p, news);
-		return new Shown(news, level, at);
+		var one = new Shown(news, by, on);
+		for (var p : level.players()) if (one.seen(p, at) && one.told.add(p.getUUID())) HeroNews.send(p, news);
+		if (seconds > SHORT) running.add(one);
+		return one;
 	}
 
 	/** Something thrown. */

@@ -198,7 +198,7 @@ final class MapLife {
 				bosses.add(new Place(kind, at, yaw, Map.of("name", which)));
 			}
 			case "urn" -> urn.appear(new Place(kind, at, yaw, Map.of()));
-			case "dropoff" -> urn.dropoff(new Place(kind, at, yaw, which.isEmpty() ? Map.of() : Map.of("name", which)));
+			case "dropoff" -> urn.dropoff(new Place(kind, at, yaw, which.isEmpty() ? Map.of() : Map.of("name", which.substring(0, Math.min(which.length(), 32)))));
 			case "crate" -> crates.add(new Place(kind, at, yaw, Map.of()));
 			case "pickup" -> {
 				if (!which.isEmpty() && Pickups.Kind.of(which) == null) return "A pickup is one of " + String.join(", ", Pickups.Kind.names()) + ".";

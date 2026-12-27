@@ -79,6 +79,11 @@ public final class InfernusSkills {
 			return false;
 		}
 
+		@Override
+		public boolean rushes() {
+			return true;
+		}
+
 		/** The key again ends it. */
 		@Override
 		public void again(Fighter f, HeroMove h, Press press) {

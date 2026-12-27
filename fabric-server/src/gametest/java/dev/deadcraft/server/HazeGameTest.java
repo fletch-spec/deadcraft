@@ -22,6 +22,7 @@ final class HazeGameTest extends SpellGameTest {
 		smoke(play);
 		fixation(play);
 		dance(play);
+		together(play);
 	}
 
 	private void dagger(GameTestSequence play) {
@@ -146,5 +147,16 @@ final class HazeGameTest extends SpellGameTest {
 			check(Combat.damage(a, new Combat.Blow(b, 5, Combat.Kind.ABILITY, false, a.position(), b.position())) > 0, "abilities always do");
 			Combat.effect(a, Effect.STUN, 1, 0.5);
 		}).thenIdle(2).thenExecute(() -> check(!fighter(a).casting(3) && !fighter(a).has(Effect.EVASION), "a stun ends it"));
+	}
+
+	/** What a pickup gave her outlasts the smoke bomb. */
+	private void together(GameTestSequence play) {
+		play.thenExecute(() -> {
+			place(souls(1, 3), 25, -25);
+			fighter(a).put(Effect.HASTE, 64, 60);
+		}).thenIdle(5).thenExecute(() -> cast(1)).thenIdle(20).thenExecute(() -> {
+			check(fighter(a).sum(Effect.HASTE) > 200, "both");
+			keys = () -> Press.FIRE;
+		}).thenIdle(3).thenExecute(() -> about(fighter(a).sum(Effect.HASTE), 64, 0.001, "speed left of the two"));
 	}
 }

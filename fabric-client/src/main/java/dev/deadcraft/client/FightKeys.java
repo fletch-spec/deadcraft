@@ -22,6 +22,8 @@ public final class FightKeys {
 	private static final Path KEYS_SET = FabricLoader.getInstance().getConfigDir().resolve("deadcraft-fight-keys-set");
 	/** Pressed since the last step, though it may be up again. */
 	private static int tapped;
+	/** Pressed to pick an item, and not let go since: that's not to cast as well. */
+	private static int picked;
 
 	private FightKeys() {}
 
@@ -92,9 +94,11 @@ public final class FightKeys {
 		int held = 0;
 		held |= bit(RELOAD, Press.RELOAD) | bit(MELEE, Press.MELEE) | bit(PARRY, Press.PARRY);
 		for (int i = 0; i < 4; i++) {
-			int bit = bit(ABILITIES[i], Press.ABILITY << i);
-			if (RollHud.picking()) tapped &= ~(Press.ABILITY << i);
-			else held |= bit;
+			int bit = Press.ABILITY << i, down = bit(ABILITIES[i], bit);
+			if (down == 0) picked &= ~bit;
+			else if (RollHud.picking()) picked |= bit;
+			if (RollHud.picking() || (picked & bit) != 0) tapped &= ~bit;
+			else held |= down;
 		}
 		boolean attack = mc.options.keyAttack.isDown();
 		if (gun()) {

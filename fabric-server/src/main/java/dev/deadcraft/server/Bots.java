@@ -43,6 +43,8 @@ public final class Bots {
 	private static final double HEAVY = 0.25, PARRIES = 0.2;
 	/** Places looked at in a tick, for all bots together. */
 	private static final int LOOKS = 600;
+	/** And no longer than that, nanoseconds: in the city a look can take long. */
+	private static final long LOOKS_NS = 10_000_000;
 	private static final int MOST_STEPS = 12, MOVES = HeroMove.AHEAD | HeroMove.BACK | HeroMove.LEFT | HeroMove.RIGHT;
 
 	/** What it's sent goes nowhere. */
@@ -255,7 +257,7 @@ public final class Bots {
 	/** Where to go: into the border, or towards whoever it's after until the gun is good from there. */
 	private static void plan(Bot b, MatchRunner runner, int tick) {
 		var p = b.player;
-		if (b.walk.search(LOOKS / Math.max(1, bots.size()))) return;
+		if (b.walk.search(LOOKS / Math.max(1, bots.size()), LOOKS_NS / Math.max(1, bots.size()))) return;
 		var hero = HeroMoves.move(p);
 		if (hero == null || !hero.grounded) return;
 		var border = p.level().getWorldBorder();

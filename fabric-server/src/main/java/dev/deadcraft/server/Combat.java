@@ -84,12 +84,14 @@ public final class Combat {
 	private Combat() {}
 
 	static void clear() {
+		for (var id : lives.keySet()) for (var spells : casts.values()) for (var s : spells) if (s != null) s.forget(id);
 		lives.clear();
 		news.clear();
 	}
 
 	static void left(ServerPlayer player) {
 		lives.remove(player.getUUID());
+		drop(player);
 	}
 
 	/** Theirs; null for whoever isn't a hero. */
@@ -167,13 +169,21 @@ public final class Combat {
 		return l == null ? 0 : l.souls;
 	}
 
+	/** Whatever they were doing is over, and what their abilities had begun: they're another hero from here on, or begin again, or are gone. */
+	static void drop(ServerPlayer player) {
+		Spells.forget(player);
+		for (var spells : casts.values()) for (var s : spells) if (s != null) s.forget(player.getUUID());
+		var fighter = HeroMoves.fighter(player);
+		var hero = HeroMoves.move(player);
+		if (fighter != null && hero != null) fighter.stop(hero);
+	}
+
 	/** Back to how a match begins: no souls, all their health, nothing put on them. */
 	static void fresh(ServerPlayer player) {
 		player.setHealth(player.getMaxHealth());
 		lives.remove(player.getUUID());
 		life(player);
-		Spells.forget(player);
-		for (var spells : casts.values()) for (var s : spells) if (s != null) s.forget(player.getUUID());
+		drop(player);
 		var fighter = HeroMoves.fighter(player);
 		if (fighter == null) return;
 		fighter.fresh();

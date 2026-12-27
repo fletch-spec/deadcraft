@@ -152,6 +152,7 @@ public final class Shows {
 		var s = shown.remove(g.id());
 		if (s == null) return;
 		s.over = true;
+		if (g.how() == Payloads.Gone.UNSEEN) return;
 		s.last = new Vec3(g.x(), g.y(), g.z());
 		looks.get(s.news.what()).gone(s, g.how(), s.last);
 	}

@@ -75,7 +75,7 @@ public final class HazeSkills {
 		@Override
 		public void over(Fighter f, HeroMove h) {
 			f.take(Effect.INVISIBLE);
-			f.take(Effect.HASTE);
+			f.take(Effect.HASTE, n(f, FASTER));
 			if (up(f, 3)) f.put(Effect.LIFESTEAL, n(f, LIFESTEAL), LIFESTEAL_S);
 		}
 	}

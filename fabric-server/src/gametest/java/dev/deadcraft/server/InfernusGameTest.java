@@ -22,6 +22,7 @@ final class InfernusGameTest extends SpellGameTest {
 		dash(play);
 		afterburn(play);
 		bomb(play);
+		laden(play);
 	}
 
 	private double spirit() {
@@ -179,5 +180,13 @@ final class InfernusGameTest extends SpellGameTest {
 			about(Combat.health(a) - before, each * 2, 0.02, "heals him by it");
 			about(fighter(a).castIn(3), 125 - (time() - 0.25), 0.01, "seconds until the next, better");
 		});
+	}
+
+	/** Nobody dashes with the urn. */
+	private void laden(GameTestSequence play) {
+		play.thenExecute(() -> place(souls(1, 0), 25, -25)).thenIdle(5).thenExecute(() -> cast(1)).thenIdle(10).thenExecute(() -> {
+			check(fighter(a).casting(1), "off he goes");
+			fighter(a).put(dev.deadcraft.fight.Effect.LADEN, 1, 5);
+		}).thenIdle(2).thenExecute(() -> check(!fighter(a).casting(1), "until he picks up the urn"));
 	}
 }

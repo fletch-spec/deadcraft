@@ -42,9 +42,9 @@ final class BotWalk {
 	}
 
 	/** Looks for it a little longer. Whether that's still going on. */
-	boolean search(int most) {
+	boolean search(int most, long nanoseconds) {
 		if (search == null) return false;
-		search.go(most);
+		search.go(most, System.nanoTime() + nanoseconds);
 		if (search.path == null) return true;
 		found = search.path;
 		search = null;

@@ -138,4 +138,10 @@ public final class Night {
 		double far = view + MARGIN;
 		return player.distanceToSqr(viewer) > far * far;
 	}
+
+	/** Whether that's farther away than they can see. */
+	static boolean hides(net.minecraft.world.phys.Vec3 at, ServerPlayer viewer) {
+		double far = view + MARGIN;
+		return on && !viewer.isSpectator() && viewer.position().distanceToSqr(at) > far * far;
+	}
 }

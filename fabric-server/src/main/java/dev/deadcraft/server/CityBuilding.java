@@ -228,7 +228,10 @@ final class CityBuilding {
 
 	private void end(String problem) {
 		now = null;
-		if (problem != null) DhgServer.LOG.warn("Deadcraft: {}", problem);
+		if (problem != null) {
+			DhgServer.LOG.warn("Deadcraft: {}", problem);
+			release();
+		}
 		done.accept(problem);
 	}
 }

@@ -22,6 +22,8 @@ final class WraithGameTest extends SpellGameTest {
 		mind(play);
 		auto(play);
 		lift(play);
+		late(play);
+		hidden(play);
 	}
 
 	private double spirit() {
@@ -228,6 +230,40 @@ final class WraithGameTest extends SpellGameTest {
 			about(b.getX() - x, 19 * 39.37 / B, 0.1, "blocks thrown, further");
 			about(fighter(b).left(Effect.SLOW), 3.75 - (time() - did.getFirst().at()), 0.05, "seconds slower, longer");
 			about(fighter(a).castIn(3), 105 - (time() - 0.7), 0.01, "seconds until the next, better");
+		});
+	}
+
+	/** Her steps hang for a moment, just as it ends: they're thrown all the same. */
+	private void late(GameTestSequence play) {
+		play.thenExecute(() -> place(souls(3, 0), 6, 25)).thenIdle(5).thenExecute(() -> cast(3)).thenWaitUntil(() -> check(fighter(a).casting(3), "begun")).thenExecute(() -> x = fighter(a).left(3)).thenWaitUntil(() -> {
+			check(fighter(a).casting(3) && fighter(a).left(3) < 0.35, "nearly over");
+		}).thenExecute(() -> late = 12).thenIdle(45).thenExecute(() -> {
+			check(!fighter(a).casting(3) && !fighter(b).has(Effect.LIFTED), "over");
+			check(dealt(Combat.Kind.ABILITY) > 0, "and it hurt");
+		});
+	}
+
+	private Spells.Shown on, there;
+
+	/** Her cards don't find someone she can't see, and nobody's game hears what's on them, or where it was. */
+	private void hidden(GameTestSequence play) {
+		play.thenExecute(() -> place(0, 20, -25)).thenIdle(5).thenExecute(() -> {
+			check(Spells.aimed(Spells.Caster.of(a), 60, 10) == b, "she aims at them");
+			on = Spells.show("wraith_slowed", b, b, 1, 20);
+			check(on.told(a) && on.told(c), "seen");
+			fighter(b).put(Effect.INVISIBLE, 1, 5);
+		}).thenIdle(45).thenExecute(() -> {
+			check(Stealth.hides(b, a), "gone");
+			check(Spells.aimed(Spells.Caster.of(a), 60, 10) == null, "she can't aim at them");
+			check(!on.told(a) && on.told(b), "nor see what's on them");
+			there = Spells.show("wraith_slowed", b, b, 1, 20);
+			check(!there.told(a) && !there.told(c), "nor what's new");
+		}).thenIdle(75).thenExecute(() -> {
+			check(!Stealth.hides(b, a), "back");
+			check(on.told(a) && there.told(a) && there.told(c), "and so is all of it");
+			on.gone(0, b.position());
+			there.gone(0, b.position());
+			check(!on.told(a), "over");
 		});
 	}
 }

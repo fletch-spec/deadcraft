@@ -71,6 +71,11 @@ public abstract class Skill {
 		return false;
 	}
 
+	/** Whether it's a way of getting on faster, which nobody carrying the urn has. */
+	public boolean rushes() {
+		return false;
+	}
+
 	/** Whether nothing else can be done with the hands while it goes on. Being stunned ends such a one. */
 	public boolean hands() {
 		return false;

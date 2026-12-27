@@ -242,6 +242,25 @@ class RefereeTest {
 		assertTrue(g.theirs.hung() > 0);
 	}
 
+	/** Standing there without a word doesn't stop the time for what's on them. */
+	@Test
+	void nothingLastsForWhoeverSendsNothing() {
+		var g = new Game("haze");
+		g.play(1, 1, null);
+		g.theirs.fighter.put(dev.deadcraft.fight.Effect.INVISIBLE, 1, 3);
+		g.play(6, 1, (n, h) -> 0);
+		assertTrue(g.theirs.hero.grounded && !g.theirs.fighter.has(dev.deadcraft.fight.Effect.INVISIBLE), "still invisible");
+	}
+
+	/** A game that leaves out a step now and then is a slow computer's. */
+	@Test
+	void aSlowGameIsntPutBack() {
+		var g = new Game("haze");
+		g.play(30, 1, (n, h) -> n % 40 == 0 ? 0 : 1);
+		assertEquals(0, g.theirs.hung());
+		assertEquals(0, g.theirs.wrong());
+	}
+
 	@Test
 	void missingStepsDontStopIt() {
 		var g = new Game("atlas");

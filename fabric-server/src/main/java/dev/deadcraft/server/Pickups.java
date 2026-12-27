@@ -99,6 +99,9 @@ final class Pickups {
 		}
 	}
 
+	/** What each player last had of each. */
+	private final java.util.Map<java.util.UUID, java.util.Map<Kind, dev.deadcraft.fight.Fighter.On>> given = new java.util.HashMap<>();
+
 	private static void take(Pickup p) {
 		p.shown.discard();
 		p.shown = null;
@@ -106,8 +109,12 @@ final class Pickups {
 
 	/** Another of the same begins its two minutes anew. */
 	private void give(ServerPlayer to, Kind kind) {
-		HeroMoves.fighter(to).take(kind.effect);
+		var f = HeroMoves.fighter(to);
+		var had = given.computeIfAbsent(to.getUUID(), k -> new java.util.EnumMap<>(Kind.class));
+		// Only the pickup's own: an ability may have given them the same.
+		if (had.get(kind) != null) f.take(had.get(kind));
 		Combat.effect(to, kind.effect, kind.amount, LASTS);
+		had.put(kind, f.effects().getLast());
 		if (kind == Kind.HEALTH) Combat.heal(to, Combat.most(to) * Kind.AT_ONCE);
 		// Our own client lists it.
 		if (!HeroNews.listening(to)) to.sendOverlayMessage(Component.literal(kind.title + " for 2 minutes").withStyle(ChatFormatting.AQUA));
@@ -119,9 +126,10 @@ final class Pickups {
 		for (var p : life.level.getServer().getPlayerList().getPlayers()) {
 			var f = HeroMoves.fighter(p);
 			if (f == null) continue;
-			for (var k : Kind.values()) f.take(k.effect);
+			for (var one : given.getOrDefault(p.getUUID(), java.util.Map.of()).values()) f.take(one);
 			HeroMoves.changed(p);
 		}
+		given.clear();
 	}
 
 	/** For tests: where that kind lies now; null if it doesn't. */

@@ -101,7 +101,10 @@ public final class ArenaWorld {
 	static ArenaWorld load(MinecraftServer server) {
 		var islands = read(server.getWorldPath(LevelResource.ROOT).resolve(ISLANDS_FILE));
 		var city = read(server.getWorldPath(LevelResource.ROOT).resolve(CITY_FILE));
-		if (chosen(city) || city == null && islands == null && isMatchWorld(server)) return city(server);
+		if (chosen(city) || city == null && islands == null && isMatchWorld(server)) {
+			var world = city(server);
+			if (world != null) return world;
+		}
 		return chosen(islands) ? islands(server, islands) : own(server);
 	}
 
@@ -111,12 +114,16 @@ public final class ArenaWorld {
 
 	/**
 	 * The city, to wait in at once while the rest goes up ({@link CityBuilding}): its lobby is finished when this returns. For when the world opens;
-	 * that takes a second or two.
+	 * that takes a second or two. Null if it isn't there yet and something else is.
 	 */
 	private static ArenaWorld city(MinecraftServer server) {
 		var city = new City();
 		var world = cityAt(server, city);
 		boolean finished = world.standing();
+		if (!world.stands && !world.untouched() && world.highest() >= world.at(world.arena.from()).getY()) {
+			DhgServer.LOG.warn("Deadcraft: something stands where the city would go, at {}: this world keeps its own map", world.origin.toShortString());
+			return null;
+		}
 		if (!finished) {
 			var states = new States();
 			// The lobby is all there is north of the border.
@@ -154,8 +161,18 @@ public final class ArenaWorld {
 
 	/** Whether this version of it is all there. */
 	private boolean standing() {
-		var p = read(folder().resolve(CITY_FILE));
-		return p != null && ("" + City.VERSION).equals(p.getProperty("version"));
+		var file = folder().resolve(CITY_FILE);
+		var p = read(file);
+		return p != null && (file.equals(unsaved) || ("" + City.VERSION).equals(p.getProperty("version")));
+	}
+
+	/** Whether nobody has ever been where it goes: Minecraft has no file of its own for any of it. */
+	private boolean untouched() {
+		var regions = net.minecraft.world.level.dimension.DimensionType.getStorageFolder(level.dimension(), folder()).resolve("region");
+		BlockPos from = at(arena.from()), to = at(arena.to());
+		for (int x = from.getX() >> 9; x <= to.getX() >> 9; x++) for (int z = from.getZ() >> 9; z <= to.getZ() >> 9; z++)
+			if (Files.exists(regions.resolve("r." + x + "." + z + ".mca"))) return false;
+		return true;
 	}
 
 	boolean standsHere() {
@@ -168,8 +185,26 @@ public final class ArenaWorld {
 		write(folder().resolve(CITY_FILE), origin, Map.of("version", "0", "chosen", p == null ? "" + isMatchWorld(level.getServer()) : p.getProperty("chosen", "false")));
 	}
 
+	/** The file of a city that stands, but only in memory: Minecraft hasn't saved it yet. */
+	private static Path unsaved;
+
+	/** It's the map now, and counts as standing from the next time the world is saved: a server that crashes before that builds it again. */
 	private void finishedCity() {
-		write(folder().resolve(CITY_FILE), origin, Map.of("version", "" + City.VERSION, "chosen", "true"));
+		var file = folder().resolve(CITY_FILE);
+		boolean stood = standing() && !file.equals(unsaved);
+		write(file, origin, Map.of("version", stood ? "" + City.VERSION : "0", "chosen", "true"));
+		if (!stood) unsaved = file;
+	}
+
+	/** The world has just been saved, all of it. */
+	static void saved() {
+		var p = unsaved == null ? null : read(unsaved);
+		if (p != null) write(unsaved, origin(p), Map.of("version", "" + City.VERSION, "chosen", p.getProperty("chosen", "false")));
+		unsaved = null;
+	}
+
+	static void stopped() {
+		unsaved = null;
 	}
 
 	boolean isCity() {

@@ -386,6 +386,7 @@ public final class HeroMoves {
 				else if (change && mover.referee != null) {
 					var was = mover.referee;
 					// Another hero from here on; the steps go on counting. Their game does the same when it hears of it.
+					Combat.drop(player);
 					was.hero.feel.like(Feel.of(tell.hero()));
 					was.hero.stamina = was.hero.feel.get("stamina");
 					was.fighter = was.fighter.as(tell.hero());

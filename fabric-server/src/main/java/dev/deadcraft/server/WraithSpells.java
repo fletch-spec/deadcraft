@@ -127,7 +127,7 @@ final class WraithSpells {
 			more.removeAll(hit);
 			// As the others are now, not as they were on her screen when she threw the first.
 			var now = Caster.of(by.player());
-			if (!more.isEmpty() && now != null) toss(now, Suit.values()[random.nextInt(4)], at, null, more.getFirst(), hit);
+			if (!more.isEmpty() && now != null && now.fighter().arms.hero().equals(f.arms.hero())) toss(now, Suit.values()[random.nextInt(4)], at, null, more.getFirst(), hit);
 		}
 
 		/** Bullets and fists bring the next card. */
@@ -200,8 +200,16 @@ final class WraithSpells {
 		private static final class Held {
 			/** Whom, and where each is held. */
 			final Map<LivingEntity, Vec3> who = new HashMap<>();
-			final double until = HeroMoves.now() + Telekinesis.LIFTS;
+			/** By her own time, as the ability goes: her steps can come late, and many at once. */
+			final double until;
+
+			Held(double until) {
+				this.until = until;
+			}
 		}
+
+		/** They're let go of by her, not by the time; this much later all the same, should she not. */
+		private static final double AT_LAST = 1;
 
 		private final Map<UUID, Held> held = new HashMap<>();
 
@@ -214,11 +222,11 @@ final class WraithSpells {
 		void cast(Caster by) {
 			var player = by.player();
 			var f = by.fighter();
-			var on = new Held();
+			var on = new Held(f.time() + Telekinesis.LIFTS);
 			held.put(player.getUUID(), on);
 			var from = Hits.blocks(by.gun());
 			for (var e : Spells.cone(player, from, new Vec3(by.way().x(), by.way().y(), by.way().z()), skill(f, Telekinesis.class).n(f, Telekinesis.RANGE) / B, Telekinesis.DEGREES, true)) {
-				Spells.put(by, e, Effect.LIFTED, 1, Telekinesis.LIFTS + 0.1);
+				Spells.put(by, e, Effect.LIFTED, 1, Telekinesis.LIFTS + AT_LAST);
 				if (!Spells.has(e, Effect.LIFTED)) continue;
 				on.who.put(e, e.position().add(0, Telekinesis.HEIGHT / B, 0));
 				Spells.show("wraith_lifted", player, e, 1, Telekinesis.LIFTS + Telekinesis.SLAM);
@@ -241,7 +249,7 @@ final class WraithSpells {
 			var on = held.remove(by.player().getUUID());
 			if (on == null) return;
 			// Stopped before its time, she only lets go of them.
-			if (HeroMoves.now() < on.until - 0.1) {
+			if (by.fighter().time() < on.until - 0.1) {
 				on.who.keySet().forEach(e -> Spells.take(e, Effect.LIFTED));
 				return;
 			}
@@ -289,7 +297,8 @@ final class WraithSpells {
 
 		@Override
 		void forget(UUID player) {
-			held.remove(player);
+			var on = held.remove(player);
+			if (on != null) on.who.keySet().forEach(e -> Spells.take(e, Effect.LIFTED));
 		}
 	}
 }

@@ -21,6 +21,7 @@ final class SevenGameTest extends SpellGameTest {
 		charge(play);
 		surge(play);
 		storm(play);
+		stopped(play);
 	}
 
 	private double spirit() {
@@ -166,5 +167,14 @@ final class SevenGameTest extends SpellGameTest {
 			stand(b, 28, 0);
 			stand(c, -28, 0);
 		}).thenIdle(140).thenExecute(() -> check(fighter(a).casting(3), "nearly fourteen seconds")).thenExecute(() -> cast(3)).thenIdle(3).thenExecute(() -> check(!fighter(a).casting(3), "the key again ends it"));
+	}
+
+	/** Another hero from the middle of it, or a new life: his feet are his own again. */
+	private void stopped(GameTestSequence play) {
+		play.thenExecute(() -> place(souls(3, 0), 25, -25)).thenIdle(5).thenExecute(() -> cast(3)).thenIdle(30).thenExecute(() -> {
+			check(fighter(a).casting(3) && HeroMoves.move(a).mode == dev.deadcraft.move.HeroMove.Mode.LUNGE, "up there");
+			Combat.drop(a);
+			check(!fighter(a).casting(3) && HeroMoves.move(a).mode == dev.deadcraft.move.HeroMove.Mode.MOVE, "over");
+		}).thenIdle(60).thenExecute(() -> check(HeroMoves.move(a).grounded, "and down"));
 	}
 }

@@ -82,9 +82,11 @@ public final class DhgServer implements ModInitializer {
 			if (runner != null && hand == net.minecraft.world.InteractionHand.MAIN_HAND && player instanceof ServerPlayer p) runner.pressed(p, hit.getBlockPos());
 			return InteractionResult.PASS;
 		});
+		ServerLifecycleEvents.AFTER_SAVE.register((server, flush, force) -> ArenaWorld.saved());
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			runner = null;
 			CityBuilding.clear();
+			ArenaWorld.stopped();
 			HeroMoves.clear(server);
 			Bots.clear();
 		});
@@ -113,6 +115,7 @@ public final class DhgServer implements ModInitializer {
 		});
 		ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) -> {
 			if (runner != null) runner.respawned(player);
+			else if (!alive) Combat.fresh(player);
 		});
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
 			runner == null || !(entity instanceof ServerPlayer player) || runner.allowDamage(player, source));

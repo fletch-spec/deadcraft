@@ -44,6 +44,9 @@ abstract class SpellGameTest {
 	protected final List<Did> did = new ArrayList<>();
 	private static int ticks;
 	private int placed, tapped;
+	/** Ticks the caster's steps don't arrive for; then they come all at once. */
+	protected int late;
+	private int waiting;
 	private double rest;
 	private boolean on;
 
@@ -97,7 +100,13 @@ abstract class SpellGameTest {
 		for (var p : new ServerPlayer[] {b, c}) if (HeroMoves.latest(p) != null) saw.add(HeroMoves.latest(p));
 		int tap = tapped;
 		tapped = 0;
-		HeroMoves.drive(a, steps, saw, r -> {
+		if (late > 0) {
+			late--;
+			waiting += steps;
+		}
+		int arrive = late > 0 ? 0 : late == 0 && waiting > 0 ? waiting : steps;
+		if (late == 0) waiting = 0;
+		HeroMoves.drive(a, arrive, saw, r -> {
 			var to = lookAt != null ? Spells.units(lookAt) : HeroMoves.body(b, -1, 0).middle(Arms.of(HeroMoves.hero(b).fileName()));
 			var from = Shots.from(r.hero, a.getYRot(), new dev.deadcraft.move.BlockSolids(a.level()));
 			var way = to.minus(from);

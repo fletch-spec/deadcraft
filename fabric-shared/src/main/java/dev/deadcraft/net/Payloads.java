@@ -374,6 +374,8 @@ public final class Payloads {
 
 	/** Server to client: that's over, there. {@code how}: 0, or the kind's own meaning (it hit someone). */
 	public record Gone(int id, int how, float x, float y, float z) implements CustomPacketPayload {
+		/** As {@code how}: whoever it's on can't be seen any more. It may come back, and where they are isn't said. */
+		public static final int UNSEEN = -1;
 		public static final Type<Gone> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "gone"));
 		static final StreamCodec<RegistryFriendlyByteBuf, Gone> CODEC = CustomPacketPayload.codec(
 			(g, buf) -> buf.writeVarInt(g.id).writeVarInt(g.how).writeFloat(g.x).writeFloat(g.y).writeFloat(g.z),

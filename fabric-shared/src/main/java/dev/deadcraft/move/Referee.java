@@ -18,8 +18,10 @@ public final class Referee {
 	private static final int WAITING = 64;
 	/** Clocks differ a little. */
 	private static final double FASTER = 1.02;
-	/** In the air and this many steps behind the time, it falls on by itself. */
+	/** This many steps behind the time, it goes on by itself, without keys. */
 	private static final double HANGING = 96;
+	/** Of the time that passes on the ground, how much a player's game may leave out for good: a slow one does, and nobody's abilities last longer for it. */
+	private static final double FORGIVEN = 0.05;
 	/** A server's tick is 3.2 steps; one much longer than that is the server's own trouble (or a paused game). */
 	private static final double SERVER_LATE = 8;
 	/** The player's own game may be this far off before it's told, Deadlock's units: more than rounding, less than can be seen. */
@@ -37,7 +39,7 @@ public final class Referee {
 	private int step;
 	private int order;
 	private boolean tell;
-	/** Steps there's time for; and how many fewer were made than there was time for, since it last stood on something. */
+	/** Steps there's time for; and how many fewer were made than there was time for, but for what's {@link #FORGIVEN}. */
 	private double credit = BURST, at = Double.NaN, behind;
 	/** Steps there was time for while the server was held up. */
 	private double late;
@@ -121,11 +123,13 @@ public final class Referee {
 
 	/** Makes the steps there has been time for by {@code now}, seconds. {@code each}: after every step. */
 	public void run(double now, Solids solids, Consumer<HeroMove> each) {
+		double passed = 0;
 		if (!Double.isNaN(at)) {
 			double more = Math.max(0, now - at) / HeroMove.STEP;
 			// Unless it's the server that was: their keys are here already, waiting to be read.
 			double usual = Math.min(more, SERVER_LATE);
 			behind += usual;
+			passed = usual;
 			credit = Math.min(credit + usual * FASTER, BURST);
 			// A server that was held up itself has as many more to make, now or never.
 			late = Math.max(0, late - usual) + (more - usual) * FASTER;
@@ -154,14 +158,16 @@ public final class Referee {
 			dropped++;
 			tell = true;
 		}
-		if (hero.grounded || hero.held) behind = 0;
+		// Standing still, there's nothing to fall; but what's on a fighter goes by their steps, and has to end.
+		if (hero.held || hero.grounded && fighter == null) behind = 0;
+		else if (hero.grounded) behind = Math.max(0, behind - passed * FORGIVEN);
 		for (; behind > HANGING; behind--) {
 			press = new Press(press.yaw(), 0);
 			Fighter.step(fighter, hero, press, solids, Fighter.Near.NOBODY);
 			hung++;
 			each.accept(hero);
 			tell = true;
-			if (hero.grounded) behind = 0;
+			if (hero.grounded && fighter == null) behind = 0;
 		}
 	}
 
