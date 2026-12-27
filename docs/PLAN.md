@@ -8,9 +8,9 @@ Written 2026-12-26. Goal: a v1.0 release on GitHub to share with friends. A trad
 
 Updated 2026-12-27. Done so far: one person has played v0.1.1 on the dedicated server with the real installer and launcher. The Minecraft-only game below has been tried by one person; v0.2.2 answers what they found and has been played only by scripted clients.
 
-### Now: the friends' test, with v0.2.2
+### Now: the friends' test, with v0.2.6
 Before it:
-- [ ] Put v0.2.2 on the server, and send everyone the same `Deadcraft-Setup.exe`. Both sides must match: v0.1.1 can't see the new game.
+- [ ] Put v0.2.6 on the server, and send everyone the same `Deadcraft-Setup.exe`. Both sides must match: v0.1.1 can't see the new game.
 - [ ] Put their exact Minecraft names on the invite list.
 - [ ] One friend tries the public address from their own home. Nobody has joined from outside yet.
 
@@ -26,7 +26,7 @@ The server's `deadcraft-matches.jsonl` records the rest: what was offered and pi
 
 **Done when:** three people on three PCs have finished a match.
 
-### Then: v0.2.3
+### Then: v0.2.7
 1. Fix what the friends' test finds. Those come first.
 2. Live match status for the host's control panel: the server writes `deadcraft-status.json` in its folder about once a second (phase, clock, border, each player's hero, ready, alive and kills, last winner). The panel already reads it.
 3. `/dhg` says the arena is still loading, in place of an error in the first seconds after a start.
@@ -42,7 +42,7 @@ Decided 2026-12-27. Deadlock is build 6965 and the newest Deadworks release (v0.
 |---|---|
 | Start | thrown into the air with an elytra, to about the same height from every spot; the first landing is safe |
 | Learning it | How to play opens on first joining; `H` or the pause menu later |
-| Golden statue | one full-strength punch, a common item |
+| Golden statue | anything shot or thrown, from any distance: a common item. Everyone starts with 8 snowballs |
 | Sinner's Sacrifice | four full-strength punches, a better item; the last one well timed (3 s sweep, 0.5 s window, 1.65x faster 40% of the time, as in Deadlock): enhanced, guaranteed |
 | The roll | one spin, three items, pick one; you can move and be attacked meanwhile. 3 s under attack or 20 s in all: picked for you |
 | A kill | the same roll, with three things the dead player had |
@@ -56,11 +56,22 @@ The match and screens only say *what happened* (hit, broke, was given an item), 
 
 ### A map of our own: floating islands
 Asked for 2026-12-27; Golden Gorge is large, and nobody may pass it on. A main island, sparse small ones and floating pillars between them, about 150 blocks across, built from code like the test arena, so it can come with the installer.
-1. The map in plain blocks, and a `/dhg map` command to change maps.
-2. Dash and double jump, on this map only, to get between the islands.
-3. Night with fog: a shorter view that is the same for everyone. The server stops sending players beyond it, so it can't be cheated. Beams still show through; thinner fog during the opening flight.
+1. **Built:** the map in plain blocks (`Islands`), 4096 blocks from the world's own map and just above the clouds. `/dhg map islands` makes it the first time (about 4 s) and moves everyone there; `/dhg map own` goes back. 160 blocks across: a main island, six start islands, six islets, three high islands that always have a machine; 28 places in all. Grey pillars can be jumped, gold ones need a dash, wings or an ender pearl. Falling off is out, and counts for whoever hit you in the last 5 seconds. Next for it: try it with people, and let the installer make a world without a downloaded map.
+2. **Built:** dash (`Left Alt`, can be changed in Controls) and double jump. Asked for on this map, then on Golden Gorge too, so they're now part of the Minecraft-only game on every map. Three stamina, each back after 3 s; one of each per time in the air. On the islands, wings go after the first landing; elsewhere they stay, and jumping again in the air opens them instead of a double jump. The player's own game does the moving (`Moves`), as Minecraft always does; the server grants it, counts stamina and shows it to others, but doesn't undo a cheater's move. The distances and stamina are my guesses, to be tuned with people.
+3. **Built:** `/dhg night on` and `off`, on any map (`Night`, `NightFog`). Everyone sees 112 blocks for the first 20 s, closing to 58 (48 before v0.2.6) over the next 10. The server doesn't send players beyond that, so removing the fog shows nobody; the land itself could still be seen that way. Beams show through. Those who are out watch without fog.
 
-Not settled: whether the elytra goes after the first landing, and whether falling off is death at once with the kill going to the last to hit you. Both proposed as yes.
+
+**Built in v0.2.5, from notes sent in game on 2026-12-27:** on the islands everyone starts on foot, with no wings; night is the default; the border's stripes aren't drawn (the red screen edges stay); no beams, but gold and blue sparks and a glow that shows through the fog; lanterns on every island; stone buttons on the lobby's tree to get ready; dash on Shift, crouch on Ctrl, and speed that builds up over 1.5 s of going one way, up to sprinting. Ender pearls are gone (too easy to fall), and so are firework rockets, which do nothing without wings. Everyone needs v0.2.5.
+
+**Built in v0.2.6, from the next notes:** statues break only by what's shot or thrown, and have sparks but no glow; the border is a red curtain within 36 blocks (`BorderWall`), and outside it costs a heart a second instead of more with every block (it killed at once 20 blocks out); night's view is 58 blocks; the machine's flap is still (its idle clip is two frames, which looped), and it is lit from the nearest lanterns, with a shadow under it and a lamp inside. What turns in its cabinet is a placeholder: items it can pay out.
+
+**Decided 2026-12-27: only maps of our own from here on;** Golden Gorge goes. In this order:
+1. **Built, v0.2.4:** a match world starts on Floating Islands, unless someone chose `/dhg map own` in it.
+2. The installer makes the match world itself, so hosting needs no downloaded map.
+3. Once people have played the islands: take out what only a downloaded map needs (`MatchWorld`'s .zip reading, `tools/maps/golden_gorge.json`, its tests and its part of `PLAYING.md`).
+4. More maps, as further `Plan`s, and `/dhg map` with a name for each.
+
+All three need v0.2.3 on both sides, and dashing outside the islands v0.2.4 on the server. With v0.2.2 a player can still take part, but keeps their wings, can't dash and sees no fog; chat tells them so.
 
 **In parallel, if wanted:** the bridge for several heroes (stage 2), tested against made-up heroes; and tidying issues [#2](https://github.com/fletch-spec/deadcraft/issues/2), [#3](https://github.com/fletch-spec/deadcraft/issues/3) and [#5](https://github.com/fletch-spec/deadcraft/issues/5), which look fixed.
 

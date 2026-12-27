@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Deadcraft.Setup</RootNamespace>
     <AssemblyName>Deadcraft-Setup</AssemblyName>
-    <Version>0.2.2</Version>
+    <Version>0.2.6</Version>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>

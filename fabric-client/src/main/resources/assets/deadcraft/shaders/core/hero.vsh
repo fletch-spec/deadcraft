@@ -12,6 +12,7 @@
 layout(std140) uniform HeroPose {
     mat4 ModelToCamera;
     ivec4 Light;  // Minecraft's block and sky light in x and y, the row of its overlay texture (red when hurt) in z (256 more: no light on the edges), milliseconds in w
+    vec4 Lamp;   // for things: where most light comes from, and in w 1, or 2 with a lamp inside
 };
 layout(std140) uniform HeroPart {
     vec4 Surface;
@@ -40,6 +41,8 @@ layout(location = 5) out vec4 overlayColor;
 layout(location = 6) out vec2 texCoord0;
 layout(location = 7) out vec3 normal;
 layout(location = 8) out float edge;
+layout(location = 9) out float height;  // over the ground, metres
+layout(location = 10) out vec3 toLamp;  // to the one inside
 
 vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
 
@@ -71,5 +74,7 @@ void main() {
     lightMapColor = sample_lightmap(Sampler2, Light.xy);
     overlayColor = texelFetch(Sampler1, ivec2(0, Light.z & 255), 0);
     edge = Light.z >= 256 ? 0.0 : Surface.w;
+    height = skinned.y;
+    toLamp = (ModelToCamera * vec4(0.0, 2.1, 0.1, 1.0)).xyz - position;
     texCoord0 = UV0 + Scroll.xy * (float(Light.w) / 1000.0);
 }

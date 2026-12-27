@@ -38,7 +38,7 @@ import org.joml.Matrix4f;
  */
 final class HeroGpu {
 	/** The HeroPose block, and a joint's 3x4 matrix. */
-	private static final int POSE_BYTES = 80, JOINT_BYTES = 48;
+	private static final int POSE_BYTES = 96, JOINT_BYTES = 48;
 	private static final VertexFormat FORMAT = VertexFormat.builder(0)
 		.addAttribute("Position", GpuFormat.RGB32_FLOAT)
 		.addAttribute("Normal", GpuFormat.RGB32_FLOAT)
@@ -164,9 +164,18 @@ final class HeroGpu {
 		 * level collects what to draw, before its render pass opens: uploads aren't allowed inside one.
 		 */
 		void submit(Matrix4f modelToCamera, int light, boolean red, float[] matrices) {
+			submit(modelToCamera, light, red, matrices, 0, 0, 0, 0);
+		}
+
+		/**
+		 * For things that stand in the world: {@code lampX}.. points to where most light comes from, as long as it matters
+		 * (0 to 1). {@code kind}: 0 a hero, 1 a thing, 2 one with a lamp inside ({@code hero.fsh}).
+		 */
+		void submit(Matrix4f modelToCamera, int light, boolean red, float[] matrices, float lampX, float lampY, float lampZ, int kind) {
 			modelToCamera.get(0, poseBytes);
 			poseBytes.putInt(64, LightCoordsUtil.smoothBlock(light)).putInt(68, LightCoordsUtil.smoothSky(light))
 				.putInt(72, OverlayTexture.v(red) + (plain ? 256 : 0)).putInt(76, (int) (System.nanoTime() / 1_000_000 % 1_000_000));
+			poseBytes.putFloat(80, lampX).putFloat(84, lampY).putFloat(88, lampZ).putFloat(92, kind);
 			jointBytes.asFloatBuffer().put(matrices, 0, jointBytes.capacity() / 4);
 			var encoder = RenderSystem.getDevice().createCommandEncoder();
 			encoder.writeToBuffer(pose.slice(), poseBytes.clear());

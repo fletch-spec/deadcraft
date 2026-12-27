@@ -77,6 +77,23 @@ public class MatchGameTest {
 		return n;
 	}
 
+	private net.minecraft.world.entity.projectile.Projectile snowball, arrow;
+
+	private static int things(ServerPlayer player) {
+		int n = 0;
+		for (int i = 0; i < player.getInventory().getContainerSize(); i++) n += player.getInventory().getItem(i).getCount();
+		return n;
+	}
+
+	/** Lets it fall on something, far from whoever threw it. */
+	private void drop(net.minecraft.world.entity.projectile.Projectile shot, net.minecraft.world.entity.Entity on) {
+		// Stand-in players don't keep the world round them going.
+		test.getLevel().setChunkForced(on.blockPosition().getX() >> 4, on.blockPosition().getZ() >> 4, true);
+		shot.setPos(on.getX(), on.getY() + 3, on.getZ());
+		shot.setDeltaMovement(0, -1, 0);
+		test.getLevel().addFreshEntity(shot);
+	}
+
 	private double heightAboveArena(ServerPlayer p) {
 		return p.getY() - ORIGIN.getY();
 	}
@@ -136,7 +153,7 @@ public class MatchGameTest {
 		}
 	}
 
-	@GameTest(maxTicks = 2400)
+	@GameTest(maxTicks = 3000)
 	public void matchesPlayFromLobbyToWinner(GameTestHelper helper) {
 		test = helper;
 		var level = helper.getLevel();
@@ -258,15 +275,27 @@ public class MatchGameTest {
 				p[1].teleportTo(ORIGIN.getX() + 20, ORIGIN.getY(), ORIGIN.getZ() + 20);
 			}).thenWaitUntil(() -> check(runner.props().box(false) != null && runner.props().box(true) != null, "something to punch near players")).thenIdle(20).thenExecute(() -> {
 				int standing = runner.props().standing();
-				p[0].attack(runner.props().box(false));
-				runner.punched(p[0], runner.props().box(false));
-				check(runner.props().standing() == standing - 1, "a statue breaks in one hit");
-				check(runner.rolls().open(p[0].getUUID()) == 1, "and offers a roll");
-				check(p[0].getInventory().isEmpty(), "nothing yet");
+				check(things(p[0]) == Gear.SNOWBALLS, "something to throw from the start: " + things(p[0]));
+				var statue = runner.props().box(false);
+				runner.punched(p[0], statue);
+				check(runner.props().standing() == standing, "a fist doesn't break a statue");
+				snowball = new net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball(level, p[0], new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SNOWBALL));
+				drop(snowball, statue);
+			}).thenWaitUntil(() -> check(runner.rolls().open(p[0].getUUID()) == 1, "a snowball breaks a statue, and whoever threw it gets the roll")).thenExecute(() -> {
+				check(snowball.isRemoved(), "the snowball is gone");
+				check(things(p[0]) == Gear.SNOWBALLS, "nothing yet");
 				check(runner.take(p[0], 0, 7) != null, "there is no eighth thing");
 				type(p[0], "dhg pick 2");
-				check(!p[0].getInventory().isEmpty() && runner.rolls().open(p[0].getUUID()) == 0, "picked");
+				check(things(p[0]) > Gear.SNOWBALLS && runner.rolls().open(p[0].getUUID()) == 0, "picked");
 				check(runner.take(p[0], 0, 0) != null, "only once");
+				arrow = new net.minecraft.world.entity.projectile.arrow.Arrow(level, p[0], new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW), new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW));
+				drop(arrow, runner.props().box(false));
+			}).thenWaitUntil(() -> check(runner.rolls().open(p[0].getUUID()) == 1, "so does an arrow")).thenExecute(() -> {
+				check(!arrow.isRemoved(), "which can be picked up");
+				type(p[0], "dhg pick 1");
+				check(runner.rolls().open(p[0].getUUID()) == 0, "picked again");
+				// It may be an axe, which is slower than the hits below: with a fist, then.
+				p[0].getInventory().setSelectedSlot(8);
 			}).thenIdle(12).thenExecute(() -> runner.punched(p[0], runner.props().box(true)))
 			.thenIdle(12).thenExecute(() -> runner.punched(p[0], runner.props().box(true)))
 			.thenIdle(12).thenExecute(() -> runner.punched(p[0], runner.props().box(true)))
@@ -300,6 +329,48 @@ public class MatchGameTest {
 				check(chests == runner.arena().layout().chests().size(), "the chests are back");
 				check(level.getEntitiesOfClass(net.minecraft.world.entity.Interaction.class, new AABB(ORIGIN).inflate(60)).isEmpty(), "and nothing to punch is left");
 				check(p[0].getInventory().isEmpty(), "empty hands");
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "dhg map islands");
+				runner = DhgServer.runner();
+				check(!runner.arena().isTestArena(), "on the islands");
+				check(ArenaWorld.load(server).layout().name().equals(runner.arena().layout().name()), "and after a restart too");
+				long day = level.getOverworldClockTime();
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "dhg night on");
+				check(Night.on() && level.getOverworldClockTime() != day, "night falls");
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "dhg night off");
+				check(!Night.on() && level.getOverworldClockTime() == day, "and the day comes back as it was");
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "dhg night on");
+				BlockPos button = null;
+				for (var each : BlockPos.betweenClosed(runner.arena().at(new dev.deadcraft.server.match.TestArena.Pos(-8, 14, -136)), runner.arena().at(new dev.deadcraft.server.match.TestArena.Pos(0, 17, -128))))
+					if (level.getBlockState(each).is(Blocks.STONE_BUTTON)) button = each.immutable();
+				check(button != null, "a button on the tree");
+				var click = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(button), net.minecraft.core.Direction.UP, button, false);
+				for (int i = 0; i < 2; i++) {
+					p[i].teleportTo(button.getX() + 0.5, button.getY(), button.getZ() + 0.5);
+					check(runner.match().phase() == Phase.LOBBY, "one press readies one player");
+					p[i].gameMode.useItemOn(p[i], level, net.minecraft.world.item.ItemStack.EMPTY, net.minecraft.world.InteractionHand.MAIN_HAND, click);
+					check(level.getBlockState(button).getValue(net.minecraft.world.level.block.ButtonBlock.POWERED), "and the button goes in");
+				}
+				check(runner.match().phase() == Phase.COUNTDOWN, "a match on the islands starts once both have pressed, the second while it's still in");
+				check(p[0].getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).isEmpty(), "with no wings");
+				check(runner.props().standing() == 28, "every place on the islands is used: " + runner.props().standing());
+			}).thenWaitUntil(() -> check(runner.match().fighting(), "fighting on the islands")).thenExecute(() -> {
+				var o = runner.arena().origin();
+				p[0].teleportTo(o.getX(), o.getY() + 1, o.getZ() + 8);
+				p[1].teleportTo(o.getX() + 130, o.getY() + 1, o.getZ() + 8);
+				check(Night.hides(p[1], p[0]) && Night.hides(p[0], p[1]), "too far to see each other");
+				p[1].teleportTo(o.getX() + 2, o.getY() + 1, o.getZ() + 8);
+				check(!Night.hides(p[1], p[0]), "near enough");
+				hit(p[1], p[0], 1);
+				p[1].teleportTo(o.getX() + 45, o.getY() - 40, o.getZ() + 25);
+			}).thenIdle(3).thenExecute(() -> {
+				check(p[1].isSpectator() && !runner.match().isAlive(p[1].getUUID()), "whoever falls off is out");
+				check(!runner.arena().fallenOff(p[1]), "and watches from above");
+				check(!Night.hides(p[0], p[1]), "with no fog");
+				check(runner.rolls().open(p[0].getUUID()) == 1 || runner.match().phase() == Phase.ENDED, "it counts for who knocked them off");
+			}).thenWaitUntil(() -> check(runner.match().phase() == Phase.LOBBY, "back to the islands' lobby")).thenExecute(() -> {
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "dhg night off");
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "dhg map own");
+				check(DhgServer.runner().arena().isTestArena(), "and back to this world's own arena");
 				leave(p[0]);
 				leave(p[1]);
 			}).thenSucceed();

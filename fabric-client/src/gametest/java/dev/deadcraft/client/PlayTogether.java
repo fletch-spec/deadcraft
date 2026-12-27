@@ -80,7 +80,68 @@ public final class PlayTogether implements ClientModInitializer {
 		step(mc, ++together, host);
 	}
 
+	private static final boolean NIGHT = Boolean.getBoolean("deadcraft.night");
+	private int went = -1;
+
+	/** On the islands at night: who is sent to the host, from near and far. */
+	private void night(Minecraft mc, int t, boolean host) {
+		if (mc.gui.screen() instanceof GuideScreen guide) guide.onClose();
+		if (host && t == 5) say(mc, "dhg map islands");
+		if (host && t == 40) say(mc, "dhg night on");
+		if (host && t == 100) shot(mc, "n1-lobby");
+		if (t == 110) say(mc, "dhg ready");
+		if (went < 0) {
+			if (t > 150 && NightFog.on() && NightFog.blocks() < 111) went = t;
+			return;
+		}
+		int in = t - went;
+		if (host) {
+			if (in == 15) shot(mc, "n2-wide");
+			if (in == 40) LOG.info("PLAY night, flying in: fog {}, sees {}", NightFog.blocks(), others(mc));
+			if (in == 60) {
+				say(mc, "tp @s 4096 215 10 0 -5");
+				say(mc, "tp Tester1 4096 214 20");
+				say(mc, "tp Tester2 " + (4096 - 28) + " 217 " + (-46));
+			}
+			if (in == 100) LOG.info("PLAY night, still wide: fog {}, sees {} (both)", NightFog.blocks(), others(mc));
+			if (in == 640) {
+				LOG.info("PLAY night, closed: fog {}, sees {} (Tester1)", NightFog.blocks(), others(mc));
+				if (!others(mc).equals(List.of("Tester1"))) LOG.error("PLAY FAILED: hidden players");
+				shot(mc, "n3-closed");
+				say(mc, "tp Tester2 4100 214 18");
+			}
+			if (in == 660) {
+				LOG.info("PLAY night, brought near: sees {} (both)", others(mc));
+				if (others(mc).size() != 2) LOG.error("PLAY FAILED: a near player isn't there");
+				shot(mc, "n4-near");
+				say(mc, "tp Tester2 " + (4096 - 28) + " 217 " + (-46));
+			}
+			if (in == 680) {
+				LOG.info("PLAY night, away again: sees {} (Tester1)", others(mc));
+				if (!others(mc).equals(List.of("Tester1"))) LOG.error("PLAY FAILED: hidden players");
+				say(mc, "dhg stop");
+			}
+			if (in == 720) say(mc, "dhg night off");
+			if (in == 760) {
+				LOG.info("PLAY day: fog {}, sees {}", NightFog.blocks(), others(mc));
+				shot(mc, "n5-day");
+			}
+		}
+		if (in == (host ? 800 : 780)) {
+			LOG.info("PLAY done, {} fps", mc.getFps());
+			mc.stop();
+		}
+	}
+
+	private static List<String> others(Minecraft mc) {
+		return mc.level.players().stream().filter(p -> p != mc.player).map(p -> p.getScoreboardName()).sorted().toList();
+	}
+
 	private void step(Minecraft mc, int t, boolean host) {
+		if (NIGHT) {
+			night(mc, t, host);
+			return;
+		}
 		String status = PlayerHeroes.status();
 		if (!status.equals(statusBefore) && t % 20 == 0) LOG.info("PLAY t={} {} fps, {}", t, mc.getFps(), statusBefore = status);
 		if (t == 5 && host && !PLAIN) say(mc, "dhg play heroes");

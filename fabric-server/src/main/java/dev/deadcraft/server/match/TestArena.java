@@ -14,14 +14,16 @@ import java.util.Map;
  * each turned a quarter turn from the last, round a raised middle with the best chests. Only full blocks
  * and bottom slabs: climbs are half-block steps, which Deadlock's heroes walk up.
  */
-public final class TestArena {
+public final class TestArena implements Plan {
+	public static final String NAME = "Test arena";
 	/** Blocks from the middle to the outside of the wall. */
 	public static final int HALF = 48;
 	public static final int BOTTOM = -3, TOP = 46;
 	private static final int WALL = 8, BARRIER_TOP = 24, LOBBY = 40;
 	private static final double PEDESTAL_RADIUS = 18;
 
-	public enum Kind { GRASS, STONE, PATH, BRICK, SLAB, LOG, LEAVES, GOLD, PEDESTAL, GLASS, LIGHT, BARRIER, CHEST }
+	public enum Kind { GRASS, STONE, PATH, BRICK, SLAB, LOG, LEAVES, GOLD, PEDESTAL, GLASS, LIGHT, BARRIER, CHEST, DIRT, MOSSY, STONE_BRICK, POST, LANTERN, HANGING, SOUL,
+		BUTTON_NORTH, BUTTON_SOUTH, BUTTON_WEST, BUTTON_EAST }
 
 	public record Pos(int x, int y, int z) {}
 
@@ -44,11 +46,13 @@ public final class TestArena {
 	}
 
 	/** What a match needs to know of it. */
+	@Override
 	public Layout layout() {
-		return new Layout("Test arena", pedestals, chests, lobbySpot(), lobbySpot(), 0, 0, HALF * 2, 12, HALF * 2 + 16, new Pos(-HALF, BOTTOM, -HALF), new Pos(HALF, TOP, HALF));
+		return new Layout(NAME, pedestals, chests, lobbySpot(), lobbySpot(), 0, 0, HALF * 2, 12, HALF * 2 + 16, new Pos(-HALF, BOTTOM, -HALF), new Pos(HALF, TOP, HALF));
 	}
 
 	/** Every block that isn't air. */
+	@Override
 	public Map<Pos, Kind> blocks() {
 		return Collections.unmodifiableMap(blocks);
 	}

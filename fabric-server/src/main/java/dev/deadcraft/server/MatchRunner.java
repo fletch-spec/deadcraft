@@ -61,6 +61,12 @@ public final class MatchRunner {
 	private final Map<UUID, Integer> landing = new HashMap<>();
 	/** Who was given wings, and so is thrown into the air at the start. */
 	private final Set<UUID> flying = new HashSet<>();
+	/** Dashes and double jumps before stamina has to come back, and how long one takes. */
+	private static final int STAMINA = 3, REGEN = 3 * Match.SECOND;
+	/** What each player's client was last told, and the stamina they have left by our own count. */
+	private final Map<UUID, dev.deadcraft.net.Payloads.Moves> toldMoves = new HashMap<>();
+	private final Map<UUID, Stamina> stamina = new HashMap<>();
+	private record Stamina(double left, int at) {}
 	private final Props props;
 	private final Rolls rolls;
 	/** Heroes and chests of Deadlock items; or ordinary Minecraft, with machines and statues. */
@@ -104,16 +110,63 @@ public final class MatchRunner {
 		props.tell(player, server.getTickCount());
 	}
 
+	private static final dev.deadcraft.net.Payloads.Moves NO_MOVES = new dev.deadcraft.net.Payloads.Moves(0, 1);
+
+	/** Dashes and double jumps are part of the Minecraft-only game, on every map: whether this player's client can do them. */
+	private boolean moves(ServerPlayer player) {
+		return !heroesOn && HeroNews.listening(player)
+			&& net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(player, dev.deadcraft.net.Payloads.Moves.TYPE);
+	}
+
+	private void tellMoves(ServerPlayer player) {
+		if (!HeroNews.listening(player)) {
+			toldMoves.remove(player.getUUID());
+			return;
+		}
+		if (!net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(player, dev.deadcraft.net.Payloads.Moves.TYPE)) return;
+		var now = moves(player) ? new dev.deadcraft.net.Payloads.Moves(STAMINA, REGEN) : NO_MOVES;
+		if (!now.equals(toldMoves.put(player.getUUID(), now))) net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player, now);
+	}
+
+	/** They dashed or jumped in the air: shown to everyone. One more than they should have is lag; beyond that it isn't shown and falls hurt. */
+	void moved(ServerPlayer player, boolean dash) {
+		if (!moves(player) || player.isSpectator()) return;
+		int now = server.getTickCount();
+		var had = stamina.getOrDefault(player.getUUID(), new Stamina(STAMINA + 1, now));
+		double left = Math.min(STAMINA + 1, had.left + (now - had.at) / (double) REGEN);
+		if (left < 1) return;
+		stamina.put(player.getUUID(), new Stamina(left - 1, now));
+		player.resetFallDistance();
+		player.level().sendParticles(dash ? net.minecraft.core.particles.ParticleTypes.CLOUD : net.minecraft.core.particles.ParticleTypes.GUST,
+			player.getX(), player.getY() + (dash ? 0.8 : 0), player.getZ(), dash ? 12 : 1, 0.2, dash ? 0.4 : 0, 0.2, 0.02);
+		player.level().playSound(player, player.getX(), player.getY(), player.getZ(), dash ? SoundEvents.BREEZE_SLIDE : SoundEvents.BREEZE_JUMP, SoundSource.PLAYERS, 0.7f, dash ? 1.5f : 1.3f);
+	}
+
 	String take(ServerPlayer player, int id, int index) {
 		return match.isAlive(player.getUUID()) || match.phase() == Phase.LOBBY ? rolls.pick(player, id, index) : "You're not in the match.";
 	}
 
+	/** Something they shot or threw reached a statue, however far away. Whether it broke. */
+	boolean shot(ServerPlayer player, net.minecraft.world.entity.Entity box) {
+		if (!canBreak(player, box)) return false;
+		var broken = props.shot(box, server.getTickCount());
+		if (broken != null) reward(player, broken, Props.isPractice(box));
+		return broken != null;
+	}
+
+	private boolean canBreak(ServerPlayer player, net.minecraft.world.entity.Entity box) {
+		return Props.isPractice(box) ? match.phase() == Phase.LOBBY : match.phase() == Phase.RUNNING && match.isAlive(player.getUUID());
+	}
+
 	/** Someone punched a machine or a statue. */
 	void punched(ServerPlayer player, net.minecraft.world.entity.Entity box) {
-		boolean practice = Props.isPractice(box);
-		if (practice ? match.phase() != Phase.LOBBY : match.phase() != Phase.RUNNING || !match.isAlive(player.getUUID())) return;
+		if (!canBreak(player, box)) return;
+		if (!Props.isMachine(box)) player.sendOverlayMessage(Component.literal("Statues break from a distance: throw or shoot something at it.").withStyle(ChatFormatting.GOLD));
 		var broken = props.hit(player, box, server.getTickCount());
-		if (broken == null) return;
+		if (broken != null) reward(player, broken, Props.isPractice(box));
+	}
+
+	private void reward(ServerPlayer player, Props.Broken broken, boolean practice) {
 		if (practice) {
 			rolls.practice(player, broken.well() ? "Practice, perfect timing" : "Practice", Gear.roll(broken.machine(), broken.well(), random, server.registryAccess()));
 			return;
@@ -175,8 +228,15 @@ public final class MatchRunner {
 
 	private void welcome(ServerPlayer player) {
 		if (heroesOn) heroes(player);
-		else player.sendSystemMessage(Component.literal("Punch golden statues and Sinner's Sacrifice machines for items. Machines take four full-strength hits: land the last one in the bright window for an enhanced item. Try both here first. F6 sends feedback, F7 adds a picture.").withStyle(ChatFormatting.GRAY));
-		player.sendSystemMessage(Component.literal(heroesOn ? "Then: " : "When you're set: ").append(button("I'm ready", "/dhg ready", "The match starts when everyone is ready", ChatFormatting.GREEN)));
+		else player.sendSystemMessage(Component.literal("Throw snowballs or shoot at golden statues for items, from as far as you like. Punch Sinner's Sacrifice machines for better ones: four full-strength hits. Land the last one in the bright window for an enhanced item. Try both here first. F6 sends feedback, F7 adds a picture.").withStyle(ChatFormatting.GRAY));
+		if (!heroesOn) {
+			var extras = arena.layout().extras();
+			if (!HeroNews.listening(player) || moves(player)) player.sendSystemMessage(Component.literal("Press ").append(Component.keybind("key.deadcraft.dash")).append(" to dash, and jump again in the air to go higher"
+				+ (extras.onFoot() ? "." : ", or to open your wings if you wear them.") + (extras.fallBelow() != null ? " Falling off means you're out." : "")).withStyle(ChatFormatting.GRAY));
+			else player.sendSystemMessage(Component.literal("This game has dashes and double jumps, which your Deadcraft is too old for: get the new Setup from the host.").withStyle(ChatFormatting.YELLOW));
+		}
+		player.sendSystemMessage(Component.literal(heroesOn ? "Then: " : "When you're set: ").append(button("I'm ready", "/dhg ready", "The match starts when everyone is ready", ChatFormatting.GREEN))
+			.append(arena.layout().extras().onFoot() ? " or press a button on the tree." : ""));
 	}
 
 	private void heroes(ServerPlayer player) {
@@ -205,6 +265,13 @@ public final class MatchRunner {
 		var online = server.getPlayerList().getPlayers();
 		say(Component.literal(player.getScoreboardName() + " is ready (" + ready.size() + "/" + online.size() + ")").withStyle(ChatFormatting.GREEN));
 		return online.stream().allMatch(p -> ready.contains(p.getUUID())) ? start() : null;
+	}
+
+	/** Someone pressed a button on the lobby's tree. It counts for them alone, however many press it at once. */
+	void pressed(ServerPlayer player, net.minecraft.core.BlockPos at) {
+		if (match.phase() != Phase.LOBBY || player.isSpectator() || !arena.isReadyButton(player.level(), at)) return;
+		String problem = ready(player);
+		if (problem != null) player.sendSystemMessage(Component.literal(problem).withStyle(ChatFormatting.RED));
 	}
 
 	/** Starts with whoever is here, those who said they're ready first; past six, the rest watch. Returns why not, or null. */
@@ -252,7 +319,7 @@ public final class MatchRunner {
 
 	/** Whether players start by flying: not in the small test arena, nor from deep under something. */
 	private boolean flies(TestArena.Spot spot) {
-		return !heroesOn && !arena.isTestArena() && overhead(spot) <= CLEARABLE;
+		return !heroesOn && !arena.isTestArena() && !arena.layout().extras().onFoot() && overhead(spot) <= CLEARABLE;
 	}
 
 	/** How far up the top of whatever is above a start spot is; 0 under open sky. */
@@ -327,15 +394,28 @@ public final class MatchRunner {
 			MatchLog.add("out", "player", player.getScoreboardName(), "by", by == null ? "" : by.getScoreboardName(), "how", source.getMsgId(),
 				"with", by == null ? "" : by.getMainHandItem().getItem().toString(), "seconds", (server.getTickCount() - started) / Match.SECOND, "ping", player.connection.latency());
 			if (by != null) rolls.offer(by, "Taken from " + player.getScoreboardName(), "player", Gear.of(player, random));
-			else player.getInventory().dropAll();
+			// Over nothing there's nowhere to drop it.
+			else if (!arena.fallenOff(player)) player.getInventory().dropAll();
 		} else player.getInventory().dropAll();
 		match.eliminate(id, by == null ? null : by.getUUID());
+		boolean fell = arena.fallenOff(player);
 		refresh(player);
 		watch(player);
+		if (fell) arena.send(player, arena.layout().watchSpot());
 		return false;
 	}
 
+	/** Falling off the islands: out at once, and it counts for whoever hit them last. */
+	private void fallen(ServerPlayer player) {
+		player.hurtServer(player.level(), player.level().damageSources().fellOutOfWorld(), Float.MAX_VALUE);
+	}
+
 	void tick() {
+		for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
+			if (!arena.fallenOff(player) || player.isSpectator() || player.isCreative()) continue;
+			if (match.phase() == Phase.RUNNING && match.isAlive(player.getUUID())) fallen(player);
+			else if (match.phase() == Phase.LOBBY) toLobby(player);
+		}
 		for (Event event : match.tick()) on(event);
 		if (match.phase() == Phase.COUNTDOWN) {
 			pedestals.forEach((id, spot) -> {
@@ -343,8 +423,15 @@ public final class MatchRunner {
 				if (player != null && match.isAlive(id) && arena.strayed(player, spot) > PEDESTAL_LEASH) arena.send(player, spot);
 			});
 		}
+		if (server.getTickCount() % 5 == 0) server.getPlayerList().getPlayers().forEach(this::tellMoves);
 		if (server.getTickCount() % Match.SECOND == 0) {
-			for (ServerPlayer player : server.getPlayerList().getPlayers()) player.getFoodData().setFoodLevel(20);
+			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+				player.getFoodData().setFoodLevel(20);
+				// Something to throw at the lobby's statue.
+				if (!heroesOn && match.phase() == Phase.LOBBY && !player.isSpectator() && !arena.layout().extras().practice().isEmpty()
+						&& player.getInventory().countItem(net.minecraft.world.item.Items.SNOWBALL) < 4)
+					player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SNOWBALL, 4));
+			}
 		}
 		if (server.getTickCount() % HEAL_EVERY == 0) {
 			for (ServerPlayer player : server.getPlayerList().getPlayers())
@@ -362,6 +449,14 @@ public final class MatchRunner {
 			return e.getValue() > STOOD;
 		});
 		if (now % 5 == 0) showBar();
+		if (now % 10 == 0 && match.phase() == Phase.RUNNING) {
+			var border = arena.level().getWorldBorder();
+			for (ServerPlayer player : online) {
+				double out = -border.getDistanceToBorder(player);
+				if (match.isAlive(player.getUUID()) && out > 0)
+					player.sendOverlayMessage(Component.literal("Outside the border! " + Math.max(1, Math.round(out)) + " blocks back").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+			}
+		}
 	}
 
 	private void on(Event event) {
@@ -377,6 +472,10 @@ public final class MatchRunner {
 				sound(SoundEvents.NOTE_BLOCK_PLING.value(), 2);
 				started = server.getTickCount();
 				launch();
+				if (!heroesOn) for (UUID id : match.alive()) {
+					var player = server.getPlayerList().getPlayer(id);
+					if (player != null) player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SNOWBALL, Gear.SNOWBALLS));
+				}
 				if (!heroesOn) MatchLog.add("start", "players", names.size(), "map", arena.layout().name());
 				int grace = match.rules().grace() / Match.SECOND;
 				if (grace > 0) say(Component.literal("Nobody can be hurt by another player for " + grace + " seconds.").withStyle(ChatFormatting.GRAY));
@@ -468,9 +567,15 @@ public final class MatchRunner {
 		bar.setProgress(Math.clamp(left * Match.SECOND / span, 0f, 1f));
 	}
 
+	/** Ticks since "Go!"; -1 with no match running. */
+	int sinceGo() {
+		return match.phase() == Phase.RUNNING ? server.getTickCount() - started : -1;
+	}
+
 	/** What was going on, for a player's feedback. */
 	void describe(ServerPlayer player, com.google.gson.JsonObject o) {
 		o.addProperty("map", arena.layout().name());
+		o.addProperty("night", Night.on());
 		o.addProperty("phase", match.phase().name().toLowerCase(java.util.Locale.ROOT));
 		if (match.phase() != Phase.RUNNING) return;
 		o.addProperty("match_seconds", (server.getTickCount() - started) / Match.SECOND);

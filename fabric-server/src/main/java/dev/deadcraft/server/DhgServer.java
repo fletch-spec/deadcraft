@@ -46,6 +46,11 @@ public final class DhgServer implements ModInitializer {
 		return runner;
 	}
 
+	/** Something shot or thrown reached an entity. Whether it broke a statue. */
+	public static boolean shot(net.minecraft.world.entity.projectile.Projectile shot, net.minecraft.world.entity.Entity at) {
+		return runner != null && Props.isProp(at) && shot.getOwner() instanceof ServerPlayer player && runner.shot(player, at);
+	}
+
 	@Override
 	public void onInitialize() {
 		HeroNews.register();
@@ -53,6 +58,7 @@ public final class DhgServer implements ModInitializer {
 		Feedback.register();
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			var arena = ArenaWorld.load(server);
+			Night.load(server);
 			if (arena != null) use(server, arena, Match.Rules.DEFAULT);
 		});
 		// Before the world is saved: the chests go back where machines stand.
@@ -64,9 +70,17 @@ public final class DhgServer implements ModInitializer {
 			if (runner != null && player instanceof ServerPlayer p) runner.punched(p, entity);
 			return InteractionResult.SUCCESS;
 		});
+		// The button itself goes in as always.
+		net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+			if (runner != null && hand == net.minecraft.world.InteractionHand.MAIN_HAND && player instanceof ServerPlayer p) runner.pressed(p, hit.getBlockPos());
+			return InteractionResult.PASS;
+		});
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> runner = null);
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
-			if (runner != null) runner.tick();
+			if (runner != null) {
+				runner.tick();
+				Night.tick(server, runner.sinceGo(), runner.arena().layout().extras().onFoot());
+			}
 			HeroNews.tick(server);
 		});
 		ServerPlayerEvents.JOIN.register(player -> {
@@ -76,6 +90,7 @@ public final class DhgServer implements ModInitializer {
 		ServerPlayerEvents.LEAVE.register(player -> {
 			if (runner != null) runner.left(player);
 			Feedback.left(player);
+			Night.left(player);
 			HeroNews.left(player);
 		});
 		ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) -> {
@@ -111,6 +126,12 @@ public final class DhgServer implements ModInitializer {
 			.then(Commands.literal("play").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.then(Commands.literal("minecraft").executes(c -> act(c.getSource(), r -> r.play(false), "Matches are plain Minecraft, with machines and statues.")))
 				.then(Commands.literal("heroes").executes(c -> act(c.getSource(), r -> r.play(true), "Matches are played as heroes, with chests."))))
+			.then(Commands.literal("map").executes(c -> maps(c.getSource()))
+				.then(Commands.literal("islands").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> map(c.getSource(), true)))
+				.then(Commands.literal("own").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> map(c.getSource(), false))))
+			.then(Commands.literal("night").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.then(Commands.literal("on").executes(c -> night(c.getSource(), true)))
+				.then(Commands.literal("off").executes(c -> night(c.getSource(), false))))
 			// Opens this world to friends, by name.
 			.then(Commands.literal("host").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.executes(c -> host(c.getSource(), List.of()))
@@ -148,6 +169,40 @@ public final class DhgServer implements ModInitializer {
 		server.getPlayerList().getPlayers().forEach(runner::joined);
 		LOG.info("Deadcraft: {} at {}", arena.layout().name(), arena.origin().toShortString());
 		return runner;
+	}
+
+	private static int night(CommandSourceStack source, boolean on) {
+		if (runner == null) return fail(source, "No arena in this world. /dhg arena build makes one.");
+		if (runner.match().phase() != Match.Phase.LOBBY) return fail(source, "Stop the match first.");
+		Night.set(source.getServer(), on);
+		return reply(source, on ? "Night: everyone sees " + Night.VIEW + " blocks once the match has begun." : "Day: no fog.");
+	}
+
+	private static int maps(CommandSourceStack source) {
+		var own = ArenaWorld.own(source.getServer());
+		String playing = "Playing on: " + (runner == null ? "nothing" : runner.arena().layout().name()) + ". ";
+		// Minecraft hides the rest from everyone else, as if it didn't exist.
+		if (!Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(source)) return reply(source, playing + "Only a server operator can change it: the host types op and your name in the server's console.");
+		return reply(source, playing + "/dhg map islands: Floating Islands."
+			+ (own == null ? "" : " /dhg map own: " + own.layout().name() + "."));
+	}
+
+	/** The islands, or the map this world came with. */
+	private static int map(CommandSourceStack source, boolean islands) {
+		if (runner != null && runner.match().phase() != Match.Phase.LOBBY) return fail(source, "Stop the match first.");
+		var server = source.getServer();
+		boolean heroes = runner != null && runner.heroesOn();
+		try {
+			long began = System.nanoTime();
+			var arena = islands ? ArenaWorld.islands(server) : ArenaWorld.own(server);
+			if (arena == null) return fail(source, "This world has no map of its own.");
+			if (!islands) ArenaWorld.forgetIslandsChoice(server);
+			LOG.info("Deadcraft: map ready in {} ms", (System.nanoTime() - began) / 1_000_000);
+			use(server, arena, Match.Rules.DEFAULT).play(heroes);
+			return reply(source, "The map is " + arena.layout().name() + ".");
+		} catch (ArenaWorld.CantBuild e) {
+			return fail(source, e.getMessage());
+		}
 	}
 
 	private static int build(CommandSourceStack source, BlockPos origin, boolean force) {

@@ -9,6 +9,11 @@
 #include <minecraft:fog.glsl>
 #include <minecraft:dynamictransforms.glsl>
 
+layout(std140) uniform HeroPose {
+    mat4 ModelToCamera;
+    ivec4 Light;
+    vec4 Lamp;  // for things: where most light comes from, and in w 1, or 2 with a lamp inside
+};
 layout(std140) uniform HeroPart {
     vec4 Surface;  // alpha cutoff, alpha angle power, 1 if it has relief, light on its edges
     vec4 Scroll;   // texture movement a second
@@ -26,6 +31,8 @@ layout(location = 5) in vec4 overlayColor;
 layout(location = 6) in vec2 texCoord0;
 layout(location = 7) in vec3 normal;
 layout(location = 8) in float edge;
+layout(location = 9) in float height;
+layout(location = 10) in vec3 toLamp;
 
 layout(location = 0) out vec4 fragColor;
 
@@ -64,12 +71,24 @@ void main() {
     if (color.a * angleFade(n) < Surface.x) discard;
     if (!gl_FrontFacing) n = -n;
     if (Surface.z > 0.5) n = relief(n);
+    bool thing = Lamp.w > 0.5;
+    // Deadlock's colours are stronger than the blocks' around them.
+    if (thing) color.rgb = mix(vec3(dot(color.rgb, vec3(0.299, 0.587, 0.114))), color.rgb, 0.82) * 0.92;
+    vec3 own = color.rgb;
     color = vec4(color.rgb, 1.0) * minecraft_mix_light(Light0_Direction, Light1_Direction, n, vertexColor) * ColorModulator;
     // Deadlock's look: a bright line round everything, more from above, that keeps dark things readable.
-    float rim = pow(1.0 - min(1.0, abs(dot(normalize(position), n))), 3.0) * (0.6 + 0.4 * n.y) * edge;
+    float rim = pow(1.0 - min(1.0, abs(dot(normalize(position), n))), 3.0) * (0.6 + 0.4 * n.y) * edge * (thing ? 0.3 : 1.0);
     color.rgb += (color.rgb * 0.8 + 0.2) * rim;
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
     color *= lightMapColor;
+    if (thing) {
+        // Brighter towards the nearest lanterns, darker away from them and where it meets the ground.
+        color.rgb *= clamp(1.0 + 0.45 * dot(n, Lamp.xyz), 0.5, 1.4) * mix(0.45, 1.0, smoothstep(0.0, 0.8, height));
+        if (Lamp.w > 1.5) {
+            float far = length(toLamp);
+            color.rgb += own * vec3(1.0, 0.7, 0.36) * max(0.0, dot(n, toLamp / far)) * 0.95 / (1.0 + far * far * 0.6);
+        }
+    }
     color.rgb += texture(Glow, texCoord0).rgb;
     fragColor = apply_fog(color, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
 #endif

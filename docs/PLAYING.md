@@ -1,4 +1,4 @@
-# Playing Deadcraft with friends (v0.2.2)
+# Playing Deadcraft with friends (v0.2.6)
 
 A test version: Hunger Games with Minecraft's own players, movement and items, and Deadlock's machines, statues and item roll.
 
@@ -23,18 +23,18 @@ To update, run the new `Deadcraft-Setup.exe` the same way. Everyone needs the sa
 
 The first time, **How to play** opens and says what follows in short. `H`, or the button in the pause menu, shows it again.
 
-At the start there is one statue and one machine to practise on. They give nothing, and come back after a few seconds.
+At the start there is one statue and one machine to practise on. They give nothing, and come back after a few seconds. You always have a few snowballs there.
 
-In chat, click **I'm ready**. The match starts when everyone is. Stand on your start spot until the countdown ends.
+Press a stone button on the lobby's tree, or click **I'm ready** in chat. The match starts when everyone is. Stand on your start spot until the countdown ends.
 
-1. **Fly.** You are thrown into the air wearing an elytra: press jump while falling to glide. The first landing can't hurt you, and nobody can for the first 15 seconds. You keep the elytra, but armour goes in the same place.
-2. **Find something to break.** Beams of light mark those you can reach from the air: gold for statues, blue for machines. More are hidden under roofs, with only sparks above them. Punch at full strength: let the attack bar fill between hits.
-   - **Golden statue:** one hit. A common item.
-   - **Sinner's Sacrifice machine:** four hits, better items. After the third, a needle sweeps across a bar under your crosshair. Land the last hit while it's in the bright part and the item is enhanced.
+1. **Move.** Keep going one way and you speed up. `Left Shift` dashes, jumping again in the air takes you higher, and `Left Ctrl` crouches. The bars beside the hotbar are your stamina: each dash or second jump takes one, and it comes back in 3 seconds. Grey pillars can be jumped to; gold ones need a dash or a double jump. Falling off means you're out, and counts for whoever hit you last. Nobody can be hurt by another player for the first 15 seconds.
+2. **Find something to break.** Each sends up sparks, gold for statues and blue for machines, and machines glow through the fog at night. You start with 8 snowballs.
+   - **Golden statue:** throw or shoot something at it: a snowball, an arrow, a trident. One hit from any distance breaks it, and you get to pick a common item where you stand. Fists do nothing to it.
+   - **Sinner's Sacrifice machine:** four punches, better items. Punch at full strength: let the attack bar fill between hits. After the third, a needle sweeps across a bar under your crosshair. Land the last hit while it's in the bright part and the item is enhanced.
 3. **Pick one of three** with `1`, `2` or `3`. You can still move while you choose. If someone attacks you for 3 seconds, or you wait 20, one is picked for you.
 4. **Kill someone** and you pick one of three things they had.
 
-Whoever lands the last hit gets the roll. Each machine and statue breaks once; a few come back after three minutes. The border closes, you heal slowly once nobody has hurt you for 10 seconds, and the last one standing wins.
+Whoever lands the last hit gets the roll. Each machine and statue breaks once; a few come back after three minutes. The border closes, you heal slowly once nobody has hurt you for 10 seconds, and the last one standing wins. The border is a red wall that shows when you're near it. Outside it you lose a heart a second until you go back.
 
 ## Send feedback
 
@@ -56,6 +56,12 @@ What players send with F6 and F7 is in `deadcraft-feedback.json` in the same fol
 
 `/dhg play heroes` goes back to v0.1's game: everyone a Deadlock hero, fists only. `/dhg play minecraft` returns to this one.
 
+Matches are on Floating Islands, a map that comes with Deadcraft; the first start takes a few seconds longer while it's built. `/dhg map own` switches to the map you downloaded, and `/dhg map islands` goes back. On a downloaded map you are thrown into the air with wings at the start: press jump while falling to glide, and the first landing can't hurt you.
+
+Matches are at night, in fog: everyone sees equally far. `/dhg night off` makes it day, and `/dhg night on` night again. The world remembers the map and the light you chose. Both are changed in the lobby, not during a match.
+
+The first time v0.2.5 or later starts, it puts dash on `Left Shift` and crouch on `Left Ctrl`, as in Deadlock, unless you had chosen your own keys. Change them under Options, Controls.
+
 `/dhg start` starts without waiting for everyone; `/dhg stop` ends a match. Closing the world ends the game for everyone.
 
 ### Your address
@@ -71,7 +77,7 @@ If Windows asks whether Java may use the network, allow it.
 
 | | |
 |---|---|
-| No machines or statues, only sparks and beams | Run Setup again, with Deadlock installed. If they look wrong after a Deadlock update: `Deadcraft-Setup.exe --heroes` |
+| No machines or statues, only sparks and glows | Run Setup again, with Deadlock installed. If they look wrong after a Deadlock update: `Deadcraft-Setup.exe --heroes` |
 | "You're not on this game's list" | The host types `/dhg host` and your name |
 | Can't connect | Check the address, and that the host typed `/dhg host` since opening the world. The host's router may have given the computer a new address since the port was forwarded |
 | Anything else | Send the host `Deadcraft\minecraft\logs\latest.log` from your user folder |

@@ -26,13 +26,17 @@ public final class DeadcraftClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(PlayerHeroes::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(ArenaProps::tick);
 		ClientTickEvents.START_CLIENT_TICK.register(RollHud::keys);
+		ClientTickEvents.START_CLIENT_TICK.register(Moves::tick);
 		LevelRenderEvents.COLLECT_SUBMITS.register(ArenaProps::render);
+		LevelRenderEvents.COLLECT_SUBMITS.register(dev.deadcraft.client.hero.BorderWall::render);
 		Payloads.register();
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Heroes.TYPE, (heroes, context) -> PlayerHeroes.set(heroes.heroes()));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Props.TYPE, (props, context) -> {
 			if (!ArenaProps.any() && props.props().stream().anyMatch(p -> p.id() < Payloads.PRACTICE)) GuideScreen.matchStarting(context.client());
 			ArenaProps.set(props.props());
 		});
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Moves.TYPE, (moves, context) -> Moves.allow(moves));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Fog.TYPE, (fog, context) -> NightFog.set(fog));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Offer.TYPE, (offer, context) -> RollHud.open(offer));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Hurry.TYPE, (hurry, context) -> RollHud.hurry(hurry));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Picked.TYPE, (picked, context) -> RollHud.picked(picked));
@@ -45,12 +49,16 @@ public final class DeadcraftClient implements ClientModInitializer {
 			PlayerHeroes.clear();
 			ArenaProps.clear();
 			RollHud.clear();
+			Moves.clear();
+			NightFog.clear();
 		}));
 		GuideScreen.register();
+		Moves.register();
 		FeedbackScreen.register();
 		dev.deadcraft.client.fx.Effects.register();
 		MobDamage.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("deadcraft-combat.properties"));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "roll"), (graphics, delta) -> RollHud.draw(graphics));
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "stamina"), (graphics, delta) -> Moves.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "test_hud"), (graphics, delta) -> TestHud.draw(graphics));
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("deadcraft", "crosshair"), (graphics, delta) -> TestHud.crosshair(graphics));
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(

@@ -54,8 +54,8 @@ final class Props {
 	private static final int PRACTICE_BACK = 5 * Match.SECOND;
 	/** In the world's folder: the blocks to put back if the server is killed. */
 	private static final String SWAPPED = "deadcraft-swapped.json";
-	/** Boxes to punch exist only this near a player. */
-	private static final double NEAR = 48;
+	/** Boxes to hit exist only this near a player: as far as a bow is any use. */
+	private static final double NEAR = 128;
 	private static final int BLOCK_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
 	private static final float FULL_STRENGTH = 0.9f;
 
@@ -69,6 +69,12 @@ final class Props {
 			setWidth(prop.machine ? 1.5f : 1.2f);
 			setHeight(prop.machine ? 2.3f : 1.8f);
 			setPos(prop.at.getX() + 0.5, prop.at.getY(), prop.at.getZ() + 0.5);
+		}
+
+		/** Statues are for shooting at; machines want fists. */
+		@Override
+		public boolean canBeHitByProjectile() {
+			return !prop.machine && !prop.broken;
 		}
 
 		@Override
@@ -322,7 +328,11 @@ final class Props {
 		return ((Box) entity).prop.practice();
 	}
 
-	/** Someone punched one. Returns what broke, or null. */
+	static boolean isMachine(Entity entity) {
+		return ((Box) entity).prop.machine;
+	}
+
+	/** Someone punched a machine. Returns what broke, or null. */
 	Broken hit(ServerPlayer player, Entity entity, int now) {
 		var prop = ((Box) entity).prop;
 		boolean strong = player.getAttackStrengthScale(0.5f) >= FULL_STRENGTH;
@@ -332,20 +342,31 @@ final class Props {
 			sound(prop, SoundEvents.ANVIL_LAND, 0.15f, 1.9f);
 			return null;
 		}
-		boolean well = false;
-		if (prop.machine) {
-			int late = Math.clamp(player.connection.latency(), 0, 250) / 50;
-			boolean timed = prop.state.sweeping();
-			var result = prop.state.hit(now, late, random);
-			if (result == Machine.Result.TOO_SOON) return null;
-			changed = true;
-			if (result == Machine.Result.HIT) {
-				sound(prop, SoundEvents.ANVIL_LAND, 0.5f, 0.8f + 0.2f * prop.state.hits());
-				return null;
-			}
-			well = result == Machine.Result.BROKEN_WELL;
-			if (timed && !prop.practice()) MatchLog.add("machine", "player", player.getScoreboardName(), "timed_well", well, "fast", prop.state.sweep() < 3 * Match.SECOND, "ping", player.connection.latency());
+		if (!prop.machine) {
+			sound(prop, SoundEvents.ANVIL_LAND, 0.3f, 1.6f);
+			return null;
 		}
+		int late = Math.clamp(player.connection.latency(), 0, 250) / 50;
+		boolean timed = prop.state.sweeping();
+		var result = prop.state.hit(now, late, random);
+		if (result == Machine.Result.TOO_SOON) return null;
+		changed = true;
+		if (result == Machine.Result.HIT) {
+			sound(prop, SoundEvents.ANVIL_LAND, 0.5f, 0.8f + 0.2f * prop.state.hits());
+			return null;
+		}
+		boolean well = result == Machine.Result.BROKEN_WELL;
+		if (timed && !prop.practice()) MatchLog.add("machine", "player", player.getScoreboardName(), "timed_well", well, "fast", prop.state.sweep() < 3 * Match.SECOND, "ping", player.connection.latency());
+		return broken(prop, well, now);
+	}
+
+	/** Something shot or thrown hit a statue. Returns what broke, or null. */
+	Broken shot(Entity entity, int now) {
+		var prop = ((Box) entity).prop;
+		return prop.machine || prop.broken || !props.contains(prop) ? null : broken(prop, false, now);
+	}
+
+	private Broken broken(Prop prop, boolean well, int now) {
 		changed = true;
 		prop.broken = true;
 		prop.brokenAt = now;

@@ -33,6 +33,9 @@ public final class Payloads {
 		PayloadTypeRegistry.serverboundPlay().register(Hello.TYPE, Hello.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Pick.TYPE, Pick.CODEC);
 		PayloadTypeRegistry.serverboundPlay().registerLarge(Feedback.TYPE, Feedback.CODEC, Feedback.MAX_PICTURE + 20_000);
+		PayloadTypeRegistry.serverboundPlay().register(Moved.TYPE, Moved.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Moves.TYPE, Moves.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Fog.TYPE, Fog.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Heroes.TYPE, Heroes.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Props.TYPE, Props.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Offer.TYPE, Offer.CODEC);
@@ -48,6 +51,42 @@ public final class Payloads {
 
 		@Override
 		public Type<Hello> type() {
+			return TYPE;
+		}
+	}
+
+	/** Server to client: whether they can dash and jump in the air. {@code stamina}: how many times before it has to come back, 0 for not at all; {@code regen}: ticks for one to come back. */
+	public record Moves(int stamina, int regen) implements CustomPacketPayload {
+		public static final Type<Moves> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "moves"));
+		static final StreamCodec<RegistryFriendlyByteBuf, Moves> CODEC = CustomPacketPayload.codec(
+			(m, buf) -> buf.writeVarInt(m.stamina).writeVarInt(m.regen), buf -> new Moves(buf.readVarInt(), buf.readVarInt()));
+
+		@Override
+		public Type<Moves> type() {
+			return TYPE;
+		}
+	}
+
+	/** Server to client: how far they can see at night, in blocks, reached over so many ticks; 0 for no fog. */
+	public record Fog(int blocks, int ticks) implements CustomPacketPayload {
+		public static final Type<Fog> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "fog"));
+		static final StreamCodec<RegistryFriendlyByteBuf, Fog> CODEC = CustomPacketPayload.codec(
+			(f, buf) -> buf.writeVarInt(f.blocks).writeVarInt(f.ticks), buf -> new Fog(buf.readVarInt(), buf.readVarInt()));
+
+		@Override
+		public Type<Fog> type() {
+			return TYPE;
+		}
+	}
+
+	/** Client to server: they just dashed, or jumped in the air. */
+	public record Moved(boolean dash) implements CustomPacketPayload {
+		public static final Type<Moved> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "moved"));
+		static final StreamCodec<RegistryFriendlyByteBuf, Moved> CODEC = CustomPacketPayload.codec(
+			(m, buf) -> buf.writeBoolean(m.dash), buf -> new Moved(buf.readBoolean()));
+
+		@Override
+		public Type<Moved> type() {
 			return TYPE;
 		}
 	}

@@ -2,10 +2,11 @@
 # and one more, who isn't invited, tries to join.
 # Their windows open on your screen; leave them be. Pictures and logs: fabric-client\build\play-together.
 # -ServerJar: another build of the server mod than the newest.
+# -OwnMap: on the map the world came with, as if /dhg map own had been typed, in place of Floating Islands.
 # -Name: the folder for this run's pictures and logs, so runs with different names can go side by side.
 # -Alone: one client plays a plain match by itself: flies, breaks a statue and a machine, picks from the rolls.
 #   tools\play-together.ps1 -World <a world folder made by Deadcraft-Setup map.zip --world folder> [-Players 4] [-Alone]
-param([Parameter(Mandatory)] [string] $World, [int] $Players = 4, [int] $Minutes = 4, [switch] $Alone, [string[]] $Jvm = @(), [string] $Name = 'players', [string] $ServerJar)
+param([Parameter(Mandatory)] [string] $World, [int] $Players = 4, [int] $Minutes = 4, [switch] $Alone, [string[]] $Jvm = @(), [string] $Name = 'players', [string] $ServerJar, [switch] $OwnMap)
 $ErrorActionPreference = 'Stop'
 $client = Join-Path $PSScriptRoot '..\fabric-client' | Resolve-Path
 $server = if ($ServerJar) { Get-Item -LiteralPath $ServerJar } else { Get-ChildItem (Join-Path $PSScriptRoot '..\fabric-server\build\libs\deadcraft-server-*.jar') -Exclude '*-sources.jar' | Sort-Object LastWriteTime | Select-Object -Last 1 }
@@ -15,16 +16,19 @@ Push-Location $client
 try { & .\gradlew.bat --offline -q playTogetherArgs; if ($LASTEXITCODE) { throw 'The client did not build.' } } finally { Pop-Location }
 if (Test-Path $out\$Name) { Remove-Item -Recurse -Force $out\$Name }
 $java = Get-Content $out\java.txt
-$running = foreach ($i in 0..$(if ($Alone) { 0 } else { $Players })) {
+$running = @(foreach ($i in 0..$(if ($Alone) { 0 } else { $Players })) {
 	$dir = New-Item -ItemType Directory -Force "$out\$Name\$i\mods"
 	$dir = $dir.Parent.FullName
-	Set-Content "$dir\options.txt" "onboardAccessibility:false`npauseOnLostFocus:false`nskipMultiplayerWarning:true`ntutorialStep:none`nrenderDistance:10`nmaxFps:60`nsoundCategory_master:0.0" -Encoding ascii
+	Set-Content "$dir\options.txt" "version:5023`nonboardAccessibility:false`npauseOnLostFocus:false`nskipMultiplayerWarning:true`ntutorialStep:none`nrenderDistance:10`nmaxFps:60`nsoundCategory_master:0.0" -Encoding ascii
+	# Player 0 comes from v0.2.4, with its key for dashing.
+	if ($i -eq 0) { Add-Content "$dir\options.txt" 'key_key.deadcraft.dash:key.keyboard.left.alt' -Encoding ascii }
 	# Player 1 hasn't seen How to play: it has to close by itself for them to fight.
 	if (-not $Alone -and $i -ne 1) { New-Item -ItemType Directory -Force "$dir\config" | Out-Null; New-Item -ItemType File "$dir\config\deadcraft-guide-seen" | Out-Null }
 	if ($i -eq 0) {
 		Copy-Item $server "$dir\mods"
 		New-Item -ItemType Directory "$dir\saves" | Out-Null
 		Copy-Item -Recurse -LiteralPath $World "$dir\saves\match"
+		if ($OwnMap) { Set-Content "$dir\saves\match\deadcraft-islands.properties" "x=4096`ny=214`nz=0`nversion=0`nchosen=false" -Encoding ascii }
 		$role = if ($Alone) { 'alone' } else { 'host' }; $play = '--quickPlaySingleplayer', 'match'
 	} else {
 		$role = 'join'; $play = '--quickPlayMultiplayer', 'localhost:25565'
@@ -40,7 +44,7 @@ $running = foreach ($i in 0..$(if ($Alone) { 0 } else { $Players })) {
 			Start-Sleep 1
 		}
 	}
-}
+})
 $running | Wait-Process -Timeout ($Minutes * 60) -ErrorAction SilentlyContinue
 $running | Where-Object { -not $_.HasExited } | ForEach-Object { Write-Host "Player $($running.IndexOf($_)) was still running: stopped."; $_.Kill() }
 Get-ChildItem "$out\$Name\*\out.txt" | ForEach-Object { Write-Host "== $($_.Directory.Name)"; Select-String -Path $_ -Pattern 'PLAY|/ERROR\]|deadcraft.*WARN|Deadcraft:' | ForEach-Object Line }

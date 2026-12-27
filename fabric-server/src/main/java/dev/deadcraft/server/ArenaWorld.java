@@ -1,13 +1,16 @@
 package dev.deadcraft.server;
 
+import dev.deadcraft.server.match.Islands;
 import dev.deadcraft.server.match.Layout;
 import dev.deadcraft.server.match.Loot;
+import dev.deadcraft.server.match.Plan;
 import dev.deadcraft.server.match.TestArena;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Random;
 import java.util.Set;
@@ -27,11 +30,13 @@ import net.minecraft.world.phys.AABB;
 
 /**
  * The arena as it stands in the overworld: the test arena, where a small file in the world folder says it was built,
- * or the map the world is ({@link Layout#FILE} in its folder). Without either file this mod leaves the world and its
+ * or a match world, with {@link Layout#FILE} in its folder: the islands, or the map it came with. Without either file this mod leaves the world and its
  * players alone.
  */
 public final class ArenaWorld {
-	private static final String FILE = "deadcraft-arena.properties";
+	private static final String FILE = "deadcraft-arena.properties", ISLANDS_FILE = "deadcraft-islands.properties";
+	/** Clouds are at 192: these hang just above them. */
+	private static final int ISLANDS_AWAY = 4096, ISLANDS_Y = 214, ISLANDS_TRIES = 4;
 
 	private final ServerLevel level;
 	private final BlockPos origin;
@@ -49,9 +54,19 @@ public final class ArenaWorld {
 		return arena;
 	}
 
-	/** Our own test arena, not a map. */
-	boolean isTestArena() {
+	/** Built by us from code, not a map: chests stand wherever something should. */
+	boolean isBuilt() {
 		return built;
+	}
+
+	boolean isTestArena() {
+		return arena.name().equals(TestArena.NAME);
+	}
+
+	/** Whether they've fallen off the map. */
+	boolean fallenOff(ServerPlayer player) {
+		var below = arena.extras().fallBelow();
+		return below != null && player.level() == level && player.getY() < origin.getY() + below;
 	}
 
 	public ServerLevel level() {
@@ -66,8 +81,29 @@ public final class ArenaWorld {
 		return server.getWorldPath(LevelResource.ROOT).resolve(FILE);
 	}
 
-	/** This world's map, or the arena built in it earlier, or null. */
+	/** The map chosen last. With none chosen: the islands in a match world, the test arena where that was built, and otherwise null. */
 	static ArenaWorld load(MinecraftServer server) {
+		var islands = read(server.getWorldPath(LevelResource.ROOT).resolve(ISLANDS_FILE));
+		if (islands != null && "true".equals(islands.getProperty("chosen"))) {
+			var world = islands(server, islands);
+			if (world != null) return world;
+		} else if (islands == null && isMatchWorld(server)) {
+			try {
+				return islands(server);
+			} catch (CantBuild e) {
+				DhgServer.LOG.warn("Deadcraft: {} Using the map this world came with.", e.getMessage());
+			}
+		}
+		return own(server);
+	}
+
+	/** Made for matches by Setup. */
+	static boolean isMatchWorld(MinecraftServer server) {
+		return Files.exists(server.getWorldPath(LevelResource.ROOT).resolve(Layout.FILE));
+	}
+
+	/** The map this world came with, or its test arena, or null. */
+	static ArenaWorld own(MinecraftServer server) {
 		Path map = server.getWorldPath(LevelResource.ROOT).resolve(Layout.FILE);
 		if (Files.exists(map)) {
 			try {
@@ -77,16 +113,103 @@ public final class ArenaWorld {
 				return null;
 			}
 		}
-		Path file = file(server);
+		var p = read(file(server));
+		return p == null ? null : new ArenaWorld(server.overworld(), origin(p), new TestArena().layout(), true);
+	}
+
+	/** An arena's file, with a place in it; or null. */
+	private static Properties read(Path file) {
 		if (!Files.exists(file)) return null;
 		var p = new Properties();
 		try (var in = Files.newBufferedReader(file)) {
 			p.load(in);
-			var origin = new BlockPos(Integer.parseInt(p.getProperty("x")), Integer.parseInt(p.getProperty("y")), Integer.parseInt(p.getProperty("z")));
-			return new ArenaWorld(server.overworld(), origin, new TestArena().layout(), true);
+			origin(p);
+			return p;
 		} catch (IOException | NumberFormatException e) {
 			DhgServer.LOG.error("Deadcraft: can't read {}; build the arena again", file, e);
 			return null;
+		}
+	}
+
+	private static BlockPos origin(Properties p) {
+		return new BlockPos(Integer.parseInt(p.getProperty("x")), Integer.parseInt(p.getProperty("y")), Integer.parseInt(p.getProperty("z")));
+	}
+
+	private static void write(Path file, BlockPos origin, Map<String, String> more) {
+		var p = new Properties();
+		p.setProperty("x", "" + origin.getX());
+		p.setProperty("y", "" + origin.getY());
+		p.setProperty("z", "" + origin.getZ());
+		p.putAll(more);
+		try (var out = Files.newBufferedWriter(file)) {
+			p.store(out, "Deadcraft Hunger Games: the arena in this world");
+		} catch (IOException e) {
+			DhgServer.LOG.error("Deadcraft: couldn't save where the arena is; it will be forgotten on restart", e);
+		}
+	}
+
+	private static ArenaWorld islands(MinecraftServer server, Properties p) {
+		var origin = origin(p);
+		var plan = new Islands();
+		var world = new ArenaWorld(server.overworld(), origin, plan.layout(), true);
+		// A newer version of them, in the same place.
+		if (!("" + Islands.VERSION).equals(p.getProperty("version"))) {
+			world.put(plan);
+			write(server.getWorldPath(LevelResource.ROOT).resolve(ISLANDS_FILE), origin, Map.of("version", "" + Islands.VERSION, "chosen", p.getProperty("chosen", "false")));
+		}
+		return world;
+	}
+
+	/** The islands: those built here before, or new ones, far from everything and above the clouds. They're the map from now on. */
+	static ArenaWorld islands(MinecraftServer server) throws CantBuild {
+		Path file = server.getWorldPath(LevelResource.ROOT).resolve(ISLANDS_FILE);
+		var p = read(file);
+		ArenaWorld world = p == null ? null : islands(server, p);
+		if (world == null) {
+			var plan = new Islands();
+			for (int i = 1; i <= ISLANDS_TRIES && world == null; i++) {
+				var there = new ArenaWorld(server.overworld(), new BlockPos(ISLANDS_AWAY * i, ISLANDS_Y, 0), plan.layout(), true);
+				if (there.highest() < there.at(there.arena.from()).getY()) world = there;
+			}
+			if (world == null) throw new CantBuild("There's no room for the islands in this world.");
+			world.put(plan);
+		}
+		write(file, world.origin, Map.of("version", "" + Islands.VERSION, "chosen", "true"));
+		return world;
+	}
+
+	/** Goes back to {@link #own} from the next time the world opens. */
+	static void forgetIslandsChoice(MinecraftServer server) {
+		Path file = server.getWorldPath(LevelResource.ROOT).resolve(ISLANDS_FILE);
+		var p = read(file);
+		if (p != null) write(file, origin(p), Map.of("version", p.getProperty("version", "0"), "chosen", "false"));
+	}
+
+	/** The highest ground in its box. */
+	private int highest() {
+		var from = at(arena.from());
+		var to = at(arena.to());
+		int top = level.getMinY();
+		for (int cx = from.getX() >> 4; cx <= to.getX() >> 4; cx++) for (int cz = from.getZ() >> 4; cz <= to.getZ() >> 4; cz++) {
+			level.getChunk(cx, cz);
+			for (int x = 0; x < 16; x += 3) for (int z = 0; z < 16; z += 3)
+				top = Math.max(top, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, (cx << 4) + x, (cz << 4) + z));
+		}
+		return top;
+	}
+
+	/** Its blocks, and air wherever it has none. */
+	private void put(Plan plan) {
+		var blocks = plan.blocks();
+		var air = Blocks.AIR.defaultBlockState();
+		var at = new BlockPos.MutableBlockPos();
+		TestArena.Pos from = arena.from(), to = arena.to();
+		for (int x = from.x(); x < to.x(); x++) for (int z = from.z(); z < to.z(); z++) for (int y = from.y(); y < to.y(); y++) {
+			var kind = blocks.get(new TestArena.Pos(x, y, z));
+			var state = kind == null ? air : state(kind);
+			at.setWithOffset(origin, x, y, z);
+			if (level.getBlockState(at) == state) continue;
+			level.setBlock(at, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
 		}
 	}
 
@@ -140,31 +263,25 @@ public final class ArenaWorld {
 			throw new CantBuild("The arena doesn't fit at that height.");
 		var plan = new TestArena();
 		var world = new ArenaWorld(level, origin, plan.layout(), true);
-		var at = new BlockPos.MutableBlockPos();
 		if (!force) {
+			var at = new BlockPos.MutableBlockPos();
 			for (int x = -TestArena.HALF; x < TestArena.HALF; x++) for (int z = -TestArena.HALF; z < TestArena.HALF; z++)
 				for (int y = TestArena.BOTTOM; y < TestArena.TOP; y++)
 					if (!level.getBlockState(at.setWithOffset(origin, x, y, z)).isAir())
 						throw new CantBuild("There are already blocks there, such as at " + at.toShortString() + ". Pick an empty spot, or add 'force' to replace them.");
 		}
-		var air = Blocks.AIR.defaultBlockState();
-		for (int x = -TestArena.HALF; x < TestArena.HALF; x++) for (int z = -TestArena.HALF; z < TestArena.HALF; z++)
-			for (int y = TestArena.BOTTOM; y < TestArena.TOP; y++) {
-				var kind = plan.blocks().get(new TestArena.Pos(x, y, z));
-				var state = kind == null ? air : state(kind);
-				at.setWithOffset(origin, x, y, z);
-				if (level.getBlockState(at) != state) level.setBlock(at, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-			}
-		var p = new Properties();
-		p.setProperty("x", "" + origin.getX());
-		p.setProperty("y", "" + origin.getY());
-		p.setProperty("z", "" + origin.getZ());
-		try (var out = Files.newBufferedWriter(file(server))) {
-			p.store(out, "Deadcraft Hunger Games: the arena in this world");
-		} catch (IOException e) {
-			DhgServer.LOG.error("Deadcraft: couldn't save where the arena is; it will be forgotten on restart", e);
-		}
+		world.put(plan);
+		write(file(server), origin, Map.of());
 		return world;
+	}
+
+	private static BlockState button(net.minecraft.core.Direction facing) {
+		return Blocks.STONE_BUTTON.defaultBlockState().setValue(net.minecraft.world.level.block.ButtonBlock.FACING, facing);
+	}
+
+	/** One of the lobby's buttons to get ready with. */
+	boolean isReadyButton(ServerLevel in, BlockPos at) {
+		return built && in == level && level.getBlockState(at).is(Blocks.STONE_BUTTON);
 	}
 
 	private static BlockState state(TestArena.Kind kind) {
@@ -182,6 +299,17 @@ public final class ArenaWorld {
 			case LIGHT -> Blocks.SEA_LANTERN.defaultBlockState();
 			case BARRIER -> Blocks.BARRIER.defaultBlockState();
 			case CHEST -> Blocks.CHEST.defaultBlockState();
+			case DIRT -> Blocks.DIRT.defaultBlockState();
+			case MOSSY -> Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
+			case STONE_BRICK -> Blocks.STONE_BRICKS.defaultBlockState();
+			case POST -> Blocks.SPRUCE_FENCE.defaultBlockState();
+			case LANTERN -> Blocks.LANTERN.defaultBlockState();
+			case HANGING -> Blocks.LANTERN.defaultBlockState().setValue(net.minecraft.world.level.block.LanternBlock.HANGING, true);
+			case SOUL -> Blocks.SOUL_LANTERN.defaultBlockState();
+			case BUTTON_NORTH -> button(net.minecraft.core.Direction.NORTH);
+			case BUTTON_SOUTH -> button(net.minecraft.core.Direction.SOUTH);
+			case BUTTON_WEST -> button(net.minecraft.core.Direction.WEST);
+			case BUTTON_EAST -> button(net.minecraft.core.Direction.EAST);
 		};
 	}
 
@@ -205,6 +333,7 @@ public final class ArenaWorld {
 	/** The border round where the match is played, from its start. */
 	void matchBorder() {
 		setBorder(arena.borderSize());
+		level.getWorldBorder().setWarningBlocks(5);
 	}
 
 	private void setBorder(double size) {
@@ -212,14 +341,14 @@ public final class ArenaWorld {
 		border.setCenter(origin.getX() + arena.borderX(), origin.getZ() + arena.borderZ());
 		border.setSize(size);
 		border.setWarningBlocks(0);
+		// A heart a second, however far outside: Minecraft's own grows with every block, and kills at once 20 blocks out.
+		border.setSafeZone(0);
+		border.setDamagePerBlock(0.02);
 	}
 
 	/** Closes the border to the last circle over {@code ticks}, hurting whoever it passes. */
 	void closeBorder(int ticks) {
 		var border = level.getWorldBorder();
-		border.setSafeZone(0);
-		border.setDamagePerBlock(1);
-		border.setWarningBlocks(5);
 		border.lerpSizeBetween(arena.borderSize(), arena.lastCircle(), ticks, level.getGameTime());
 	}
 

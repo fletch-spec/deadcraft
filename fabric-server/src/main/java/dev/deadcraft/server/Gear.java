@@ -35,9 +35,7 @@ final class Gear {
 		new Kind("Stone Axe", Items.STONE_AXE, 1, 0, 1, new Extra(Enchantments.SHARPNESS, 2)),
 		new Kind("Bow and Arrows", Items.BOW, 1, 12, 1, new Extra(Enchantments.POWER, 2), new Extra(Enchantments.PUNCH, 1)),
 		new Kind("Crossbow and Arrows", Items.CROSSBOW, 1, 8, 1, new Extra(Enchantments.QUICK_CHARGE, 2)),
-		new Kind("Ender Pearls", Items.ENDER_PEARL, 2, 0, 2),
 		new Kind("Golden Apple", Items.GOLDEN_APPLE, 1, 0, 2),
-		new Kind("Firework Rockets", Items.FIREWORK_ROCKET, 5, 0, 2),
 		new Kind("Wind Charges", Items.WIND_CHARGE, 6, 0, 2),
 		new Kind("Snowballs", Items.SNOWBALL, 16, 0, 2),
 		new Kind("Fishing Rod", Items.FISHING_ROD, 1, 0, 1, new Extra(Enchantments.UNBREAKING, 3)),
@@ -53,12 +51,13 @@ final class Gear {
 		new Kind("Crossbow and Arrows", Items.CROSSBOW, 1, 20, 1, new Extra(Enchantments.MULTISHOT, 1), new Extra(Enchantments.QUICK_CHARGE, 2)),
 		new Kind("Trident", Items.TRIDENT, 1, 0, 1, new Extra(Enchantments.LOYALTY, 3), new Extra(Enchantments.IMPALING, 2)),
 		new Kind("Mace", Items.MACE, 1, 0, 1, new Extra(Enchantments.WIND_BURST, 1)),
-		new Kind("Ender Pearls", Items.ENDER_PEARL, 4, 0, 2),
 		new Kind("Golden Apples", Items.GOLDEN_APPLE, 2, 0, 2),
-		new Kind("Firework Rockets", Items.FIREWORK_ROCKET, 12, 0, 2),
 		new Kind("Diamond Helmet", Items.DIAMOND_HELMET, 1, 0, 1, new Extra(Enchantments.PROTECTION, 2)),
 		new Kind("Diamond Leggings", Items.DIAMOND_LEGGINGS, 1, 0, 1, new Extra(Enchantments.PROTECTION, 2)),
 		new Kind("Diamond Boots", Items.DIAMOND_BOOTS, 1, 0, 1, new Extra(Enchantments.PROTECTION, 2), new Extra(Enchantments.FEATHER_FALLING, 4)));
+
+	/** Everyone's from the start: enough to break a few statues with, or to push someone off an island. */
+	static final int SNOWBALLS = 8;
 
 	private Gear() {}
 
@@ -101,6 +100,8 @@ final class Gear {
 		for (int i = 0; i < bag.getContainerSize(); i++) {
 			var stack = bag.getItem(i);
 			if (stack.isEmpty() || stack.is(Items.ELYTRA)) continue;
+			// Everyone starts with some.
+			if (stack.is(Items.SNOWBALL) && stack.getCount() <= SNOWBALLS) continue;
 			if (stack.is(Items.ARROW)) arrows += stack.getCount();
 			else had.add(stack.copy());
 		}

@@ -39,6 +39,9 @@ final class HeroNews {
 		ServerPlayNetworking.registerGlobalReceiver(Payloads.Pick.TYPE, (pick, context) -> {
 			if (DhgServer.runner() != null) DhgServer.runner().take(context.player(), pick.id(), pick.index());
 		});
+		ServerPlayNetworking.registerGlobalReceiver(Payloads.Moved.TYPE, (moved, context) -> {
+			if (DhgServer.runner() != null) DhgServer.runner().moved(context.player(), moved.dash());
+		});
 	}
 
 	static void joined(ServerPlayer player) {

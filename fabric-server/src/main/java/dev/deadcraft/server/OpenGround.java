@@ -23,7 +23,7 @@ final class OpenGround {
 	OpenGround(ArenaWorld arena, Random random) {
 		this.arena = arena;
 		this.random = random;
-		if (arena.isTestArena()) return;
+		if (arena.isBuilt()) return;
 		var from = arena.at(arena.layout().from());
 		var to = arena.at(arena.layout().to());
 		for (int x = from.getX() >> 4; x <= to.getX() >> 4; x++) for (int z = from.getZ() >> 4; z <= to.getZ() >> 4; z++) chunks.add(new long[] {x, z});

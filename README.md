@@ -4,7 +4,7 @@ Minecraft Hunger Games with Deadlock's machines, statues and item roll, on the w
 
 **To play or host: [docs/PLAYING.md](docs/PLAYING.md).** To work on it: [docs/PLAN.md](docs/PLAN.md) for what's next, [docs/STATUS.md](docs/STATUS.md) for how the Deadlock side works.
 
-## Where it stands (v0.2.2, December 2026)
+## Where it stands (v0.2.6, December 2026)
 
 | | |
 |---|---|

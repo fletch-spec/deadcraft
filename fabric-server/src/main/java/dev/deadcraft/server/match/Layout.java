@@ -25,9 +25,9 @@ public record Layout(String name, List<Spot> pedestals, List<Chest> chests, Spot
 	/** What a sign should say; {@code turn} (0 to 15) puts a new one there, -1 is for one that's there. */
 	public record Sign(Pos at, int turn, List<String> text) {}
 
-	/** Changes to a map's lobby for our game. {@code clear}: blocks in the way. */
-	public record Extras(List<Practice> practice, List<Sign> signs, List<Pos> clear) {
-		public static final Extras NONE = new Extras(List.of(), List.of(), List.of());
+	/** Changes to a map for our game. {@code clear}: blocks in the lobby's way. {@code fallBelow}: whoever is lower than this has fallen off, and is out; null if there's ground. {@code onFoot}: nobody is thrown into the air at the start; it's crossed by jumping and dashing. */
+	public record Extras(List<Practice> practice, List<Sign> signs, List<Pos> clear, Integer fallBelow, boolean onFoot) {
+		public static final Extras NONE = new Extras(List.of(), List.of(), List.of(), null, false);
 	}
 
 	public Layout(String name, List<Spot> pedestals, List<Chest> chests, Spot lobbySpot, Spot watchSpot, double borderX, double borderZ,
@@ -87,7 +87,7 @@ public record Layout(String name, List<Spot> pedestals, List<Chest> chests, Spot
 			signs.add(new Sign(pos(s.getAsJsonArray("at")), s.has("turn") ? s.get("turn").getAsInt() : -1, List.copyOf(text)));
 		}
 		if (o.has("clear")) for (var e : o.getAsJsonArray("clear")) clear.add(pos(e.getAsJsonArray()));
-		return new Extras(List.copyOf(practice), List.copyOf(signs), List.copyOf(clear));
+		return new Extras(List.copyOf(practice), List.copyOf(signs), List.copyOf(clear), o.has("fall") ? o.get("fall").getAsInt() : null, false);
 	}
 
 	private static Pos pos(JsonArray a) {
