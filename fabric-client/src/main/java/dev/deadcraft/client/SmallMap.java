@@ -129,13 +129,20 @@ final class SmallMap {
 		/** The districts'; where two are on top of one another, the upper one's. */
 		private void names(Minecraft mc) {
 			var taken = new ArrayList<int[]>();
+			// On a small screen they'd be in each other's way.
+			float s = Math.clamp(wide / 380f, 0.5f, 1);
 			var upperFirst = ground.names().stream().sorted((a, b) -> b.y() - a.y()).toList();
 			for (var n : upperFirst) {
-				int w = mc.font.width(n.name()), cx = (int) Math.clamp(x(n.x()), left + w / 2 + 2, left + wide - w / 2 - 2), cy = (int) y(n.z());
-				if (taken.stream().anyMatch(t -> Math.abs(t[0] - cx) < (t[2] + w) / 2 && Math.abs(t[1] - cy) < 10)) continue;
+				int w = Math.round(mc.font.width(n.name()) * s), cx = (int) Math.clamp(x(n.x()), left + w / 2 + 2, left + wide - w / 2 - 2), cy = (int) y(n.z());
+				if (taken.stream().anyMatch(t -> Math.abs(t[0] - cx) < (t[2] + w) / 2 && Math.abs(t[1] - cy) < 10 * s)) continue;
 				taken.add(new int[] {cx, cy, w});
-				g.fill(cx - w / 2 - 2, cy - 5, cx + w / 2 + 2, cy + 6, 0x90101318);
-				g.centeredText(mc.font, n.name(), cx, cy - 4, NAME);
+				g.pose().pushMatrix();
+				g.pose().translate(cx, cy);
+				g.pose().scale(s, s);
+				int half = mc.font.width(n.name()) / 2 + 2;
+				g.fill(-half, -5, half, 6, 0x90101318);
+				g.centeredText(mc.font, n.name(), 0, -4, NAME);
+				g.pose().popMatrix();
 			}
 		}
 

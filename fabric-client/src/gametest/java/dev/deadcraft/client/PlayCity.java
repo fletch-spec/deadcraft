@@ -124,6 +124,10 @@ public final class PlayCity implements ClientModInitializer {
 				if (in == 1) say(mc, "tp @s " + X + " " + (Y + 6) + " " + (Z - 38) + " 180 -5");
 				if (in > 20 && in % 20 == 0) frames.add(mc.getFps());
 				if (in % 100 == 0) shot(mc, "3-fight" + in);
+				// Marks as the server would send them.
+				if (in == 101) Marks.set(new dev.deadcraft.net.Payloads.Marks(List.of(mark("urn", 20, 60, "Soul Urn"), mark("dropoff", -97, -10, "Drowned Steps"), mark("boss", 126, 118, "The Captain"))));
+				// And the border, partly closed.
+				if (in == 102) say(mc, "worldborder set 200");
 				if (in == 130) KeyMapping.set(map(), true);
 				if (in == 150) {
 					shot(mc, "4-map");
@@ -142,6 +146,10 @@ public final class PlayCity implements ClientModInitializer {
 			}
 			default -> throw new IllegalStateException(step);
 		}
+	}
+
+	private static dev.deadcraft.net.Payloads.Mark mark(String kind, int x, int z, String text) {
+		return new dev.deadcraft.net.Payloads.Mark(kind, -1, X + x, Y, Z + z, text);
 	}
 
 	private static InputConstants.Key map() {

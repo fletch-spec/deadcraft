@@ -57,7 +57,10 @@ public final class City implements Plan {
 		CityEast.build(this);
 		CitySouth.build(this);
 		under.build();
+		// From a fire escape over the gap to the cathedral's hill.
+		b.box(-47, 5, -34, -46, 5, -32, "stone_brick_slab[type=top]");
 		streets();
+		cover();
 		edge();
 		lobby = new CityLobby(b);
 		b.join();
@@ -210,6 +213,30 @@ public final class City implements Plan {
 			if (lamps.stream().anyMatch(l -> Math.hypot(l[0] - bx, l[1] - bz) < 15)) continue;
 			lamps.add(new int[] {x, z});
 			lamp(x, y, z);
+		}
+	}
+
+	/** Something to step behind on each boss's square: four things two blocks wide, well off its middle, or six round the dragon's. */
+	private void cover() {
+		for (var boss : places) {
+			if (!boss.kind().equals("boss")) continue;
+			String name = boss.more().get("name");
+			int around = name.equals("dragon") ? 6 : 4;
+			double r = boss.number("half", 12) * 0.62;
+			for (int i = 0; i < around; i++) {
+				double a = Math.PI * 2 * (i + 0.5) / around;
+				int x = boss.at().x() + (int) Math.round(r * Math.cos(a)), y = boss.at().y(), z = boss.at().z() + (int) Math.round(r * Math.sin(a));
+				Paint of = switch (name) {
+					case "warden" -> mix(0.3, "deepslate_bricks", "cracked_deepslate_bricks", "sculk");
+					case "wither" -> mix(0.3, "stone_bricks", "cracked_stone_bricks", "mossy_stone_bricks");
+					case "captain" -> i % 2 == 0 ? (bx, by, bz) -> "red_terracotta" : (bx, by, bz) -> "waxed_oxidized_cut_copper";
+					default -> mix(0.4, "cobbled_deepslate", "deepslate", "mossy_cobblestone");
+				};
+				int high = 3 + (int) (chance(x, 31, z) * 2);
+				b.clear(x - 1, y, z - 1, x + 2, y + high + 1, z + 2);
+				b.box(x, y, z, x + 1, y + high - 1, z + 1, of);
+				if (!name.equals("captain")) b.set(x + i % 2, y + high, z, name.equals("warden") ? "soul_lantern" : "candle[candles=3,lit=true]");
+			}
 		}
 	}
 

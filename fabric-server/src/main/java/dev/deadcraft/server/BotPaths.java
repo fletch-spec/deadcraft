@@ -144,13 +144,6 @@ final class BotPaths implements Solids {
 		});
 	}
 
-	/** Every place to stand from there to there: to check a map with. */
-	List<Spot> all(int x0, int z0, int x1, int z1) {
-		var all = new ArrayList<Spot>();
-		for (int x = x0; x < x1; x++) for (int z = z0; z < z1; z++) all.addAll(column(x, z));
-		return all;
-	}
-
 	/** The place to stand at or under that point, looked for a little way round it too. Null if there's none. */
 	Spot spot(double x, double y, double z) {
 		int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
@@ -245,7 +238,7 @@ final class BotPaths implements Solids {
 		private record Open(Spot at, double cost, double total) {}
 
 		private final Spot goal;
-		private final Set<Long> barred;
+		private final Map<Long, Integer> barred;
 		private final PriorityQueue<Open> open = new PriorityQueue<>((a, b) -> Double.compare(a.total, b.total));
 		private final Map<Long, Double> costs = new HashMap<>();
 		private final Map<Long, Spot> before = new HashMap<>();
@@ -255,8 +248,8 @@ final class BotPaths implements Solids {
 		/** Null until it's over; then the way there, or as near as there is one. */
 		List<Leg> path;
 
-		/** {@code barred}: places that couldn't be reached before. */
-		Search(Spot from, Spot goal, Set<Long> barred) {
+		/** {@code barred}: places that couldn't be reached before, and how often. */
+		Search(Spot from, Spot goal, Map<Long, Integer> barred) {
 			this.goal = goal;
 			this.barred = barred;
 			nearest = from;
@@ -275,7 +268,7 @@ final class BotPaths implements Solids {
 				if (next.at.far(goal) < nearest.far(goal)) nearest = next.at;
 				for (var way : ways(next.at)) {
 					long key = way.to.key();
-					double cost = next.cost + way.cost + (barred.contains(key) ? 60 : 0);
+					double cost = next.cost + way.cost + 60 * barred.getOrDefault(key, 0);
 					if (cost >= costs.getOrDefault(key, 1e18)) continue;
 					costs.put(key, cost);
 					before.put(key, next.at);

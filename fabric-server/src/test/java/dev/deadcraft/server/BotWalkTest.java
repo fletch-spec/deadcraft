@@ -27,14 +27,14 @@ class BotWalkTest {
 	}
 
 	/** Seconds it took; -1 if it fell off, -2 if it never got there. */
-	static double walk(BotPaths paths, Hero as, double x, double y, double z, double tx, double ty, double tz, StringBuilder log) {
+	static double walk(BotPaths paths, Hero as, double x, double y, double z, double tx, double ty, double tz, int seconds, StringBuilder log) {
 		var h = new HeroMove(Feel.of(as.fileName()));
 		var f = new Fighter(as.fileName(), 1);
 		h.place(x * 64, y * 64, z * 64);
 		var walk = new BotWalk(paths);
 		var goal = paths.spot(tx, ty, tz);
 		int planned = -99;
-		for (int n = 0; n < 64 * SECONDS; n++) {
+		for (int n = 0; n < 64 * seconds; n++) {
 			if (!walk.search(300) && h.grounded && n - planned > (walk.to() == null ? 32 : 96)) {
 				var from = paths.spot(h.x / 64, h.y / 64, h.z / 64);
 				if (from != null && from.far(goal) < 1.5) return n / 64.0;
@@ -64,7 +64,7 @@ class BotWalkTest {
 				var from = starts.get(i % starts.size());
 				var to = chests.get(i * 7 % chests.size()).pos();
 				var log = new StringBuilder();
-				double took = walk(paths, hero, from.x() + 0.5, from.y(), from.z() + 0.5, to.x() + 1.5, to.y(), to.z() + 0.5, log);
+				double took = walk(paths, hero, from.x() + 0.5, from.y(), from.z() + 0.5, to.x() + 1.5, to.y(), to.z() + 0.5, SECONDS, log);
 				if (took < 0) said.add(hero + " from " + from + " to " + to + (took == -1 ? " fell" : " never got there") + "\n" + log.substring(Math.max(0, log.length() - 600)));
 			}
 		});
