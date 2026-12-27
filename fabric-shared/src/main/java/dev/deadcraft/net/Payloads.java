@@ -44,6 +44,7 @@ public final class Payloads {
 		PayloadTypeRegistry.clientboundPlay().register(Harmed.TYPE, Harmed.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Show.TYPE, Show.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Gone.TYPE, Gone.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Marks.TYPE, Marks.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Fog.TYPE, Fog.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Heroes.TYPE, Heroes.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Props.TYPE, Props.CODEC);
@@ -298,6 +299,29 @@ public final class Payloads {
 
 		@Override
 		public Type<Show> type() {
+			return TYPE;
+		}
+	}
+
+	/** Something everyone may know the place of, now: {@code kind} "urn", "dropoff", "boss" and so on, {@code entity} whom it moves with or -1, and what to call it. */
+	public record Mark(String kind, int entity, float x, float y, float z, String text) {}
+
+	/** Server to client: all of those there are now, in place of the ones before. */
+	public record Marks(List<Mark> marks) implements CustomPacketPayload {
+		public static final Type<Marks> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "marks"));
+		private static final int MOST = 64;
+		static final StreamCodec<RegistryFriendlyByteBuf, Marks> CODEC = CustomPacketPayload.codec((m, buf) -> {
+			buf.writeVarInt(Math.min(MOST, m.marks.size()));
+			m.marks.stream().limit(MOST).forEach(k -> buf.writeUtf(k.kind, MAX_NAME).writeVarInt(k.entity).writeFloat(k.x).writeFloat(k.y).writeFloat(k.z).writeUtf(k.text, MAX_NAME));
+		}, buf -> {
+			var marks = new ArrayList<Mark>();
+			int n = Math.min(MOST, buf.readVarInt());
+			for (int i = 0; i < n; i++) marks.add(new Mark(buf.readUtf(MAX_NAME), buf.readVarInt(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readUtf(MAX_NAME)));
+			return new Marks(marks);
+		});
+
+		@Override
+		public Type<Marks> type() {
 			return TYPE;
 		}
 	}

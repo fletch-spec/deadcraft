@@ -30,9 +30,20 @@ public record Layout(String name, List<Spot> pedestals, List<Chest> chests, Spot
 
 	/**
 	 * Somewhere a map wants something of ours, by its kind ("boss", "crate", "urn": whatever the game knows; it leaves the others alone).
-	 * {@code more}: anything else the kind needs, by name.
+	 * {@code more}: anything else the kind needs, by name. What there is, everything standing on the ground at {@code at}:
+	 * <ul>
+	 * <li>"camp": mobs. {@code strength} 1 to 3; {@code radius}: how far from there they may go, blocks
+	 * <li>"boss": {@code name} "warden", "wither", "dragon" or "captain"; {@code half}: its square reaches that far each way, blocks; {@code high}: and that far up
+	 * <li>"urn": where the soul urn may appear; "dropoff": where it's to be brought, with a {@code name}
+	 * <li>"crate": something to break, a block of its own there; "pickup": something to pick up that helps for a while
+	 * <li>"roof" and "district": a {@code name} for a place, with {@code radius}; nothing stands there
+	 * </ul>
 	 */
-	public record Place(String kind, Pos at, float yaw, Map<String, String> more) {}
+	public record Place(String kind, Pos at, float yaw, Map<String, String> more) {
+		public double number(String name, double otherwise) {
+			return more.containsKey(name) ? Double.parseDouble(more.get(name)) : otherwise;
+		}
+	}
 
 	/** This map's places of that kind. */
 	public List<Place> places(String kind) {

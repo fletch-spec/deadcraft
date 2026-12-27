@@ -65,6 +65,7 @@ public final class Fights {
 		flying.clear();
 		bounced.clear();
 		Shows.clear();
+		Marks.clear();
 	}
 
 	static void vitals(Payloads.Vitals v) {

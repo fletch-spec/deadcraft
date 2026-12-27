@@ -54,6 +54,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Harmed.TYPE, (harmed, context) -> Fights.harmed(harmed));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Show.TYPE, (show, context) -> Shows.show(show));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Gone.TYPE, (gone, context) -> Shows.gone(gone));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Marks.TYPE, (marks, context) -> Marks.set(marks));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Fog.TYPE, (fog, context) -> NightFog.set(fog));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Offer.TYPE, (offer, context) -> RollHud.open(offer));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Hurry.TYPE, (hurry, context) -> RollHud.hurry(hurry));

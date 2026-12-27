@@ -178,6 +178,13 @@ public final class ArenaWorld {
 		return world;
 	}
 
+	/** Any plan of ours, built there at once and not remembered: for tests. */
+	static ArenaWorld built(MinecraftServer server, BlockPos origin, Plan plan) {
+		var world = new ArenaWorld(server.overworld(), origin, plan.layout(), true);
+		world.put(plan);
+		return world;
+	}
+
 	/** Goes back to {@link #own} from the next time the world opens. */
 	static void forgetIslandsChoice(MinecraftServer server) {
 		Path file = server.getWorldPath(LevelResource.ROOT).resolve(ISLANDS_FILE);
