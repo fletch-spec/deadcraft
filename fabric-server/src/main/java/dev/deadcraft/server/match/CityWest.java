@@ -379,7 +379,7 @@ final class CityWest {
 		b.set(-150, y + 6, 146, "polished_blackstone_bricks");
 		b.set(-150, y + 5, 154, "soul_lantern[hanging=true]");
 		b.set(-150, y + 6, 154, "polished_blackstone_bricks");
-		// Steps up to its door and to its side, and a block or two to its roof.
+		// Steps up to its door and to its side, and a flight up to its roof.
 		for (int i = 0; i < 6; i++) for (int w = -2; w <= 2; w++) {
 			int halves = 6 - i;
 			for (int k = 0; k < 2; k++) {
@@ -389,8 +389,7 @@ final class CityWest {
 				b.clear(x, Math.floorDiv(halves + 1, 2), z, x, 8, z);
 			}
 		}
-		b.box(x1 + 2, y, 155, x1 + 3, y + 1, 157, "mossy_stone_bricks");
-		b.box(x1 + 2, y, 158, x1 + 3, y + 4, 159, "mossy_stone_bricks");
+		c.flight(x1 + 2, y, 159, 0, -1, 2, 6, y - 1, CityBlocks.Stuff.of("mossy_stone_brick", "mossy_stone_bricks"), (x, h, z) -> "mossy_stone_bricks");
 		c.roof("Mausoleum", -150, y + 9, 150, 7);
 	}
 }

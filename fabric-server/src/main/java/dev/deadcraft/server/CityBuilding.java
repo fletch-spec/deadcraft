@@ -50,7 +50,7 @@ final class CityBuilding {
 	private final List<ChunkPos> chunks;
 	private final ArenaWorld.States states = new ArenaWorld.States();
 	private final long began = System.nanoTime();
-	private int asked, looked, chunk, column, darkened, lit, ticks;
+	private int asked, looked, chunk, column, darkened, lit, shown, ticks;
 	private CompletableFuture<?> dark, light;
 	private long longest, spent;
 
@@ -151,12 +151,12 @@ final class CityBuilding {
 				chunk++;
 			}
 			if (chunk == chunks.size()) shine(level, start);
+			if (light != null && light.isDone()) show(level, start);
 		}
 		long took = System.nanoTime() - start;
 		longest = Math.max(longest, took);
 		spent += took;
-		if (looked == chunks.size() && (city == null || light != null && light.isDone())) {
-			if (city != null) show(level);
+		if (looked == chunks.size() && (city == null || shown == chunks.size())) {
 			if (city != null) DhgServer.LOG.info("Deadcraft: the city took {} ms, {} ticks; at most {} ms of one, {} ms in all", (System.nanoTime() - began) / 1_000_000, ticks, longest / 1_000_000, spent / 1_000_000);
 			end(null);
 		} else if (ticks % 20 == 0) {
@@ -217,10 +217,13 @@ final class CityBuilding {
 	}
 
 	/** Whoever was near while it went up gets it whole. */
-	private void show(ServerLevel level) {
+	private void show(ServerLevel level, long start) {
 		var source = level.getChunkSource();
-		for (var pos : chunks) for (var player : source.chunkMap.getPlayers(pos, false))
-			player.connection.send(new ClientboundLevelChunkWithLightPacket(source.getChunkNow(pos.x(), pos.z()), source.getLightEngine(), null, null));
+		for (; shown < chunks.size() && System.nanoTime() - start < SLICE; shown++) {
+			var pos = chunks.get(shown);
+			for (var player : source.chunkMap.getPlayers(pos, false))
+				player.connection.send(new ClientboundLevelChunkWithLightPacket(source.getChunkNow(pos.x(), pos.z()), source.getLightEngine(), null, null));
+		}
 	}
 
 	private void end(String problem) {

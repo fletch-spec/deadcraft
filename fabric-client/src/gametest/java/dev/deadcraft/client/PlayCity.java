@@ -29,7 +29,7 @@ public final class PlayCity implements ClientModInitializer {
 
 	private final List<View> views = new ArrayList<>();
 	private final List<Integer> frames = new ArrayList<>();
-	private int t = -1, since, waited;
+	private int t = -1, since, waited, stands;
 	private long longest;
 	private String step = "wait";
 
@@ -83,12 +83,14 @@ public final class PlayCity implements ClientModInitializer {
 					if (Boolean.getBoolean("deadcraft.big")) mc.getWindow().setWindowed(1920, 1080);
 					mc.resizeGui();
 				}
-				for (long tick : server.getTickTimesNanos()) if (t > 100) longest = Math.max(longest, tick);
+				for (long tick : server.getTickTimesNanos()) if (t > 150 || stands > 0) longest = Math.max(longest, tick);
 				if (in == 60) shot(mc, "0-lobby");
 				if (in == 30) say(mc, "dhg start");
 				// The last of it to go up.
-				if (in % 10 == 0 && !server.overworld().getBlockState(new BlockPos(X + 160, Y - 1, Z + 167)).isAir()) {
-					LOG.info("PLAY the city stands after {} s; the longest tick {} ms", t / 20, longest / 1_000_000);
+				if (stands == 0 && in % 10 == 0 && !server.overworld().getBlockState(new BlockPos(X + 160, Y - 1, Z + 167)).isAir()) stands = t;
+				// Its light, and sending it.
+				if (stands > 0 && t == stands + 60) {
+					LOG.info("PLAY the city stands after {} s; the longest tick {} ms", stands / 20, longest / 1_000_000);
 					if (Boolean.getBoolean("deadcraft.day")) say(mc, "dhg night off");
 					say(mc, "gamemode spectator");
 					next("look");
