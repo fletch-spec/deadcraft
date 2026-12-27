@@ -35,7 +35,7 @@ class BotWalkTest {
 		var goal = paths.spot(tx, ty, tz);
 		int planned = -99;
 		for (int n = 0; n < 64 * seconds; n++) {
-			if (!walk.search(300) && h.grounded && n - planned > (walk.to() == null ? 32 : 96)) {
+			if (!walk.search(300, Long.MAX_VALUE / 4) && h.grounded && n - planned > (walk.to() == null ? 32 : 96)) {
 				var from = paths.spot(h.x / 64, h.y / 64, h.z / 64);
 				if (from != null && from.far(goal) < 1.5) return n / 64.0;
 				if (from != null) walk.go(from, goal);
