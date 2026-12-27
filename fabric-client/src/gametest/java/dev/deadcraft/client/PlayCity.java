@@ -16,7 +16,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Waits for the city to be built in a new match world, looks at it from many places, then plays six heroes in its busiest square and counts frames
  * ({@code tools/play-together.ps1 -Alone -Jvm '-Ddeadcraft.play=city'}). Other places to look from, relative to the city's middle:
- * {@code -Ddeadcraft.views=name,x,y,z,yaw,pitch;...}; {@code -Ddeadcraft.day=true}: without fog; {@code -Ddeadcraft.frames=false}: only look.
+ * {@code -Ddeadcraft.views=name,x,y,z,yaw,pitch;...}; {@code -Ddeadcraft.day=true}: without fog; {@code -Ddeadcraft.frames=false}: only look;
+ * {@code tour}: without the six, but what there is to do.
  */
 public final class PlayCity implements ClientModInitializer {
 	private static final Logger LOG = LoggerFactory.getLogger("deadcraft-play");
@@ -24,6 +25,10 @@ public final class PlayCity implements ClientModInitializer {
 	/** Streets, roofs, below and above. */
 	private static final String VIEWS = "square,0,8,-40,180,-8;lantern,-60,2,-52,90,-4;park,-80,4,60,45,2;canal,-40,7,0,-90,2;bridge,0,2,26,180,-5;hotel,0,3,40,0,-12;yard,90,3,70,-45,0;"
 		+ "harbour,96,6,-50,-140,0;under,0,-14,10,180,0;roofs,-20,30,-60,120,12;above,0,95,120,180,35;down,0,150,0,180,90";
+
+	/** With something of ours nine blocks ahead, or five. */
+	private static final View[] LIFE = {new View("camp", 34.5, 6, -62, 180, 5), new View("pickup", 35.5, 6, -38, 180, 10), new View("boss:captain", 126.5, 0, 127, 180, 5), new View("boss:wither", 0.5, 26, -71, 180, -8),
+		new View("boss:warden", 0.5, -16, 9, 180, 0), new View("boss:dragon", -118, 0, 125, 180, -20), new View("urn:", 0.5, 0, 129, 180, 10)};
 
 	private record View(String name, double x, double y, double z, float yaw, float pitch) {}
 
@@ -45,6 +50,11 @@ public final class PlayCity implements ClientModInitializer {
 
 	private static double number(String s) {
 		return Double.parseDouble(s);
+	}
+
+	/** Only what there is to do, with nobody about to end the match meanwhile. */
+	private static boolean tour() {
+		return System.getProperty("deadcraft.frames", "").equals("tour");
 	}
 
 	private void next(String to) {
@@ -100,7 +110,7 @@ public final class PlayCity implements ClientModInitializer {
 				int k = (in - 20) / 40, turn = (in - 20) % 40;
 				if (in < 20) return;
 				if (k >= views.size()) {
-					next(Boolean.parseBoolean(System.getProperty("deadcraft.frames", "true")) ? "start" : "end");
+					next(System.getProperty("deadcraft.frames", "true").equals("false") ? "end" : "start");
 					return;
 				}
 				var v = views.get(k);
@@ -113,10 +123,10 @@ public final class PlayCity implements ClientModInitializer {
 			case "start" -> {
 				if (in == 1) say(mc, "gamemode adventure");
 				if (in == 2) say(mc, "dhg night on");
-				if (in == 3) say(mc, "dhg bots 5");
+				if (in == 3) say(mc, "dhg bots " + (tour() ? 1 : 5));
 				if (in == 30) say(mc, "dhg start");
 				if (in == 100) shot(mc, "2-start");
-				if (NightFog.on() && NightFog.blocks() < 60) next("fight");
+				if (NightFog.on() && NightFog.blocks() < 60) next(tour() ? "life" : "fight");
 			}
 			case "fight" -> {
 				// All six before the cathedral, where the most is in sight.
@@ -135,8 +145,36 @@ public final class PlayCity implements ClientModInitializer {
 				}
 				if (in >= 420) {
 					LOG.info("PLAY six in the square: fps second by second {}", frames);
-					next("end");
+					Marks.clear();
+					next("life");
 				}
+			}
+			// What there is to do, each where the city has it.
+			case "life" -> {
+				if (in == 1) say(mc, "worldborder set 340");
+				if (in == 2) say(mc, "dhg souls 9200");
+				if (in == 3) for (int i = 1; i <= 5; i++) say(mc, "tp Bot" + i + " " + (X + 142) + " " + (Y + 1) + " " + (Z - 100 - i * 3));
+				int k = (in - 10) / 90, turn = (in - 10) % 90;
+				if (in < 10) return;
+				if (k >= LIFE.length) {
+					LOG.info("PLAY the longest tick since the match began {} ms", longest / 1_000_000);
+					next("end");
+					return;
+				}
+				var v = LIFE[k];
+				if (turn == 0) {
+					go(mc, v);
+					longest = 0;
+				}
+				// A boss or an urn before its minute.
+				if (turn == 5 && v.name.contains(":")) say(mc, String.format(java.util.Locale.ROOT, "execute positioned %.1f %.1f %.1f run dhg put %s", X + v.x, Y + v.y, Z + v.z - (v.name.startsWith("boss") ? 9 : 5), v.name.replace(':', ' ').replace("urn ", "urn")));
+				for (long tick : server.getTickTimesNanos()) if (turn > 60) longest = Math.max(longest, tick);
+				if (v.name.startsWith("urn") && turn == 55) KeyMapping.set(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_W), true);
+				if (turn == 50 || turn == 85) {
+					LOG.info("PLAY {}: {} fps, a tick {} ms", v.name, mc.getFps(), String.format("%.1f", server.getAverageTickTimeNanos() / 1e6));
+					shot(mc, "5-" + (char) ('a' + k) + "-" + v.name.replace(':', '-') + turn);
+				}
+				if (turn == 86) KeyMapping.set(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_W), false);
 			}
 			case "end" -> {
 				if (in == 5) {
