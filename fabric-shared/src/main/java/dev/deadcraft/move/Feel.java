@@ -71,7 +71,7 @@ public final class Feel {
 	double mantleSlide = 540;                      // replays: on at this with crouch held (a "mantle glide"), whatever the speed before
 
 	// Its size. Crouched is Deadlock's 64 less a hair, or it wouldn't fit under a block that's one above the ground.
-	static final double HALF = 20, STANDING = 112, CROUCHED = 63.5;
+	public static final double HALF = 20, STANDING = 112, CROUCHED = 63.5;
 
 	/** Another of the heroes; anyone unknown moves as Celeste. */
 	public static Feel of(String hero) {

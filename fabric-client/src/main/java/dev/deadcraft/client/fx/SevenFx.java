@@ -58,7 +58,7 @@ public final class SevenFx {
 			@Override
 			public void gone(Shown s, int how, Vec3 at) {
 				Shows.fx(HERO, P + "gigawatt_static_charge_explosion.vpcf").at(at, UP, 1.5);
-				Line.round(() -> at, () -> (double) s.news.size(), 0.15, BOLT, 1.4, still(0.35));
+				Line.round(() -> at, () -> (double) s.news.size(), 0.15, BOLT, 1.4, Line.still(0.35));
 				s.sound(HERO, "Gigawatt.StaticCharge.Proc");
 			}
 		});
@@ -105,7 +105,7 @@ public final class SevenFx {
 		Shows.look("seven_strike", s -> {
 			double r = s.news.size() * 64;
 			Shows.fx(HERO, P + "gigawatt_storm_cloud_ground_bolt.vpcf").value(2, r, 0.25, 0).at(s.at(), UP, 0.3);
-			Line.round(s::at, () -> (double) s.news.size(), 0.08, STORM, 1.2, still(0.25));
+			Line.round(s::at, () -> (double) s.news.size(), 0.08, STORM, 1.2, Line.still(0.25));
 			s.sound(HERO, "Gigawatt.StormCloud.Bolt.Cast");
 		});
 		Shows.look("seven_strikes", s -> {
@@ -115,10 +115,5 @@ public final class SevenFx {
 			Line.bolt(s::to, () -> at, 0.25, STORM, 2.5, 0.05, 0.3);
 			s.sound(HERO, "Gigawatt.StormCloud.Bolt.Detonate");
 		});
-	}
-
-	private static java.util.function.BooleanSupplier still(double seconds) {
-		long until = System.nanoTime() + (long) (seconds * 1e9);
-		return () -> System.nanoTime() < until;
 	}
 }

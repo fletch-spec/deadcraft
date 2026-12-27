@@ -735,6 +735,11 @@ public final class HeroMove implements Cloneable {
 		return true;
 	}
 
+	/** Whether a hero standing there would be clear of everything solid. */
+	public static boolean fits(Solids solids, double x, double y, double z) {
+		return free(solids, x, y, z, Feel.STANDING);
+	}
+
 	private static boolean free(Solids solids, double x, double y, double z, double height) {
 		boolean[] free = {true};
 		solids.near(x - Feel.HALF, y, z - Feel.HALF, x + Feel.HALF, y + height, z + Feel.HALF, (x0, y0, z0, x1, y1, z1) -> {

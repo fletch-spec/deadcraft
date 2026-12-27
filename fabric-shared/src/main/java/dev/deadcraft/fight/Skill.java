@@ -136,6 +136,7 @@ public abstract class Skill {
 			case "atlas" -> AbramsSkills.ALL;
 			case "inferno" -> InfernusSkills.ALL;
 			case "gigawatt" -> SevenSkills.ALL;
+			case "wraith" -> WraithSkills.ALL;
 			default -> NONE;
 		};
 	}
@@ -150,6 +151,7 @@ public abstract class Skill {
 		return switch (hero) {
 			case "haze" -> new int[] {0, 0, 1, 1, 2, 2, 2, 3, 3, 0, 2, 3, 1, 0, 3, 1};
 			case "atlas" -> new int[] {0, 0, 1, 1, 2, 0, 2, 3, 1, 0, 3, 2, 3, 1, 2, 3};
+			case "wraith" -> new int[] {0, 0, 1, 0, 2, 2, 0, 3, 2, 1, 3, 2, 3, 1, 3, 1};
 			case "gigawatt" -> new int[] {0, 0, 1, 1, 2, 0, 1, 3, 2, 0, 3, 2, 1, 3, 2, 3};
 			case "inferno" -> new int[] {0, 0, 1, 0, 2, 2, 2, 3, 1, 0, 3, 1, 2, 3, 1, 3};
 			default -> new int[] {0, 0, 1, 1, 2, 2, 0, 3, 3, 1, 2, 3, 0, 1, 2, 3};

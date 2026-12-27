@@ -30,6 +30,12 @@ public final class Line implements Vfx {
 		this.still = still;
 	}
 
+	/** For that many seconds. */
+	public static BooleanSupplier still(double seconds) {
+		long until = System.nanoTime() + (long) (seconds * 1e9);
+		return () -> System.nanoTime() < until;
+	}
+
 	/** From one to the other, as long as that's so. {@code width}: blocks, to either side. */
 	public static void between(Supplier<Vec3> from, Supplier<Vec3> to, double width, float[] color, double brightness, BooleanSupplier still) {
 		Effects.play(new Line(() -> new Vec3[] {from.get(), to.get()}, (float) width, color, (float) brightness, still));
@@ -48,7 +54,6 @@ public final class Line implements Vfx {
 
 	/** Lightning, for a moment; it jumps about, by that share of its length. */
 	public static void bolt(Supplier<Vec3> from, Supplier<Vec3> to, double width, float[] color, double brightness, double bends, double seconds) {
-		long until = System.nanoTime() + (long) (seconds * 1e9);
 		var random = new java.util.Random();
 		var off = new Vec3[BENDS + 1];
 		Effects.play(new Line(() -> {
@@ -61,7 +66,7 @@ public final class Line implements Vfx {
 				all[i] = a.add(way.scale((double) i / BENDS)).add(off[i]);
 			}
 			return all;
-		}, (float) width, color, (float) brightness, () -> System.nanoTime() < until));
+		}, (float) width, color, (float) brightness, still(seconds)));
 	}
 
 	@Override
