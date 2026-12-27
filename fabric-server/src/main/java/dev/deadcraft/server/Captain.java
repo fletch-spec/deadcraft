@@ -18,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** An illager captain on a Ravager. It bites, he shoots, and now and then they charge: Deadlock's Mid Boss does it just as fast and stuns as long, but hurts more. */
 final class Captain extends Bosses.Walker {
-	private static final double BITE = 38, BOLT = 12, CHARGE = 80, CHARGE_SPEED = 1000.0 / 64 / 20;
+	private static final double BITE = 28, BOLT = 9, CHARGE = 58, CHARGE_SPEED = 1000.0 / 64 / 20;
 	private static final int PREPARES = 16, CHARGES = 20;
 
 	private Beast rider;

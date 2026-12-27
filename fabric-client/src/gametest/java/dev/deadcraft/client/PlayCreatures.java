@@ -121,6 +121,12 @@ public final class PlayCreatures implements ClientModInitializer {
 					stand(mc, -8, 0, -90, 5);
 				}
 				if (n == 30) shot(mc, "urn-1");
+				// As large and as small as Minecraft's interface gets.
+				if (n == 31) scale(mc, 3);
+				if (n == 32) shot(mc, "scale-3");
+				if (n == 33) scale(mc, 1);
+				if (n == 34) shot(mc, "scale-1");
+				if (n == 35) scale(mc, 0);
 				// With the wall between, and looking away.
 				if (n == 35) stand(mc, 20, 0, 90, 5);
 				if (n == 50) shot(mc, "urn-2");
@@ -148,8 +154,10 @@ public final class PlayCreatures implements ClientModInitializer {
 				if (n == 0) {
 					say(mc, "fill 12 201 -6 12 205 6 minecraft:air");
 					put(mc, "boss " + what, 0, 0);
-					stand(mc, 0, 14, 180, -5);
+					stand(mc, 0, 29, 180, -5);
 				}
+				if (n == 20) shot(mc, what + "-0");
+				if (n == 22) stand(mc, 0, 14, 180, -5);
 				if (n > 50) fight(mc, what);
 				for (int i = 0; i < 6; i++) if (n == 60 + i * 60) shot(mc, what + "-" + (i + 1));
 				if (n == 440) {
@@ -168,6 +176,11 @@ public final class PlayCreatures implements ClientModInitializer {
 		for (var e : mc.level.entitiesForRendering()) if (e instanceof Enemy && e instanceof LivingEntity l && l.isAlive() && (best == null || e.distanceTo(mc.player) < best.distanceTo(mc.player))) best = e;
 		if (best != null) PlayAlone.aim(mc, best.position().add(0, best.getBbHeight() * (boss == null ? 0.6 : 0.4), 0));
 		mc.options.keyAttack.setDown(best != null);
+	}
+
+	private static void scale(Minecraft mc, int to) {
+		mc.options.guiScale().set(to);
+		mc.resizeGui();
 	}
 
 	private static void put(Minecraft mc, String what, int x, int z) {

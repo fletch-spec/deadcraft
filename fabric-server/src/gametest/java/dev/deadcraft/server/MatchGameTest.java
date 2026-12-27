@@ -154,6 +154,9 @@ public class MatchGameTest {
 		}
 	}
 
+	/** Minutes each, for when their numbers change: only when asked for by name. A whole round still has every boss in it. */
+	private static final java.util.Set<String> LONG = java.util.Set.of("bosses", "cost", "pace");
+
 	/**
 	 * What's tested besides matches, by name. With DEADCRAFT_TESTS set to some of the names ("haze, wraith"), only those: about 20 seconds
 	 * instead of minutes.
@@ -402,7 +405,7 @@ public class MatchGameTest {
 				leave(p[0]);
 				leave(p[1]);
 			});
-		others(helper, play, name -> true);
+		others(helper, play, name -> !LONG.contains(name));
 		play.thenSucceed();
 	}
 }

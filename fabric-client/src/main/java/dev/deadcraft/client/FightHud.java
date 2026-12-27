@@ -155,15 +155,26 @@ final class FightHud {
 
 	/** What's on them, over the health bar: the worst first. */
 	private static void effects(GuiGraphicsExtractor g, Minecraft mc, Fighter f) {
-		int y = g.guiHeight() - 58;
+		// Two of a kind to a line, or a few of them would reach the crosshair.
+		var lines = new java.util.ArrayList<String>();
+		var good = new java.util.ArrayList<Boolean>();
 		for (var e : Effect.values()) {
 			double left = f.has(e) ? f.left(e) : 0;
 			String name = EFFECTS.get(e);
 			if (left <= 0 || name == null) continue;
 			String text = e == Effect.LADEN ? name + ", " + FightKeys.melee() + " drops it" : left < 60 ? String.format("%s %.1f", name, left) : left < 600 ? String.format("%s %d:%02d", name, (int) left / 60, (int) left % 60) : name;
-			g.text(mc.font, text, g.guiWidth() / 2 - mc.font.width(text) / 2, y, e.good ? 0xFF9FE0B0 : 0xFFFF9A7A, true);
+			int last = lines.size() - 1;
+			if (last >= 0 && good.get(last) == e.good && !lines.get(last).contains("   ") && mc.font.width(lines.get(last) + text) < 230) lines.set(last, lines.get(last) + "   " + text);
+			else {
+				lines.add(text);
+				good.add(e.good);
+			}
+		}
+		int y = g.guiHeight() - 58;
+		for (int i = 0; i < lines.size(); i++) {
+			g.text(mc.font, lines.get(i), g.guiWidth() / 2 - mc.font.width(lines.get(i)) / 2, y, good.get(i) ? 0xFF9FE0B0 : 0xFFFF9A7A, true);
 			// Minecraft's messages stand over the first of them.
-			y -= y == g.guiHeight() - 58 ? 22 : 10;
+			y -= i == 0 ? 22 : 10;
 		}
 		if (!f.has(Effect.INVISIBLE)) return;
 		int w = g.guiWidth(), h = g.guiHeight(), deep = h / 5;
