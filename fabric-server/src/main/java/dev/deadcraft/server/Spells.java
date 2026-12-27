@@ -197,6 +197,13 @@ final class Spells {
 		}
 	}
 
+	/** Stops someone who's lifted where they are. */
+	static void halt(LivingEntity e) {
+		if (e instanceof ServerPlayer p) {
+			if (has(e, Effect.LIFTED)) HeroMoves.change(p, h -> h.vx = h.vy = h.vz = 0);
+		} else if (!Combat.steady.test(e)) e.setDeltaMovement(Vec3.ZERO);
+	}
+
 	// ---- thrown ------------------------------------------------------------------------------
 
 	/** Something of an ability's in the air. It meets others as bullets do: where the caster saw them. */

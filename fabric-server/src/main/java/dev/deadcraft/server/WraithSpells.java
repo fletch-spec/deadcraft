@@ -258,7 +258,13 @@ final class WraithSpells {
 				// Over the ground there, and onto it.
 				var over = Spells.reach(by.level(), Spells.middle(e), way, skill.n(f, Telekinesis.TOSS) / B);
 				var down = Spells.reach(by.level(), over, new Vec3(0, -1, 0), 8);
-				Spells.every(player, 0.05, Telekinesis.SLAM - 0.05, () -> Spells.carry(e, down, Vec3.ZERO));
+				// Evenly, and there a little early: still flying when she lets go, they'd slide on for blocks.
+				var from = e.position();
+				double thrown = HeroMoves.now(), takes = Telekinesis.SLAM - 0.1;
+				Spells.every(player, 0.05, Telekinesis.SLAM - 0.05, () -> {
+					double t = (HeroMoves.now() - thrown) / takes;
+					Spells.carry(e, from.lerp(down, Math.min(1, t)), t < 1 ? down.subtract(from).scale(1 / takes) : Vec3.ZERO);
+				});
 				Spells.after(player, Telekinesis.SLAM, () -> slam(by, skill, e, hit));
 			}
 		}
@@ -266,6 +272,7 @@ final class WraithSpells {
 		private static void slam(Caster by, Telekinesis skill, LivingEntity e, HashSet<LivingEntity> hit) {
 			var f = by.fighter();
 			var at = Spells.middle(e);
+			Spells.halt(e);
 			Spells.take(e, Effect.LIFTED);
 			Spells.show("wraith_slam", by.player(), e.position(), Telekinesis.SLAM_RADIUS / B, 1);
 			var near = new ArrayList<>(Spells.around(by.player(), at, Telekinesis.SLAM_RADIUS / B, true));

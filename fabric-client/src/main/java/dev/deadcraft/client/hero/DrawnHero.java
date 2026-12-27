@@ -25,8 +25,8 @@ final class DrawnHero implements AutoCloseable {
 	private static final float IDLE_TURN_START = 55f, STEP_LEAD = 10f, STEP_S = 0.3f;
 	/** In weapon stance the feet follow sooner, so the body stays square to where she aims (a guess, tune by eye). */
 	private static final float COMBAT_TURN_START = 30f;
-	/** A joint this far from the pelvis is a broken pose (the body itself spans about 1.5 m). */
-	private static final double SPIKE_METRES = 2.0;
+	/** A joint this far from the pelvis is a broken pose (the body itself spans about 1.5 m; Abrams' arm and the book's chain, held up, 2.35). */
+	private static final double SPIKE_METRES = 2.6;
 
 	final HeroAssets assets;
 	final HeroAnimator animator;
