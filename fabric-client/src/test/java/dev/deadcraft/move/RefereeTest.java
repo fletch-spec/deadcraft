@@ -167,6 +167,23 @@ class RefereeTest {
 		assertEquals(2, g.theirs.order());
 	}
 
+	/** A frog, and four more, and then a fall: each reaches the player as something the server did, and none of their steps is wrong. */
+	@Test
+	void fasterFromTheServerPutsNobodyBack() {
+		for (String hero : List.of("atlas", "haze", "unicorn")) {
+			var g = new Game(hero);
+			g.play(3, 1, null);
+			for (int n = 1; n <= 6; n++) {
+				g.theirs.fighter.boost(dev.deadcraft.fight.Boost.SPEED, n == 6 ? 0 : 0.05 * n);
+				g.theirs.changed();
+				g.play(5, n, null);
+				assertEquals(n == 6 ? 0 : 0.05 * n, g.mine.fighter.boost(dev.deadcraft.fight.Boost.SPEED), 1e-9, hero);
+				assertEquals(n, g.theirs.order(), hero);
+				assertEquals(0, g.theirs.wrong(), hero + " after " + n);
+			}
+		}
+	}
+
 	@Test
 	void heldPlayersOnlyLook() {
 		var g = new Game("haze");

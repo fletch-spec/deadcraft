@@ -77,6 +77,11 @@ final class BackGameTest {
 			Carried.give(b, item("chonky", false));
 			check(Carried.of(b).size() == Carried.MOST && Carried.of(b).contains(item("chonky", false)) && !Carried.of(b).contains(item("clip_size", false)), "with full hands it's for the worst of them: " + Carried.of(b));
 			had = Carried.of(b).size();
+			// Three frogs, and something that lasts.
+			Lasting.set(b, Animals.Kind.FROG.key(), Animals.Kind.FROG.boost, 0.15, true);
+			Lasting.set(b, "boss:warden", Animals.Kind.FROG.boost, 0.02, false);
+			Carried.count(b);
+			check(Math.abs(HeroMoves.fighter(b).boost(Animals.Kind.FROG.boost) - 0.17) < 1e-9 && Animals.frogs(b) == 3, "faster: " + HeroMoves.fighter(b).boost(Animals.Kind.FROG.boost));
 			check(hurt(9000) > 0, "down");
 			check(b.gameMode() == GameType.SPECTATOR && !runner.match().isAlive(b.getUUID()) && runner.match().alive().size() == 2, "watching, but still in the match");
 			check(Combat.souls(b) == 850, "some souls lost: " + Combat.souls(b));
@@ -87,6 +92,8 @@ final class BackGameTest {
 			check(b.gameMode() == GameType.ADVENTURE && runner.match().isAlive(b.getUUID()), "back");
 			check(Combat.health(b) == Combat.most(b) && Combat.most(b) > 1200, "with all their health: " + Combat.health(b) + " of " + Combat.most(b));
 			check(Carried.of(b).size() == had && Combat.souls(b) == 850, "their items and the rest of their souls");
+			Carried.count(b);
+			check(Math.abs(HeroMoves.fighter(b).boost(Animals.Kind.FROG.boost) - 0.02) < 1e-9 && Animals.frogs(b) == 0, "what an animal gave is gone with the fall, and only that: " + HeroMoves.fighter(b).boost(Animals.Kind.FROG.boost));
 			// Out and back in again heals nobody.
 			b.hurtServer(b.level(), b.level().damageSources().generic(), 1);
 			b.setHealth(b.getMaxHealth() * 0.4f);

@@ -19,7 +19,9 @@ import java.util.function.Predicate;
 
 /** Where in the finished {@link City} the small things go: statues and machines, crates, what's to pick up. Only where someone can get to from a start. */
 final class CityFinds {
-	private static final int CHESTS = 60, CRATES = 250, PICKUPS = 16;
+	private static final int CHESTS = 60, CRATES = 250, PICKUPS = 16, FROGS = 24;
+	/** Frogs keep to the water's edge: that near to somewhere dry, blocks. */
+	private static final int EDGE = 3;
 	/** How far up someone surely gets in one go. */
 	private static final int CLIMB = 3;
 
@@ -58,6 +60,11 @@ final class CityFinds {
 		for (var p : spread(CRATES, 24, all, p -> flat(p, 0) && !busy(p, 3) && beside(p))) places.add(new Layout.Place("crate", p, 0, Map.of()));
 	}
 
+	/** Where frogs may come: spread over all the water there is. */
+	void frogs() {
+		for (var p : spread(FROGS, 60, List.of(), waters(), p -> !busy(p, 4))) places.add(new Layout.Place("frog", p, 0, Map.of()));
+	}
+
 	private void put(Pos p) {
 		b.set(p.x(), p.y(), p.z(), "chest[facing=south]");
 	}
@@ -69,6 +76,10 @@ final class CityFinds {
 
 	/** That many, as far apart as that many can be. */
 	private List<Pos> spread(int n, double apart, List<Pos> others, Predicate<Pos> good) {
+		return spread(n, apart, others, spots, good);
+	}
+
+	private static List<Pos> spread(int n, double apart, List<Pos> others, List<Pos> spots, Predicate<Pos> good) {
 		var fit = spots.stream().filter(good).toList();
 		for (; apart > 3; apart *= 0.93) {
 			var taken = new ArrayList<>(others);
@@ -82,6 +93,25 @@ final class CityFinds {
 			if (found.size() >= n) return found;
 		}
 		throw new IllegalStateException("no room for " + n);
+	}
+
+	/** On any water, at its edge: the canal, the harbour and the park's pond. */
+	private List<Pos> waters() {
+		var found = new ArrayList<Pos>();
+		for (int y : new int[] {City.WATER + 1, -1}) for (int x = -HALF + 6; x < HALF - 6; x++) for (int z = -HALF + 6; z < HALF - 6; z++) {
+			if (!City.SEA.equals(b.get(x, y - 1, z)) || !b.air(x, y, z) || !b.air(x, y + 1, z) || !b.air(x, y + 2, z)) continue;
+			boolean edge = false;
+			for (int[] s : SIDES) for (int far = 1; far <= EDGE; far++) edge |= dry(x + s[0] * far, y, z + s[1] * far);
+			if (edge) found.add(new Pos(x, y, z));
+		}
+		Collections.shuffle(found, new Random(78));
+		return found;
+	}
+
+	/** Whether there's ground beside water: as high as it, or a step up. */
+	private boolean dry(int x, int y, int z) {
+		for (int h = 0; h <= 1; h++) if (stands(x, y + h, z) && !City.SEA.equals(b.get(x, y + h - 1, z))) return true;
+		return false;
 	}
 
 	/** Near something else that needs the room. */

@@ -284,6 +284,9 @@ final class CreaturesGameTest {
 	void fights(GameTestSequence play) {
 		start(play);
 		match(play, Hero.HAZE, Hero.WRAITH, Hero.SEVEN);
+		animals(play);
+		over(play, "animals");
+		match(play, Hero.HAZE, Hero.WRAITH, Hero.SEVEN);
 		crates(play);
 		urn(play);
 		over(play, "the rules");
@@ -415,7 +418,7 @@ final class CreaturesGameTest {
 		play.thenExecute(() -> {
 			for (int i = 0; i < 3; i++) fresh(i, 12);
 			var level = server.overworld();
-			for (var kind : List.of("camp", "boss")) for (var place : arena.layout().places(kind)) {
+			for (var kind : List.of("camp", "boss", "animal", "frog")) for (var place : arena.layout().places(kind)) {
 				var c = arena.at(place.at());
 				int r = kind.equals("boss") ? (int) place.number("half", 16) + 4 : 16;
 				level.getChunk(c);
@@ -456,6 +459,34 @@ final class CreaturesGameTest {
 			}
 			return !busy;
 		});
+		// The sheep, the cow and the pig, and a frog in every water there is: each has room to run, and stays where it belongs.
+		int beasts = 3 + new dev.deadcraft.server.match.City().layout().places("frog").size();
+		var home = new Vec3[1];
+		var animal = new Animals.Seen[1];
+		double[] ran = new double[1];
+		play.thenExecute(() -> {
+			for (var p : pilots) p.still();
+			for (var place : arena.layout().places("frog")) life().animals().frog(place);
+		});
+		for (int k = 0; k < beasts; k++) {
+			int which = Animals.FROGS + k;
+			play.thenExecute(() -> {
+				home[0] = life().animals().seen(which).at();
+				ran[0] = 0;
+				Combat.heal(p(0), 1e6);
+				stand(p(0), home[0]);
+			});
+			until(play, 200, "an animal is there", () -> (animal[0] = life().animals().seen(which)).body() != null);
+			play.thenExecute(() -> Combat.damage(animal[0].body(), new Combat.Blow(p(0), 1, Combat.Kind.BULLET, false, home[0], p(0).position())));
+			until(play, 140, "it runs", () -> {
+				var b = animal[0].body();
+				ran[0] = Math.max(ran[0], b.position().distanceTo(home[0]));
+				if (b.getY() < home[0].y - 2 || b.isUnderWater()) wrong("a " + animal[0].kind() + " has fallen: " + b.position() + " from " + home[0]);
+				return ran[0] > 2.5;
+			});
+			play.thenExecute(() -> kill(p(0), animal[0].body())).thenIdle(2);
+		}
+		play.thenExecute(() -> log("creatures: {} animals ran", beasts));
 		var bosses = new java.util.ArrayList<Bosses.Boss>();
 		play.thenExecute(() -> {
 			log("creatures: {} camps beaten in the city by minute {}", camps, life().now / MapLife.minutes(1));
@@ -832,6 +863,109 @@ final class CreaturesGameTest {
 			for (var kind : Pickups.Kind.values()) check(!HeroMoves.fighter(p(0)).has(kind.effect), "over: " + kind);
 		});
 		until(play, Pickups.BACK, "they come back", () -> java.util.Arrays.stream(Pickups.Kind.values()).allMatch(k -> life().pickups().lying(k) != null));
+	}
+
+	/** That animal, if it's there now. */
+	private Animals.Seen animal(Animals.Kind kind) {
+		return life().animals().all().stream().filter(a -> a.kind() == kind).findFirst().orElse(null);
+	}
+
+	private long frogs() {
+		return life().animals().all().stream().filter(a -> a.kind() == Animals.Kind.FROG).count();
+	}
+
+	private double boost(int i, Animals.Kind kind) {
+		return HeroMoves.fighter(p(i)).boost(kind.boost);
+	}
+
+	private void kill(ServerPlayer by, LivingEntity what) {
+		Combat.damage(what, new Combat.Blow(by, 9999, Combat.Kind.BULLET, false, what.position(), by.position()));
+	}
+
+	private void animals(GameTestSequence play) {
+		var gone = new int[1];
+		var was = new Vec3[1];
+		double[] most = new double[1], ran = new double[1];
+		play.thenExecute(() -> {
+			for (int i = 0; i < 2; i++) fresh(i, 2);
+			aside();
+			check(frogs() == 0 && life().now < Animals.FIRST, "no frogs in the first minute");
+			check(life().animals().all().size() == 3, "but a sheep, a cow and a pig: " + life().animals().all());
+		});
+		for (var kind : new Animals.Kind[] {Animals.Kind.SHEEP, Animals.Kind.COW, Animals.Kind.PIG}) {
+			play.thenExecute(() -> {
+				fresh(0, 2);
+				stand(p(0), animal(kind).at().add(8, 0, 0));
+			});
+			until(play, 40, "it's there: " + kind, () -> animal(kind).body() != null);
+			play.thenExecute(() -> {
+				var body = animal(kind).body();
+				gone[0] = souls(0);
+				most[0] = Combat.most(p(0));
+				was[0] = body.position();
+				ran[0] = 0;
+				// Whoever deals the last blow has it.
+				Combat.damage(body, new Combat.Blow(p(1), 20, Combat.Kind.BULLET, false, body.position(), p(0).position()));
+				pilots.get(0).foe = body;
+			});
+			until(play, 400, "shot by someone of level 2: " + kind, () -> {
+				var seen = animal(kind);
+				if (seen != null) ran[0] = Math.max(ran[0], seen.at().distanceTo(was[0]));
+				return seen == null;
+			});
+			play.thenExecute(() -> {
+				log("creatures: a {} takes a Haze of level 2 {} s, {} of {} shots", kind, String.format("%.1f", (ticks - began) / 20.0), pilots.get(0).hits, HeroMoves.fighter(p(0)).shots);
+				check(ticks - began > 20, "not in a blink: " + (ticks - began));
+				check(ran[0] > 2, "it runs: " + ran[0]);
+				pilots.get(0).still();
+				// Out of any camp's sight.
+				stand(p(0), at(0, 0, 20));
+			}).thenIdle(2).thenExecute(() -> {
+				check(Math.abs(boost(0, kind) - kind.amount) < 1e-9 && boost(1, kind) == 0, kind + " makes whoever killed it stronger, and nobody else: " + boost(0, kind) + ", " + boost(1, kind));
+				if (kind == Animals.Kind.COW) check(Math.abs(Combat.most(p(0)) - most[0] - 120) < 0.01, "120 more health: " + Combat.most(p(0)) + " after " + most[0]);
+				check(souls(0) == gone[0], "but gives no souls");
+				gone[0] = life().now;
+			}).thenIdle(Animals.BACK - 20).thenExecute(() -> check(animal(kind) == null, "not back yet: " + kind)).thenIdle(35).thenExecute(() -> check(animal(kind) != null && animal(kind).body() != null, "back after a minute: " + kind))
+				.thenExecute(() -> kill(p(0), animal(kind).body())).thenIdle(3).thenExecute(() -> check(Math.abs(boost(0, kind) - kind.amount) < 1e-9, "another adds nothing: " + boost(0, kind)));
+		}
+		play.thenExecute(() -> check(life().now > Animals.FIRST_BY, "three minutes: " + life().now));
+		until(play, 100, "three frogs by now", () -> frogs() == Animals.FROGS);
+		play.thenExecute(() -> {
+			var all = life().animals().all().stream().filter(a -> a.kind() == Animals.Kind.FROG).toList();
+			for (var a : all) for (var b : all) check(a == b || a.at().distanceTo(b.at()) > 20, "each somewhere else: " + a + " " + b);
+			fresh(0, 2);
+		});
+		for (int i = 1; i <= Animals.MOST + 1; i++) {
+			int n = i;
+			until(play, 2200, "a frog", () -> animal(Animals.Kind.FROG) != null);
+			play.thenExecute(() -> {
+				was[0] = animal(Animals.Kind.FROG).at();
+				gone[0] = animal(Animals.Kind.FROG).which();
+				stand(p(0), was[0].add(was[0].x > ORIGIN.getX() ? -7 : 7, 0, 0));
+			});
+			until(play, 40, "it's in the world", () -> life().animals().seen(gone[0]).body() != null);
+			play.thenExecute(() -> {
+				if (n == 1) pilots.get(0).foe = life().animals().seen(gone[0]).body();
+				else kill(p(0), life().animals().seen(gone[0]).body());
+			});
+			until(play, 400, "a frog falls", () -> life().animals().seen(gone[0]) == null);
+			play.thenExecute(() -> {
+				if (n == 1) log("creatures: a frog takes a Haze of level 2 {} s, {} hits", String.format("%.1f", (ticks - began) / 20.0), pilots.get(0).hits);
+				pilots.get(0).still();
+				Combat.heal(p(0), 1e6);
+				stand(p(0), at(0, 0, 20));
+			}).thenIdle(25).thenExecute(() -> {
+				double fast = 0.05 * Math.min(n, Animals.MOST);
+				check(Math.abs(boost(0, Animals.Kind.FROG) - fast) < 1e-9 && Math.abs(HeroMoves.move(p(0)).pace - 1 - fast) < 1e-6, n + " frogs: " + boost(0, Animals.Kind.FROG) + ", pace " + HeroMoves.move(p(0)).pace);
+				check(frogs() <= Animals.FROGS, "never more than three: " + frogs());
+			});
+		}
+		play.thenExecute(() -> {
+			for (var kind : new Animals.Kind[] {Animals.Kind.SHEEP, Animals.Kind.COW, Animals.Kind.PIG}) Lasting.set(p(0), kind.key(), kind.boost, kind.amount, true);
+		}).thenIdle(2).thenExecute(() -> {
+			Combat.damage(p(0), new Combat.Blow(p(1), 9999, Combat.Kind.BULLET, false, Vec3.ZERO, Vec3.ZERO));
+			for (var kind : Animals.Kind.values()) check(!Lasting.has(p(0), kind.key()), "gone with a fall: " + kind);
+		}).thenIdle(2);
 	}
 
 	private Payloads.Mark mark(String kind) {

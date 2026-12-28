@@ -24,6 +24,12 @@ final class Lasting {
 		return all.getOrDefault(player.getUUID(), Map.of()).containsKey(for_);
 	}
 
+	/** How much of it they have from that; 0 if nothing. */
+	static double amount(ServerPlayer player, String for_) {
+		var one = all.getOrDefault(player.getUUID(), Map.of()).get(for_);
+		return one == null ? 0 : one.amount;
+	}
+
 	static double sum(ServerPlayer player, Boost what) {
 		double sum = 0;
 		for (var one : all.getOrDefault(player.getUUID(), Map.of()).values()) if (one.what == what) sum += one.amount;
