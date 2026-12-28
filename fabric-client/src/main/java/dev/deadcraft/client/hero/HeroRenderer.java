@@ -143,9 +143,12 @@ public final class HeroRenderer {
 	}
 
 	/** Instead of the player model: pose at the entity's feet, facing its body yaw. */
-	public static void submit(LivingEntityRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
+	public static void submit(net.minecraft.client.renderer.entity.state.AvatarRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
 		long pose = drawn.poseNanos, draw = drawn.drawNanos;
+		poseStack.pushPose();
+		PlayerHeroes.stand(state, poseStack);
 		drawn.submit(state, state.bodyRot, false, poseStack, collector);
+		poseStack.popPose();
 		drawn.drawNanos += HeroGpu.takeDrawNanos();
 		hudPoseNanos += drawn.poseNanos - pose;
 		hudDrawNanos += drawn.drawNanos - draw;

@@ -20,7 +20,7 @@ import net.minecraft.resources.Identifier;
  */
 public final class Payloads {
 	/** Goes up whenever a message changes: both sides must have the same. */
-	public static final int VERSION = 5;
+	public static final int VERSION = 6;
 	private static final int MAX_PLAYERS = 200, MAX_NAME = 32, MAX_PROPS = 1000, MAX_TEXT = 200;
 	/** Machines and statues with ids from here on are in the lobby, to try. */
 	public static final int PRACTICE = 1000;
@@ -45,6 +45,7 @@ public final class Payloads {
 		PayloadTypeRegistry.clientboundPlay().register(Show.TYPE, Show.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Gone.TYPE, Gone.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Marks.TYPE, Marks.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Table.TYPE, Table.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Ground.TYPE, Ground.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Fog.TYPE, Fog.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Heroes.TYPE, Heroes.CODEC);
@@ -323,6 +324,31 @@ public final class Payloads {
 
 		@Override
 		public Type<Marks> type() {
+			return TYPE;
+		}
+	}
+
+	/** One player in the {@link Table}. {@code back}: 0 for in the match, seconds until they're back in it, {@link #OUT} or {@link #READY} (in the lobby) or {@link #WAITS} (there, and not ready). */
+	public record Row(String name, String hero, int level, int souls, int kills, int falls, int back) {
+		public static final int OUT = -1, READY = -2, WAITS = -3;
+	}
+
+	/** Server to client: how everyone is doing, the best first; whenever it changes, at most once a second. */
+	public record Table(List<Row> rows) implements CustomPacketPayload {
+		public static final Type<Table> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "table"));
+		private static final int MOST = 12;
+		static final StreamCodec<RegistryFriendlyByteBuf, Table> CODEC = CustomPacketPayload.codec((t, buf) -> {
+			buf.writeVarInt(Math.min(MOST, t.rows.size()));
+			t.rows.stream().limit(MOST).forEach(r -> buf.writeUtf(r.name, MAX_NAME).writeUtf(r.hero, MAX_NAME).writeVarInt(r.level).writeVarInt(r.souls).writeVarInt(r.kills).writeVarInt(r.falls).writeVarInt(r.back));
+		}, buf -> {
+			var rows = new ArrayList<Row>();
+			int n = Math.min(MOST, buf.readVarInt());
+			for (int i = 0; i < n; i++) rows.add(new Row(buf.readUtf(MAX_NAME), buf.readUtf(MAX_NAME), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()));
+			return new Table(List.copyOf(rows));
+		});
+
+		@Override
+		public Type<Table> type() {
 			return TYPE;
 		}
 	}

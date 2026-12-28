@@ -1,5 +1,6 @@
 package dev.deadcraft.server;
 
+import dev.deadcraft.net.Payloads;
 import dev.deadcraft.server.match.Hero;
 import dev.deadcraft.server.match.Loot;
 import dev.deadcraft.server.match.Match;
@@ -88,6 +89,7 @@ public final class MatchRunner {
 	/** In the match that's on, or was last. */
 	private final Map<UUID, Integer> kills = new HashMap<>();
 	private String lastWinner;
+	private Payloads.Table table = new Payloads.Table(List.of());
 	private final ServerBossEvent bar = new ServerBossEvent(UUID.randomUUID(), Component.empty(), BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.PROGRESS);
 
 	MatchRunner(MinecraftServer server, ArenaWorld arena, Match.Rules rules) {
@@ -128,6 +130,7 @@ public final class MatchRunner {
 	void listening(ServerPlayer player) {
 		props.tell(player, server.getTickCount());
 		sendGround(player);
+		HeroNews.send(player, table);
 	}
 
 	/** The small map, as soon as it's drawn. */
@@ -565,6 +568,7 @@ public final class MatchRunner {
 			return e.getValue() > STOOD;
 		});
 		if (now % 5 == 0) showBar();
+		if (now % Match.SECOND == 0) tellTable(online);
 		if (now % 10 == 0 && match.phase() == Phase.RUNNING) {
 			var border = arena.level().getWorldBorder();
 			for (ServerPlayer player : online) {
@@ -722,6 +726,24 @@ public final class MatchRunner {
 		var rules = match.rules();
 		float span = !match.shrinking() ? rules.shrinkStart() : !match.closed() ? rules.shrinkEnd() - rules.shrinkStart() : match.going() ? rules.goneEnd() - rules.goneStart() : Math.max(1, rules.goneStart() - rules.shrinkEnd());
 		bar.setProgress(Math.clamp(left * Match.SECOND / span, 0f, 1f));
+	}
+
+	/** Who's how far, for the screen on Tab: those still in it first, by souls. */
+	private void tellTable(List<ServerPlayer> online) {
+		var rows = new ArrayList<Payloads.Row>();
+		boolean lobby = match.phase() == Phase.LOBBY;
+		for (var p : online) {
+			var id = p.getUUID();
+			if (!lobby && !names.containsKey(id)) continue;
+			int back = lobby ? isReady(p) ? Payloads.Row.READY : Payloads.Row.WAITS : !match.alive().contains(id) ? Payloads.Row.OUT : (match.backIn(id) + Match.SECOND - 1) / Match.SECOND;
+			boolean out = back == Payloads.Row.OUT;
+			rows.add(new Payloads.Row(p.getScoreboardName(), give(p).displayName, out ? 0 : Combat.level(p), out ? 0 : Combat.souls(p), kills(id), lobby ? 0 : match.falls(id) + (out ? 1 : 0), back));
+		}
+		rows.sort(java.util.Comparator.comparing((Payloads.Row r) -> r.back() == Payloads.Row.OUT).thenComparing(r -> -r.souls()));
+		var now = new Payloads.Table(List.copyOf(rows));
+		if (now.equals(table)) return;
+		table = now;
+		for (var p : online) HeroNews.send(p, now);
 	}
 
 	/** Ticks since "Go!"; -1 with no match running. */

@@ -149,17 +149,17 @@ class HeroRealPackTest {
 			assumeTrue(Files.exists(file), "no exported " + hero + " on this machine");
 			HeroModel m = HeroModel.load(file);
 			HeroCpu cpu = new HeroCpu(m);
-			for (String how : new String[] {"run", "slide", "crouch"}) {
+			for (String how : new String[] {"stand", "run", "slide", "crouch", "creep"}) {
 				var anim = new HeroAnimator(m, HeroData.load(HeroRenderer.heroFile(hero + ".json"), hero));
 				double lowest = 0;
 				for (int i = 0; i < 160; i++) {
 					boolean now = i >= 40;
-					anim.update(new HeroAnimator.Input(now ? 5 : 0, 0, 0, true, now && how.equals("crouch") ? 55 : 86, now && !how.equals("run") ? 64 : 112, HeroAnimator.Wall.NONE), 1 / 60f);
+					anim.update(new HeroAnimator.Input(!now || how.equals("stand") || how.equals("crouch") ? 0 : how.equals("creep") ? 2.5 : 5, 0, 0, true, now && how.startsWith("cr") ? 55 : 86, now && !how.equals("run") && !how.equals("stand") ? 64 : 112, HeroAnimator.Wall.NONE), 1 / 60f);
 					if (i % 4 != 0) continue;
 					cpu.skin(anim.lastSkin());
 					for (int v = 0; v < m.vertexCount(); v++) lowest = Math.min(lowest, cpu.skinned[v * 3 + 1]);
 				}
-				assertTrue(lowest > -0.04, hero + " in a " + how + " goes " + -lowest + " m into the ground");
+				assertTrue(lowest > -0.015, hero + " in a " + how + " goes " + -lowest + " m into the ground");
 			}
 		}
 	}

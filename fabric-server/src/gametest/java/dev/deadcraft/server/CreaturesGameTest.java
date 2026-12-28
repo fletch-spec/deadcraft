@@ -708,22 +708,29 @@ final class CreaturesGameTest {
 		play.thenExecute(() -> {
 			fresh(0, 3);
 			fresh(1, 3);
-			stand(p(0), at(0, 0, -23));
+			stand(p(0), at(0, 0, -36 + Camps.NOTICES + 3));
 			stand(p(1), at(0, 0, 40));
 		});
 		play.thenIdle(30).thenExecute(() -> {
 			var camp = life().camps().bodies(0);
 			check(camp.size() == 3, "three in a weak camp: " + camp.size());
-			check(Combat.health(p(0)) == Combat.most(p(0)), "they leave someone outside alone");
+			check(Combat.health(p(0)) == Combat.most(p(0)), "they leave someone further off alone");
 			for (var b : camp) check(b.position().distanceTo(life().camps().middle(0)) < 3, "and wait at their place");
+			stand(p(0), at(0, 0, -36 + Camps.NOTICES - 3));
+		});
+		until(play, 80, "they notice whoever they see from afar, and go for them", () -> life().camps().bodies(0).stream().anyMatch(b -> b.position().distanceTo(life().camps().middle(0)) > 6));
+		play.thenExecute(() -> had[0] = ticks);
+		until(play, Camps.GIVES_UP + 60, "give up when nobody is hurt for a while", () -> life().camps().bodies(0).stream().allMatch(b -> b.position().distanceTo(life().camps().middle(0)) < 3.5));
+		play.thenExecute(() -> check(ticks - had[0] > Camps.GIVES_UP / 2, "but not at once: " + (ticks - had[0]))).thenIdle(60).thenExecute(() -> {
+			check(life().camps().bodies(0).stream().allMatch(b -> b.position().distanceTo(life().camps().middle(0)) < 3.5), "and leave that one alone for a while");
 			stand(p(0), at(0, 0, -30));
 		});
-		until(play, 80, "they go for whoever comes near", () -> pilots.get(0).lost > 0);
+		until(play, 80, "unless they come into their place", () -> pilots.get(0).lost > 0);
 		play.thenExecute(() -> {
 			life().camps().bodies(0).forEach(b -> b.setHealth(5));
-			stand(p(0), at(0, 0, -20));
+			stand(p(0), at(0, 0, 10));
 		});
-		until(play, 200, "and go back and heal when they run", () -> life().camps().bodies(0).stream().allMatch(b -> b.getHealth() == b.getMaxHealth() && b.position().distanceTo(life().camps().middle(0)) < 3.5));
+		until(play, Camps.GIVES_UP + 140, "and go back and heal when they run", () -> life().camps().bodies(0).stream().allMatch(b -> b.getHealth() == b.getMaxHealth() && b.position().distanceTo(life().camps().middle(0)) < 3.5));
 		// An invisible one isn't seen from afar.
 		play.thenExecute(() -> {
 			Combat.effect(p(0), Effect.INVISIBLE, 1, 30);
@@ -767,6 +774,8 @@ final class CreaturesGameTest {
 		play.thenExecute(() -> {
 			fresh(0, 1);
 			stand(p(0), at(-10, 0, 8));
+			// Further from any camp than they notice.
+			for (int i = 1; i < pilots.size(); i++) stand(p(i), at(4 * i, 0, 34));
 		});
 		until(play, 40, "six crates", () -> life().crates().standing().size() == 6);
 		play.thenExecute(() -> {

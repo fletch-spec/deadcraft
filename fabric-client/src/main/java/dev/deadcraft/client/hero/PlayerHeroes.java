@@ -93,6 +93,11 @@ public final class PlayerHeroes {
 		});
 	}
 
+	/** Takes back how much lower Minecraft puts a crouching player, or the hero's feet would be in the ground. */
+	static void stand(AvatarRenderState state, PoseStack poseStack) {
+		if (state.isCrouching) poseStack.translate(0, CROUCH_DROP * state.scale, 0);
+	}
+
 	/** Draws this player as their hero; false if they have none, and Minecraft should draw them. */
 	public static boolean submit(AvatarRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
 		if (heroes.isEmpty() || state.isSpectator || state.isInvisible) return false;
@@ -126,7 +131,7 @@ public final class PlayerHeroes {
 		if (d.motion.punched) d.hero.animator.ability("melee", in, Double.NaN);
 
 		poseStack.pushPose();
-		if (state.isCrouching) poseStack.translate(0, CROUCH_DROP * state.scale, 0);
+		stand(state, poseStack);
 		d.hero.submit(state, yaw, state.hasRedOverlay, poseStack, collector);
 		poseStack.popPose();
 		if (state.nameTagAttachment != null) {

@@ -18,7 +18,11 @@ import net.minecraft.world.phys.Vec3;
 /** A hero's screen: health, level and souls where Minecraft has hearts and experience; ammunition and abilities; what hits and what hurts. */
 final class FightHud {
 	private static final int BACK = 0xA0101318, WHITE = 0xFFFFFFFF, DIM = 0xFF8A9099, HEALTH = 0xFF58D68A, HURT = 0xFFE8503A, LOST = 0xFFFFFFFF, SOULS = 0xFF7FE8D8, HEAD = 0xFFFFC23C, FOE = 0xFFE05A4A, BARRIER = 0xFFE8F4FF;
-	private static final int WIDE = 182, HIGH = 9, SLOT = 18;
+	private static final int WIDE = 182, HIGH = 9, SLOT = 20, BETWEEN = 4;
+	/** From the bottom of the screen: the abilities' lower edge, over the level and their keys; and how far Minecraft's messages go up to stand over them. */
+	private static final int ABILITIES = 55, OVER = 31;
+	/** The ammunition under the crosshair, from Deadlock's own layout files: this far down at 1080 lines, which is just outside the stamina ring. */
+	private static final double AMMO = 80 / 1080.0;
 	/** What the bar still shows of what was just lost, as a share, and when it was last drawn. */
 	private static double trail = 1, drawnAt;
 
@@ -29,13 +33,20 @@ final class FightHud {
 			HudElementRegistry.replaceElement(id, old -> (g, delta) -> {
 				if (!on()) old.extractRenderState(g, delta);
 			});
-		// The level stands where the newest line of chat would.
+		// The abilities stand where the newest lines of chat would.
 		HudElementRegistry.replaceElement(VanillaHudElements.CHAT, old -> (g, delta) -> {
 			g.pose().pushMatrix();
-			if (on()) g.pose().translate(0, -12);
+			if (on()) g.pose().translate(0, -OVER - 14);
 			old.extractRenderState(g, delta);
 			g.pose().popMatrix();
 		});
+		for (var id : new Identifier[] {VanillaHudElements.OVERLAY_MESSAGE, VanillaHudElements.HELD_ITEM_TOOLTIP})
+			HudElementRegistry.replaceElement(id, old -> (g, delta) -> {
+				g.pose().pushMatrix();
+				if (on()) g.pose().translate(0, -OVER);
+				old.extractRenderState(g, delta);
+				g.pose().popMatrix();
+			});
 		HudElementRegistry.attachElementBefore(VanillaHudElements.HOTBAR, Identifier.fromNamespaceAndPath("deadcraft", "fight"), (g, delta) -> draw(g));
 	}
 
@@ -83,31 +94,37 @@ final class FightHud {
 		if (to > 0) g.fill(x, y, x + to, y + high, colour);
 	}
 
-	/** The gun, melee's and the parry's keys, and the four abilities, right of the hotbar. */
+	/** The four abilities in the middle over the health, melee's and the parry's keys beside them, and the ammunition under the crosshair. All from the middle: a wide screen's corners are far away. */
 	private static void hands(GuiGraphicsExtractor g, Minecraft mc, Fighter f) {
-		int right = g.guiWidth() - 6, bottom = g.guiHeight() - 12;
-		for (int i = 3; i >= 0; i--) {
-			int x = right - (4 - i) * (SLOT + 3) + 3, y = bottom - SLOT;
+		int mid = g.guiWidth() / 2, y = g.guiHeight() - ABILITIES - SLOT;
+		for (int i = 0; i < 4; i++) {
+			int x = mid + (i - 2) * (SLOT + BETWEEN) + BETWEEN / 2;
 			if (f.skills[i] != null) ability(g, mc, f, i, x, y);
 			else g.fill(x, y, x + SLOT, y + SLOT, BACK);
 		}
-		int y = bottom - SLOT - 28;
 		double parry = f.parryIn();
-		String keys = FightKeys.melee() + " melee   " + FightKeys.parry() + (parry > 0 ? String.format(" parry %.0f", Math.ceil(parry)) : " parry");
-		g.text(mc.font, keys, right - mc.font.width(keys), y, parry > 0 ? DIM : WHITE, true);
+		int beside = mid + 2 * (SLOT + BETWEEN) + 3;
+		left(g, mc, FightKeys.melee() + " melee", beside, y + 4, WHITE);
+		left(g, mc, FightKeys.parry() + (parry > 0 ? String.format(" parry %.0f", Math.ceil(parry)) : " parry"), beside, y + 12, parry > 0 ? DIM : WHITE);
 		double reload = f.reload();
 		String ammo = f.ammo() + " / " + f.magazine();
 		int colour = f.ammo() == 0 ? HURT : FightKeys.gun() ? WHITE : DIM;
-		g.pose().pushMatrix();
-		g.pose().translate(right - mc.font.width(ammo) * 1.5f, y - 16);
-		g.pose().scale(1.5f, 1.5f);
-		g.text(mc.font, ammo, 0, 0, colour, true);
-		g.pose().popMatrix();
+		int under = ammoAt(g.guiHeight());
+		g.text(mc.font, ammo, mid - mc.font.width(ammo) / 2, under, colour, true);
 		if (reload >= 0) {
-			int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2 + 14;
+			int cx = mid, cy = under + 11;
 			g.fill(cx - 16, cy - 1, cx + 16, cy + 3, BACK);
 			g.fill(cx - 15, cy, cx - 15 + (int) Math.round(30 * reload), cy + 2, WHITE);
 		}
+	}
+
+	/** Where the ammunition begins, on a screen that high. */
+	static int ammoAt(int high) {
+		return high / 2 + (int) Math.round(high * AMMO);
+	}
+
+	private static void left(GuiGraphicsExtractor g, Minecraft mc, String text, int x, int y, int colour) {
+		small(g, mc, text, x + mc.font.width(text) * 0.3f, y, colour);
 	}
 
 	/** One of the four: its picture, what's left until it can be used again, its upgrades, its key; or the level it needs. */
@@ -133,7 +150,7 @@ final class FightHud {
 			double in = f.castIn(i), all = f.castAgain(i);
 			g.fill(x, y, x + SLOT, y + (int) Math.round(SLOT * Math.min(1, in / Math.max(all, 0.01))), 0xA0000000);
 			String text = skill.waits(f) != null ? skill.waits(f) : in < 1 ? String.format("%.1f", in) : String.valueOf((int) Math.ceil(in));
-			g.text(mc.font, text, x + SLOT / 2 - mc.font.width(text) / 2, y + 5, WHITE, true);
+			g.text(mc.font, text, x + SLOT / 2 - mc.font.width(text) / 2, y + (SLOT - 8) / 2, WHITE, true);
 		}
 		if (f.charges(i) > 1) small(g, mc, String.valueOf(f.chargesLeft(i)), x + SLOT - 3, y + 1, SOULS);
 		for (int n = 0; n < 3; n++) g.fill(x + 3 + n * 5, y + SLOT - 2, x + 6 + n * 5, y + SLOT, n < tier ? 0xFFFFD27A : 0x80404850);
@@ -153,7 +170,7 @@ final class FightHud {
 		Map.entry(Effect.ABILITY_WEAK, "Abilities hurt more"), Map.entry(Effect.EVASION, "Evading"), Map.entry(Effect.UNSTOPPABLE, "Unstoppable"), Map.entry(Effect.LIFESTEAL, "Healing by bullets"),
 		Map.entry(Effect.FRENZY, "Shooting faster"), Map.entry(Effect.HASTE, "Faster"), Map.entry(Effect.MENDING, "Healing"), Map.entry(Effect.READY, "Shorter cooldowns"), Map.entry(Effect.LADEN, "Carrying the Soul Urn"));
 
-	/** What's on them, over the health bar: the worst first. */
+	/** What's on them, left of the abilities and up: the worst first, nearest. */
 	private static void effects(GuiGraphicsExtractor g, Minecraft mc, Fighter f) {
 		// Two of a kind to a line, or a few of them would reach the crosshair.
 		var lines = new java.util.ArrayList<String>();
@@ -164,17 +181,16 @@ final class FightHud {
 			if (left <= 0 || name == null) continue;
 			String text = e == Effect.LADEN ? name + ", " + FightKeys.melee() + " drops it" : left < 60 ? String.format("%s %.1f", name, left) : left < 600 ? String.format("%s %d:%02d", name, (int) left / 60, (int) left % 60) : name;
 			int last = lines.size() - 1;
-			if (last >= 0 && good.get(last) == e.good && !lines.get(last).contains("   ") && mc.font.width(lines.get(last) + text) < 230) lines.set(last, lines.get(last) + "   " + text);
+			if (last >= 0 && good.get(last) == e.good && !lines.get(last).contains("   ") && mc.font.width(lines.get(last) + text) < 160) lines.set(last, lines.get(last) + "   " + text);
 			else {
 				lines.add(text);
 				good.add(e.good);
 			}
 		}
-		int y = g.guiHeight() - 58;
+		int y = g.guiHeight() - ABILITIES - 9, right = g.guiWidth() / 2 - 2 * (SLOT + BETWEEN) - 6;
 		for (int i = 0; i < lines.size(); i++) {
-			g.text(mc.font, lines.get(i), g.guiWidth() / 2 - mc.font.width(lines.get(i)) / 2, y, good.get(i) ? 0xFF9FE0B0 : 0xFFFF9A7A, true);
-			// Minecraft's messages stand over the first of them.
-			y -= i == 0 ? 22 : 10;
+			g.text(mc.font, lines.get(i), right - mc.font.width(lines.get(i)), y, good.get(i) ? 0xFF9FE0B0 : 0xFFFF9A7A, true);
+			y -= 10;
 		}
 		if (!f.has(Effect.INVISIBLE)) return;
 		int w = g.guiWidth(), h = g.guiHeight(), deep = h / 5;

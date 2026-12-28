@@ -20,11 +20,13 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Draws a match's Sinner's Sacrifice machines and golden statues, from the player's own Deadlock, where the server says
- * they stand. Each sends up sparks to be found by, gold or blue; machines glow through night's fog. Render thread only.
+ * they stand. Each sends up sparks to be found by, gold or blue; a machine is lit from inside, and seen no further than anything else. Render thread only.
  */
 public final class ArenaProps {
-	private static final double FAR = 144, SPARKS = 160, GLOW = 100, GLOW_FROM = 7;
-	private static final int GLOW_SIDES = 20;
+	private static final double FAR = 144, SPARKS = 160;
+	private static final int DISC_SIDES = 20;
+	/** Of 15: what a machine lights itself with, in the dark. */
+	private static final int OWN_LIGHT = 9;
 	/** A disc lying on the ground. */
 	private static final org.joml.Quaternionf FLAT = new org.joml.Quaternionf().rotationX((float) (-Math.PI / 2));
 	/** How long a broken machine's last clip shows. */
@@ -165,7 +167,6 @@ public final class ArenaProps {
 			for (var d : drawn.values()) {
 				var at = Vec3.atBottomCenterOf(d.prop.at());
 				double x = at.x - eye.x, y = at.y - eye.y, z = at.z - eye.z, far = x * x + y * y + z * z;
-				if (!d.prop.broken() && d.prop.machine() && !practice(d.prop)) glow(ctx, d.prop, x, y, z, Math.sqrt(far));
 				boolean show = far < FAR * FAR && (!d.prop.broken() || d.prop.machine() && seconds(d) < DEATH_S);
 				if (!show) d.free();
 				// Behind the camera: kept, not drawn.
@@ -177,15 +178,6 @@ public final class ArenaProps {
 		}
 	}
 
-	/** At night, a soft light round each that the fog doesn't swallow; none close by, where the thing itself is seen. */
-	private static void glow(LevelRenderContext ctx, Payloads.Prop prop, double x, double y, double z, double far) {
-		if (!dev.deadcraft.client.NightFog.on() || far < GLOW_FROM || far > GLOW) return;
-		float strength = (float) (Math.min(1, (far - GLOW_FROM) / GLOW_FROM) * Math.min(1, (GLOW - far) / 20));
-		float radius = 1.6f + (float) far * 0.02f;
-		int colour = 0x35D6E8;
-		disc(ctx, x, y + 1.2, z, radius, Minecraft.getInstance().gameRenderer.mainCamera().rotation(), (int) (150 * strength) << 24 | colour, colour);
-	}
-
 	/** Full in the middle, nothing at the edge. */
 	private static void disc(LevelRenderContext ctx, double x, double y, double z, float radius, org.joml.Quaternionfc turn, int middle, int edge) {
 		var poseStack = ctx.poseStack();
@@ -193,10 +185,10 @@ public final class ArenaProps {
 		poseStack.translate(x, y, z);
 		ctx.submitNodeCollector().submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (pose, out) -> {
 			// A fan, two of its slices to a quad.
-			for (int i = 0; i < GLOW_SIDES; i += 2) {
+			for (int i = 0; i < DISC_SIDES; i += 2) {
 				out.addVertex(pose, 0, 0, 0).setColor(middle);
 				for (int k = 0; k <= 2; k++) {
-					double a = Math.PI * 2 * (i + k) / GLOW_SIDES;
+					double a = Math.PI * 2 * (i + k) / DISC_SIDES;
 					var at = turn.transform(new org.joml.Vector3f((float) Math.cos(a) * radius, (float) Math.sin(a) * radius, 0));
 					out.addVertex(pose, at.x, at.y, at.z).setColor(edge);
 				}
@@ -231,6 +223,7 @@ public final class ArenaProps {
 
 		var level = Minecraft.getInstance().level;
 		int light = LightCoordsUtil.getLightCoords(level, d.prop.at().above());
+		if (d.prop.machine() && !d.prop.broken()) light = LightCoordsUtil.withBlock(light, Math.max(OWN_LIGHT, LightCoordsUtil.block(light)));
 		double far = Math.sqrt(x * x + y * y + z * z);
 		if (far < SHADOW_FAR && !d.prop.broken())
 			disc(ctx, x, y + 0.03, z, d.prop.machine() ? 1.5f : 1.1f, FLAT, (int) (150 * Math.min(1, (SHADOW_FAR - far) / 8)) << 24, 0);

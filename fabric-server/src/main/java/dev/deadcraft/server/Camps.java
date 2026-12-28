@@ -16,8 +16,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Camps of ordinary Minecraft mobs, in three strengths. They wait at their place, go for whoever comes near, turn back and heal when that one
- * is out of their radius, and are there again some minutes after the last of them fell. Health and souls are those of Deadlock's own three
+ * Camps of ordinary Minecraft mobs, in three strengths. They wait at their place, notice heroes from afar and go for them, turn back and heal
+ * when neither side has been hurt for a while, and are there again some minutes after the last of them fell. Health and souls are those of Deadlock's own three
  * strengths (142, 354 and 1246; 43, 85 and 189, and 1.5% more each minute).
  */
 final class Camps {
@@ -26,8 +26,12 @@ final class Camps {
 	private static final double RADIUS = 10, MORE_A_MINUTE = 0.015;
 	/** They're only in the world while a hero is this near, and until they're this far: more than the night lets anyone see. */
 	private static final double THERE = 72, GONE = 88;
-	/** Let go of someone this far out of the radius; and how far up or down they notice anyone. */
-	private static final double LOSES = 3, UP = 7;
+	/** From how far they notice someone they see; how far out of their radius they go; and how far up or down they notice anyone. */
+	static final double NOTICES = 25;
+	private static final double FOLLOWS = 8, UP = 7;
+	/** With nobody hurt for so long, on either side, they give up. Whoever they gave up on has to come into their radius, or hurt them, to be noticed again so soon. */
+	static final int GIVES_UP = 10 * Match.SECOND;
+	private static final int FORGETS = 30 * Match.SECOND;
 	/** On their way back: health a second, as a share; and after so many ticks they're simply there. */
 	private static final double HEALS = 0.25;
 	private static final int LOST = 8 * Match.SECOND;
@@ -72,11 +76,14 @@ final class Camps {
 		final int turn;
 		ServerPlayer target;
 		int fell = -1;
+		/** When somebody was last hurt; and whom they gave up on, until when. */
+		int fought, forgets;
+		ServerPlayer gaveUp;
 
 		Camp(Place p, int n) {
 			middle = life.at(p);
 			radius = p.number("radius", RADIUS);
-			ground = new AABB(middle, middle).inflate(radius, 0, radius).setMaxY(middle.y + UP);
+			ground = new AABB(middle, middle).inflate(radius + FOLLOWS, 0, radius + FOLLOWS).setMaxY(middle.y + UP);
 			turn = n % 10;
 			var sorts = STRENGTHS.get(Math.clamp((int) p.number("strength", 1), 1, 3) - 1);
 			for (int i = 0; i < sorts.size(); i++) {
@@ -98,15 +105,28 @@ final class Camps {
 			boolean near = life.near(middle, all.stream().anyMatch(o -> o.body != null) ? GONE : THERE);
 			for (var one : all) one.there(near && !one.fallen);
 			// Nobody is after anyone who waits there for them to come back.
+			var before = target;
 			target = near && all.stream().anyMatch(o -> !o.fallen) ? whom() : null;
+			if (target != null && target != before) fought = life.now;
 		}
 
 		/** Whoever they're after already, or the nearest they see. */
 		private ServerPlayer whom() {
-			if (target != null && life.heroes.contains(target) && far(target) <= radius + LOSES && Stealth.seen(target, middle)) return target;
+			if (target != null && life.heroes.contains(target) && Stealth.seen(target, middle)) {
+				if (life.now - fought < GIVES_UP) return target;
+				gaveUp = target;
+				forgets = life.now + FORGETS;
+			}
+			if (life.now >= forgets) gaveUp = null;
 			ServerPlayer best = null;
-			for (var p : life.heroes) if (far(p) <= radius && Stealth.seen(p, middle) && (best == null || far(p) < far(best)) && sees(p)) best = p;
+			for (var p : life.heroes) if (p != target && far(p) <= (p == gaveUp ? radius : NOTICES) && Stealth.seen(p, middle) && (best == null || far(p) < far(best)) && sees(p)) best = p;
 			return best;
+		}
+
+		/** One of them was hurt by that hero, or hurt them. */
+		void fought(ServerPlayer hero) {
+			fought = life.now;
+			if (target == null && life.heroes.contains(hero) && Math.abs(hero.getY() - middle.y) <= 3 * UP) target = hero;
 		}
 
 		/** Along the ground; out of reach if they're well above or below. */
@@ -162,8 +182,8 @@ final class Camps {
 
 		@Override
 		public float takes(Beast beast, ServerPlayer by, float amount) {
-			// Whoever shoots them from where they can see them is found.
-			if (camp.target == null && life.heroes.contains(by) && camp.far(by) <= camp.radius + LOSES) camp.target = by;
+			// Whoever shoots them is found.
+			camp.fought(by);
 			return amount;
 		}
 
@@ -200,7 +220,7 @@ final class Camps {
 			if (strikes >= 0 && --strikes < 0 && far < reach + 0.7 && Math.abs(target.getY() - b.getY()) < 2.5) {
 				var f = HeroMoves.fighter(target);
 				boolean parried = f != null && f.parrying();
-				MapLife.hurt(target, sort.damage, Kind.MELEE, b.getEyePosition(), null);
+				if (MapLife.hurt(target, sort.damage, Kind.MELEE, b.getEyePosition(), null)) camp.fought(target);
 				if (parried) Combat.effect(b, dev.deadcraft.fight.Effect.STUN, 1, dev.deadcraft.fight.Arms.PARRY_STUN);
 			}
 			if (beside && life.now >= next && strikes < 0) {
@@ -225,7 +245,7 @@ final class Camps {
 			var way = Spells.middle(target).subtract(from).normalize().add(life.random.nextGaussian() * 0.03, life.random.nextGaussian() * 0.02, life.random.nextGaussian() * 0.03).normalize();
 			life.sound(from, SoundEvents.SKELETON_SHOOT, 1, 0.9);
 			life.add(new Bolt(EntityTypes.ARROW, life.level, from.add(way.scale(0.6)), way.scale(1.5), 25, 0.15, life.heroes, (hero, at) -> {
-				if (hero != null) MapLife.hurt(hero, sort.damage, Kind.BULLET, from, null);
+				if (hero != null && MapLife.hurt(hero, sort.damage, Kind.BULLET, from, null)) camp.fought(hero);
 			}));
 		}
 

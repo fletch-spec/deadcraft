@@ -16,8 +16,8 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 /**
- * The map from above ({@link Payloads.Ground}): the streets around the player in the top left corner, and all of it, with names, while its key is held.
- * North is up. One picture made when it arrives; a frame only draws it and a few marks. Other players aren't on it.
+ * The map from above ({@link Payloads.Ground}): the streets around the player in the top left corner, and all of it, with names, while its key or Tab is held,
+ * with how everyone is doing beside it. North is up. One picture made when it arrives; a frame only draws it and a few marks. Other players aren't on it.
  */
 final class SmallMap {
 	private static final Identifier PICTURE = Identifier.fromNamespaceAndPath("deadcraft", "small_map");
@@ -26,18 +26,27 @@ final class SmallMap {
 	/** Blocks across the small one, and how far off the map someone may be and still see it (the lobby is outside). */
 	private static final int AROUND = 150, OFF = 120;
 
+	/** Kept free over and under the large one, as a share of the screen's height; and the table's size and what's between the two. */
+	private static final double FREE = 0.12;
+	private static final int TABLE = 156, ROW = 24, GAP = 10;
+
 	private static Payloads.Ground ground = Payloads.Ground.NONE;
+	private static java.util.List<Payloads.Row> rows = java.util.List.of();
 
 	private SmallMap() {}
 
 	static void register() {
 		KeyMappingHelper.registerKeyMapping(KEY);
+		// Ours stands in its place.
+		HudElementRegistry.replaceElement(VanillaHudElements.PLAYER_LIST, old -> (g, delta) -> {
+			if (rows.isEmpty()) old.extractRenderState(g, delta);
+		});
 		// Over the chat.
 		HudElementRegistry.attachElementAfter(VanillaHudElements.CHAT, Identifier.fromNamespaceAndPath("deadcraft", "map"), (g, delta) -> draw(g));
 	}
 
 	static void set(Payloads.Ground now) {
-		clear();
+		forget();
 		if (now.wide() == 0 || now.deep() == 0) return;
 		var image = new NativeImage(now.wide(), now.deep(), false);
 		for (int i = 0; i < now.colours().length; i++) image.setPixel(i % now.wide(), i / now.wide(), now.colours()[i] == 0 ? 0 : 0xFF000000 | now.colours()[i]);
@@ -45,7 +54,16 @@ final class SmallMap {
 		ground = now;
 	}
 
+	static void set(Payloads.Table now) {
+		rows = now.rows();
+	}
+
 	static void clear() {
+		rows = java.util.List.of();
+		forget();
+	}
+
+	private static void forget() {
 		if (ground.wide() > 0) Minecraft.getInstance().getTextureManager().release(PICTURE);
 		ground = Payloads.Ground.NONE;
 	}
@@ -57,19 +75,63 @@ final class SmallMap {
 
 	private static void draw(GuiGraphicsExtractor g) {
 		var mc = Minecraft.getInstance();
-		if (ground.wide() == 0 || mc.player == null || mc.debugEntries.isOverlayVisible()) return;
-		double x = mc.player.getX() - ground.x(), z = mc.player.getZ() - ground.z();
-		if (x < -OFF || z < -OFF || x > ground.wide() + OFF || z > ground.deep() + OFF) return;
-		if (KEY.isDown()) {
-			// Under the boss bar.
-			int size = Math.min(g.guiWidth() - 12, g.guiHeight() - 42), wide = ground.wide() >= ground.deep() ? size : size * ground.wide() / ground.deep(), deep = size * ground.deep() / Math.max(ground.wide(), ground.deep());
-			new View(g, (g.guiWidth() - wide) / 2, 36, wide, deep, 0, 0, (double) wide / ground.wide()).draw(mc, true);
+		if (mc.player == null || mc.debugEntries.isOverlayVisible()) return;
+		boolean list = mc.options.keyPlayerList.isDown() && !rows.isEmpty();
+		if (ground.wide() == 0) {
+			if (list) table(g, mc, (g.guiWidth() - TABLE) / 2, (int) (g.guiHeight() * FREE), 1);
 			return;
 		}
+		double x = mc.player.getX() - ground.x(), z = mc.player.getZ() - ground.z();
+		if (KEY.isDown() || list) {
+			var at = place(g.guiWidth(), g.guiHeight(), ground.wide(), ground.deep(), !rows.isEmpty());
+			new View(g, at.left, at.top, at.wide, at.deep, 0, 0, (double) at.wide / ground.wide()).draw(mc, true);
+			if (!rows.isEmpty()) table(g, mc, at.table, at.top, at.scale);
+			return;
+		}
+		if (x < -OFF || z < -OFF || x > ground.wide() + OFF || z > ground.deep() + OFF) return;
 		// The boss bar in the middle is 182 wide; a narrow screen has little beside it.
 		int size = Math.min(Math.clamp(g.guiHeight() * 26 / 100, 52, 120), (g.guiWidth() - 182) / 2 - 8);
 		int across = Math.min(AROUND, Math.min(ground.wide(), ground.deep()));
 		new View(g, 5, HeroMovement.talks() ? 62 : 5, size, size, Math.clamp(x - across / 2.0, 0, ground.wide() - across), Math.clamp(z - across / 2.0, 0, ground.deep() - across), (double) size / across).draw(mc, false);
+	}
+
+	/** Where the large map goes, and the table right of it, made smaller where it wouldn't fit. */
+	record Place(int left, int top, int wide, int deep, int table, float scale) {}
+
+	/** Both in the middle of the screen, with {@link #FREE} of it left over and under them. */
+	static Place place(int width, int height, int across, int down, boolean rows) {
+		int top = (int) Math.ceil(height * FREE), room = height - 2 * top;
+		float scale = rows ? Math.clamp((width - 16 - GAP - room * (float) across / Math.max(across, down)) / TABLE, 0.6f, 1) : 0;
+		int beside = rows ? Math.round(TABLE * scale) + GAP : 0, size = Math.min(room, (width - 16 - beside) * Math.max(across, down) / across);
+		int wide = size * across / Math.max(across, down), deep = size * down / Math.max(across, down), left = (width - wide - beside) / 2;
+		return new Place(left, top, wide, deep, left + wide + GAP, scale);
+	}
+
+	/** Everyone, two lines each: who and as whom, then level, souls, who they brought down and how often they fell, and whether they're in it. */
+	private static void table(GuiGraphicsExtractor g, Minecraft mc, int x, int y, float scale) {
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		g.pose().scale(scale, scale);
+		g.fill(-1, -1, TABLE + 1, rows.size() * ROW + 1, FRAME);
+		g.fill(0, 0, TABLE, rows.size() * ROW, BACK);
+		String me = mc.player.getScoreboardName();
+		for (int i = 0; i < rows.size(); i++) {
+			var r = rows.get(i);
+			int top = i * ROW;
+			boolean out = r.back() == Payloads.Row.OUT;
+			if (r.name().equals(me)) g.fill(0, top, TABLE, top + ROW, 0x30FFFFFF);
+			if (i > 0) g.fill(4, top, TABLE - 4, top + 1, 0x40FFFFFF);
+			String state = out ? "Out" : r.back() > 0 ? "Back in " + r.back() : r.back() == Payloads.Row.READY ? "Ready" : r.back() == Payloads.Row.WAITS ? "Not ready" : "Alive";
+			int colour = out ? 0xFF8A9099 : r.back() > 0 ? 0xFFFFC23C : r.back() == Payloads.Row.WAITS ? 0xFFC8CCD0 : 0xFF58D68A, w = mc.font.width(state);
+			String name = mc.font.plainSubstrByWidth(r.name(), TABLE - w - 14);
+			g.text(mc.font, name, 5, top + 3, out ? 0xFF8A9099 : ME, true);
+			g.text(mc.font, state, TABLE - 5 - w, top + 3, colour, true);
+			g.text(mc.font, r.hero(), 5, top + 13, out ? 0xFF6A7078 : NAME, true);
+			if (r.back() <= Payloads.Row.READY) continue;
+			String how = (out ? "" : "Lv " + r.level() + "  " + r.souls() + "  ") + r.kills() + " / " + r.falls();
+			g.text(mc.font, how, TABLE - 5 - mc.font.width(how), top + 13, out ? 0xFF6A7078 : 0xFF7FE8D8, true);
+		}
+		g.pose().popMatrix();
 	}
 
 	/** Part of the map in a box of the screen: from {@code fromX}, {@code fromZ} on it, {@code scale} pixels to a block. */

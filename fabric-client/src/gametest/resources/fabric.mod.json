@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "name": "Deadcraft client tests",
   "environment": "client",
-  "entrypoints": { "fabric-client-gametest": ["dev.deadcraft.client.hero.HeroDrawGameTest", "dev.deadcraft.client.hero.HeroPortraits"], "client": ["dev.deadcraft.client.PlayTogether", "dev.deadcraft.client.PlayAlone", "dev.deadcraft.client.PlayIslands", "dev.deadcraft.client.PlayMovement", "dev.deadcraft.client.PlayFight", "dev.deadcraft.client.PlayAbilities", "dev.deadcraft.client.PlayCreatures", "dev.deadcraft.client.PlayCity", "dev.deadcraft.client.PlayWhole"] },
+  "entrypoints": { "fabric-client-gametest": ["dev.deadcraft.client.hero.HeroDrawGameTest", "dev.deadcraft.client.hero.HeroPortraits"], "client": ["dev.deadcraft.client.PlayTogether", "dev.deadcraft.client.PlayAlone", "dev.deadcraft.client.PlayIslands", "dev.deadcraft.client.PlayMovement", "dev.deadcraft.client.PlayFight", "dev.deadcraft.client.PlayAbilities", "dev.deadcraft.client.PlayCreatures", "dev.deadcraft.client.PlayCity", "dev.deadcraft.client.PlayWhole", "dev.deadcraft.client.PlayScreens"] },
   "mixins": ["deadcraft-gametest.mixins.json"],
   "depends": { "deadcraft": "*" }
 }
