@@ -135,6 +135,12 @@ final class Rolls {
 		waiting.clear();
 	}
 
+	/** What they have to choose from now; nothing if there's no roll open. */
+	List<Loot.Had> choices(ServerPlayer player) {
+		var queue = waiting.get(player.getUUID());
+		return queue == null || queue.isEmpty() ? List.of() : queue.peek().choices;
+	}
+
 	int open(UUID player) {
 		var queue = waiting.get(player);
 		return queue == null ? 0 : queue.size();

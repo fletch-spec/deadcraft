@@ -159,8 +159,8 @@ public final class DhgServer implements ModInitializer {
 				return act(c.getSource(), r -> r.take(player, 0, IntegerArgumentType.getInteger(c, "number") - 1), null);
 			})))
 			.then(Commands.literal("play").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-				.then(Commands.literal("minecraft").executes(c -> act(c.getSource(), r -> r.play(false), "Matches have machines and statues, and Minecraft's weapons.")))
-				.then(Commands.literal("heroes").executes(c -> act(c.getSource(), r -> r.play(true), "Matches have chests of Deadlock items, and fists."))))
+				.then(Commands.literal("minecraft").executes(c -> act(c.getSource(), r -> r.play(false), "Matches have machines and statues, which give Deadlock's items.")))
+				.then(Commands.literal("heroes").executes(c -> act(c.getSource(), r -> r.play(true), "Matches have chests of Deadlock's items."))))
 			.then(Commands.literal("map").executes(c -> maps(c.getSource()))
 				.then(Commands.literal("city").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> city(c.getSource())))
 				.then(Commands.literal("islands").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> map(c.getSource(), true)))
@@ -169,12 +169,11 @@ public final class DhgServer implements ModInitializer {
 				.then(Commands.literal("on").executes(c -> night(c.getSource(), true)))
 				.then(Commands.literal("off").executes(c -> night(c.getSource(), false))))
 			.then(Commands.literal("bots").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-				.executes(c -> reply(c.getSource(), Bots.count() + " bots here. /dhg bots and a number, 0 to " + (Match.MAX_PLAYERS - 1) + ", changes that."))
-				.then(Commands.argument("how many", IntegerArgumentType.integer(0, Match.MAX_PLAYERS)).executes(c -> {
-					int n = IntegerArgumentType.getInteger(c, "how many");
-					String problem = Bots.set(c.getSource().getServer(), n);
-					return problem != null ? fail(c.getSource(), problem) : reply(c.getSource(), n == 0 ? "No bots." : n + (n == 1 ? " bot plays" : " bots play") + " in the next match.");
-				})))
+				.executes(c -> reply(c.getSource(), Bots.count() + " bots here, " + Bots.strength().name().toLowerCase(java.util.Locale.ROOT) + ". /dhg bots and a number, 0 to " + (Match.MAX_PLAYERS - 1) + ", changes that; easy, normal or hard after it, how good they are."))
+				.then(Commands.argument("how many", IntegerArgumentType.integer(0, Match.MAX_PLAYERS)).executes(c -> bots(c.getSource(), IntegerArgumentType.getInteger(c, "how many"), null))
+					.then(Commands.argument("how good", StringArgumentType.word())
+						.suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.stream(Bots.Strength.values()).map(s -> s.name().toLowerCase(java.util.Locale.ROOT)), b))
+						.executes(c -> bots(c.getSource(), IntegerArgumentType.getInteger(c, "how many"), StringArgumentType.getString(c, "how good"))))))
 			.then(Commands.literal("souls").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.then(Commands.argument("how many", IntegerArgumentType.integer(-100_000, 100_000)).executes(c -> {
 					var player = c.getSource().getPlayerOrException();
@@ -327,6 +326,15 @@ public final class DhgServer implements ModInitializer {
 		} catch (IOException e) {
 			return fail(source, "Not open: " + e.getMessage() + ".");
 		}
+	}
+
+	private static int bots(CommandSourceStack source, int n, String good) {
+		var strength = good == null ? Bots.strength() : Bots.Strength.of(good);
+		if (strength == null) return fail(source, "Bots are easy, normal or hard.");
+		String problem = Bots.set(source.getServer(), n);
+		if (problem != null) return fail(source, problem);
+		Bots.strength(strength);
+		return reply(source, n == 0 ? "No bots." : n + (n == 1 ? " bot plays" : " bots play") + " in the next match, " + strength.name().toLowerCase(java.util.Locale.ROOT) + ".");
 	}
 
 	private static int act(CommandSourceStack source, Function<MatchRunner, String> action, String done) {

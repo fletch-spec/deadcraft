@@ -34,8 +34,8 @@ public final class Match {
 	public record Rules(int countdown, int grace, int refill, int shrinkStart, int shrinkEnd, int celebrate, int comeBack, int firstWait, int moreWait, int goneStart, int goneEnd) {
 		public static final Rules DEFAULT = new Rules(10 * SECOND, 15 * SECOND, 180 * SECOND, 120 * SECOND, 360 * SECOND, 10 * SECOND, 0, 0, 0, 480 * SECOND, 600 * SECOND);
 		/** For a map with bosses and urns: the last boss comes at minute 11, the last urn at 12. */
-		public static final Rules LONG = new Rules(10 * SECOND, 15 * SECOND, 240 * SECOND, 8 * 60 * SECOND, 16 * 60 * SECOND, 10 * SECOND,
-			8 * 60 * SECOND, 10 * SECOND, 5 * SECOND, 19 * 60 * SECOND, 21 * 60 * SECOND);
+		public static final Rules LONG = new Rules(10 * SECOND, 15 * SECOND, 240 * SECOND, 8 * 60 * SECOND, 19 * 60 * SECOND, 10 * SECOND,
+			8 * 60 * SECOND, 10 * SECOND, 5 * SECOND, 21 * 60 * SECOND, 23 * 60 * SECOND);
 
 		public Rules {
 			if (countdown < 1 || grace < 0 || refill < 1 || shrinkStart < 1 || shrinkEnd <= shrinkStart || celebrate < 1 || comeBack < 0 || firstWait < 0 || moreWait < 0

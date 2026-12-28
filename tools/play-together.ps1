@@ -34,8 +34,8 @@ $running = @(foreach ($i in 0..$(if ($Alone) { 0 } elseif ($Course -or $Fight) {
 		Copy-Item $server "$dir\mods"
 		New-Item -ItemType Directory "$dir\saves" | Out-Null
 		Copy-Item -Recurse -LiteralPath $World "$dir\saves\match"
-		# The scripts know the islands; only the city's own leaves the world to choose, which is the city.
-		if ("$Jvm" -notmatch 'play=city') { Set-Content "$dir\saves\match\deadcraft-islands.properties" "x=4096`ny=214`nz=0`nversion=0`nchosen=$(if ($OwnMap) { 'false' } else { 'true' })" -Encoding ascii }
+		# The scripts know the islands; only the city's own two leave the world to choose, which is the city.
+		if ("$Jvm" -notmatch 'play=(city|whole)') { Set-Content "$dir\saves\match\deadcraft-islands.properties" "x=4096`ny=214`nz=0`nversion=0`nchosen=$(if ($OwnMap) { 'false' } else { 'true' })" -Encoding ascii }
 		$role = if ($Alone) { 'alone' } else { 'host' }; $play = '--quickPlaySingleplayer', 'match'
 	} else {
 		$role = 'join'; $play = '--quickPlayMultiplayer', 'localhost:25565'

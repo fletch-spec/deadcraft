@@ -65,11 +65,15 @@ final class CreaturesGameTest {
 			keys = 0;
 		}
 
-		void tick(int ticks) {
-			if (!HeroMoves.moves(player)) return;
+		void count() {
 			double now = Combat.health(player);
 			lost += Math.max(0, had - now);
 			had = now;
+		}
+
+		void tick(int ticks) {
+			if (!HeroMoves.moves(player)) return;
+			count();
 			rest += 3.2;
 			int steps = (int) rest;
 			rest -= steps;
@@ -225,7 +229,10 @@ final class CreaturesGameTest {
 	private void fresh(int i, int level) {
 		pilots.get(i).still();
 		pilots.get(i).lost = pilots.get(i).did = pilots.get(i).hits = 0;
+		// Bosses are measured against heroes with nothing: no items, nor a roll that would still bring one.
+		DhgServer.runner().rolls().clear(List.of(p(i)));
 		Combat.fresh(p(i));
+		p(i).getInventory().clearContent();
 		Combat.souls(p(i), Arms.souls(level));
 		pilots.get(i).had = Combat.health(p(i));
 	}
@@ -374,7 +381,7 @@ final class CreaturesGameTest {
 			var them = new StringBuilder();
 			for (int i = 0; i < pilots.size(); i++) {
 				var p = pilots.get(i);
-				them.append(String.format("  %s lost %.2f of their health, down %d times, %d souls;", HeroMoves.hero(p.player), p.lost / Combat.most(p.player), fell[i], souls(i) - had[i]));
+				them.append(String.format("  %s lost %.2f of their health, down %d times, %d souls, with %s;", HeroMoves.hero(p.player), p.lost / Combat.most(p.player), fell[i], souls(i) - had[i], Carried.of(p.player)));
 				check(souls(i) - had[i] >= 450, "souls for everyone who fought it");
 				check(p.lost > 0.15 * Combat.most(p.player) || pilots.size() > 1, name + " hurt them: " + p.lost);
 				p.still();
@@ -464,8 +471,10 @@ final class CreaturesGameTest {
 			until(play, 20 * 150, "a boss is beaten in its square", () -> {
 				var b = bosses.get(which);
 				for (int i = 0; i < 3; i++) {
-					Combat.heal(p(i), 1e6);
 					var one = pilots.get(i);
+					one.count();
+					Combat.heal(p(i), 1e6);
+					one.had = Combat.health(p(i));
 					one.still();
 					if (Math.hypot(p(i).getX() - b.middle.x, p(i).getZ() - b.middle.z) > 20) stand(p(i), b.middle);
 					one.foe = b.body();
@@ -668,7 +677,7 @@ final class CreaturesGameTest {
 		server = test.getLevel().getServer();
 		play.thenExecute(() -> {
 			HeroMoves.clock = () -> ticks / 20.0;
-			test.onEachTick(this::tick);
+			EachTick.run(this::tick);
 			Bots.paused = true;
 			Combat.watch = (blow, amount) -> {
 				if (blow.from() != null) for (var p : pilots) if (p.player == blow.from()) {
@@ -742,7 +751,7 @@ final class CreaturesGameTest {
 			});
 			play.thenExecute(() -> {
 				log("creatures: camp {} against one Haze of level {}: {} s, {} of her health, {} souls, {} of {} shots hit for {}", n + 1, 3 + n, String.format("%.1f", (ticks - began) / 20.0), String.format("%.2f", taken[0]), souls(0) - had[0], pilots.get(0).hits, HeroMoves.fighter(p(0)).shots - had[1], Math.round(pilots.get(0).did));
-				check(souls(0) - had[0] >= new int[] {129, 255, 378}[n], "souls for it: " + (souls(0) - had[0]));
+				check(souls(0) - had[0] >= (int) (Camps.MORE_SOULS * new int[] {129, 255, 378}[n]), "souls for it: " + (souls(0) - had[0]));
 				check(taken[0] > 0.02, "it hurt");
 			});
 		}

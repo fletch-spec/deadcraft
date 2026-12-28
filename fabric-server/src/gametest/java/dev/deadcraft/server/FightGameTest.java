@@ -55,7 +55,7 @@ final class FightGameTest {
 		play.thenExecute(() -> {
 			// A server's tick here takes as long as it takes: for fighting, a twentieth of a second.
 			HeroMoves.clock = () -> ticks / 20.0;
-			test.onEachTick(() -> ticks++);
+			EachTick.run(() -> ticks++);
 			var arena = ArenaWorld.own(server) == null ? ArenaWorld.load(server) : ArenaWorld.own(server);
 			try {
 				// Asked for by itself, it comes before any arena.

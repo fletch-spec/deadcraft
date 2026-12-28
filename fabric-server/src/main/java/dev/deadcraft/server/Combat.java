@@ -80,6 +80,8 @@ public final class Combat {
 
 	/** For tests: every blow that counted, and what it did. */
 	static java.util.function.BiConsumer<Blow, Double> watch = (blow, amount) -> {};
+	/** And whom it was. */
+	static LivingEntity struck;
 
 	private Combat() {}
 
@@ -409,6 +411,7 @@ public final class Combat {
 	// ---- telling -----------------------------------------------------------------------------
 
 	private static void tell(Blow blow, LivingEntity target, double amount, int also) {
+		struck = target;
 		watch.accept(blow, amount);
 		int how = also | (blow.head ? Struck.HEAD : 0) | (blow.kind == Kind.MELEE ? Struck.MELEE : blow.kind == Kind.ABILITY ? Struck.ABILITY : 0);
 		if (blow.from != null) add(new Pair(blow.from.getUUID(), target.getId(), false), amount, how, blow.at);

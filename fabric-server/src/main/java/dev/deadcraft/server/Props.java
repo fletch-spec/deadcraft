@@ -36,6 +36,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Sinner's Sacrifice machines and golden statues, where the map has chests and barrels, and in the open. Nothing new for the world to hold: while
@@ -50,6 +51,8 @@ final class Props {
 	private static final double COME_BACK = 0.3;
 	/** More of them go in the open, up to so many, this far from any other. */
 	private static final int IN_THE_OPEN = 40;
+	/** In the city: so many, and more for each player. */
+	private static final int SOME = 10, EACH = 6;
 	private static final double APART = 16;
 	private static final int PRACTICE_BACK = 5 * Match.SECOND;
 	/** In the world's folder: the blocks to put back if the server is killed. */
@@ -135,9 +138,10 @@ final class Props {
 		changed = true;
 	}
 
-	/** Swaps the chests for machines and statues. */
-	void place() {
+	/** Swaps the chests for machines and statues: all of them, or no more than so many on a map with more to do, or everyone would have all they can carry in minutes. */
+	void place(int players) {
 		clear();
+		int most = arena.layout().places("camp").isEmpty() ? Integer.MAX_VALUE : most(players);
 		var level = arena.level();
 		var groups = Clusters.of(arena.layout().chests(), SAME_PLACE);
 		for (var group : groups) for (Chest chest : group) {
@@ -152,6 +156,7 @@ final class Props {
 		Collections.shuffle(groups, random);
 		int n = 0, machines = 0;
 		for (var group : groups) {
+			if (n >= most) break;
 			var spots = group.stream().filter(c -> chests.containsKey(arena.at(c.pos()))).filter(c -> front(arena.at(c.pos())) != null).toList();
 			if (spots.isEmpty()) continue;
 			var spot = spots.stream().filter(c -> open(arena.at(c.pos()).above(2))).findFirst().orElse(spots.getFirst());
@@ -165,7 +170,7 @@ final class Props {
 		int inside = n;
 		Collections.shuffle(openGround.found(), random);
 		for (var at : openGround.found()) {
-			if (n - inside >= IN_THE_OPEN) break;
+			if (n - inside >= IN_THE_OPEN || n >= most) break;
 			if (!level.getBlockState(at).isAir() || props.stream().anyMatch(p -> p.at.distSqr(at) < APART * APART)) continue;
 			var side = front(at);
 			if (side == null) continue;
@@ -178,6 +183,10 @@ final class Props {
 		remember();
 		changed = true;
 		DhgServer.LOG.info("Deadcraft: {} machines, {} statues, {} of them in the open", machines, n - machines, n - inside);
+	}
+
+	static int most(int players) {
+		return SOME + EACH * players;
 	}
 
 	/** The side to face: one a player can stand at, the chest's own if possible. Null if it doesn't fit here. */
@@ -388,6 +397,20 @@ final class Props {
 	/** For tests: the box round the nearest unbroken one of a kind, or null. */
 	Entity box(boolean machine) {
 		return props.stream().filter(p -> p.machine == machine && !p.practice() && p.box != null).map(p -> (Entity) p.box).findFirst().orElse(null);
+	}
+
+	/** One that isn't broken: where its foot is, and where to stand to be in front of it. */
+	record Stands(int id, Vec3 at, Vec3 front, boolean machine, Machine state) {}
+
+	/** All those a match has now. */
+	List<Stands> all() {
+		var all = new ArrayList<Stands>();
+		for (var p : props) if (!p.broken && !p.practice()) {
+			var at = Vec3.atBottomCenterOf(p.at);
+			double a = Math.toRadians(p.yaw);
+			all.add(new Stands(p.id, at, at.add(Math.round(-Math.sin(a)), 0, Math.round(Math.cos(a))), p.machine, p.state));
+		}
+		return all;
 	}
 
 	int standing() {

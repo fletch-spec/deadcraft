@@ -54,7 +54,7 @@ final class CityGameTest {
 	}
 
 	void builds(GameTestSequence play) {
-		test.onEachTick(() -> {
+		EachTick.run(() -> {
 			if (!watching || ++ticks < 5) return;  // not the players coming in
 			long last = server.getTickTimesNanos()[(server.getTickCount() - 1) % 100];
 			longest = Math.max(longest, last);
@@ -65,6 +65,8 @@ final class CityGameTest {
 			join();
 			began = System.nanoTime();
 			watching = true;
+			// Another test may have left it with chests.
+			command("dhg play minecraft");
 			command("dhg map city");
 			check(CityBuilding.on(), "it's under way");
 		}).thenIdle(30).thenExecute(() -> {
@@ -96,7 +98,7 @@ final class CityGameTest {
 			check(DhgServer.runner().start() == null, "a match starts");
 			check(DhgServer.runner().match().phase() == Match.Phase.COUNTDOWN, "counting down");
 			int standing = DhgServer.runner().props().standing();
-			check(standing == DhgServer.runner().arena().layout().chests().size(), "every place in the city is used: " + standing);
+			check(standing == Props.most(players.size()), "statues and machines for so many players: " + standing);
 			for (var p : players) check(DhgServer.runner().arena().inBorder(p) && !test.getLevel().getBlockState(p.blockPosition().below()).isAir(), "on a start");
 			command("dhg stop");
 		}).thenWaitUntil(() -> check(DhgServer.runner().match().phase() == Match.Phase.LOBBY, "back in the lobby")).thenExecute(() -> {

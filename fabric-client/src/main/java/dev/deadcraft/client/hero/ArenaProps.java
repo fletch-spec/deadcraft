@@ -288,6 +288,16 @@ public final class ArenaProps {
 		return false;
 	}
 
+	/** For tests: all that stand in the match. */
+	public static List<Payloads.Prop> standing() {
+		return drawn.values().stream().map(d -> d.prop).filter(p -> !p.broken() && !practice(p)).toList();
+	}
+
+	/** For tests: the one there, if it still stands. */
+	public static java.util.Optional<Payloads.Prop> standing(BlockPos at) {
+		return standing().stream().filter(p -> p.at().equals(at)).findFirst();
+	}
+
 	/** For tests: one in the lobby. */
 	public static java.util.Optional<Payloads.Prop> practice(boolean machine) {
 		return drawn.values().stream().map(d -> d.prop).filter(p -> practice(p) && !p.broken() && p.machine() == machine).findFirst();

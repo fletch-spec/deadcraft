@@ -132,6 +132,13 @@ final class Pickups {
 		given.clear();
 	}
 
+	record Lies(Vec3 at, Kind kind) {}
+
+	/** Those that lie there, whether or not anyone is near enough for them to be shown. */
+	List<Lies> all() {
+		return pickups.stream().filter(p -> life.now >= p.back).map(p -> new Lies(p.at, p.kind)).toList();
+	}
+
 	/** For tests: where that kind lies now; null if it doesn't. */
 	Vec3 lying(Kind kind) {
 		return pickups.stream().filter(p -> p.kind == kind && p.shown != null).map(p -> p.at).findFirst().orElse(null);

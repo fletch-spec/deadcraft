@@ -43,7 +43,7 @@ final class BackGameTest {
 	void back(GameTestSequence play) {
 		play.thenExecute(() -> {
 			HeroMoves.clock = () -> ticks / 20.0;
-			test.onEachTick(() -> ticks++);
+			EachTick.run(() -> ticks++);
 			var arena = ArenaWorld.own(server) == null ? ArenaWorld.load(server) : ArenaWorld.own(server);
 			try {
 				if (arena == null) arena = ArenaWorld.build(server, new net.minecraft.core.BlockPos(0, 100, 0), true);

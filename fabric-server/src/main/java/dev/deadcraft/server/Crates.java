@@ -22,7 +22,7 @@ import org.joml.Vector3f;
 
 /** Barrels to break with a bullet or a fist: a few souls, now and then some health. They only look like blocks; one can walk through them. */
 final class Crates {
-	static final int BACK = MapLife.minutes(3), SOULS = 8;
+	static final int BACK = MapLife.minutes(3), SOULS = 15;
 	/** How often there's health in it, and how much, as a share of all of theirs. */
 	private static final double HEALTH_IN = 0.2, HEALTH = 0.08;
 	private static final double SIZE = 0.9, THERE = 56, GONE = 64;

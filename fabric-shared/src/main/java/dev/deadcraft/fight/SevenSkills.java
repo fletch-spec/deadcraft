@@ -8,6 +8,9 @@ import dev.deadcraft.move.HeroMove;
 public final class SevenSkills {
 	private SevenSkills() {}
 
+	/** What his ball and his chains do to creatures: they reach a whole camp at once, and no other hero came by souls half as fast. */
+	public static final double OFF_CREATURES = 0.5;
+
 	/** A ball that crawls along among enemies, and shocks everyone near it. */
 	public static final class LightningBall extends Skill {
 		public static final Num COOLDOWN = Num.of(26), CHARGES = Num.of(1).up(1, 1), DPS = Num.of(75, 0.5).up(3, 58.5), RADIUS = Num.of(4.25 * METRE).up(3, 1.75 * METRE), LIFE = Num.of(5).up(2, 1), SLOW = Num.of(0).up(2, 0.28);

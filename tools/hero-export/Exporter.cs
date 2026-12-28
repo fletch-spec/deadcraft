@@ -53,7 +53,7 @@ public sealed class Exporter : IDisposable
 	{
 		Directory.CreateDirectory(outDir);
 		Directory.CreateDirectory(glbDir);
-		ArenaPack.Write(package, loader, outDir, glbDir);
+		ArenaPack.Write(package, loader, abilities, outDir, glbDir);
 		return true;
 	}
 

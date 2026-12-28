@@ -2,6 +2,7 @@ package dev.deadcraft.server;
 
 import dev.deadcraft.fight.Arms;
 import dev.deadcraft.fight.Effect;
+import dev.deadcraft.fight.SevenSkills;
 import dev.deadcraft.fight.SevenSkills.LightningBall;
 import dev.deadcraft.fight.SevenSkills.PowerSurge;
 import dev.deadcraft.fight.SevenSkills.StaticCharge;
@@ -82,7 +83,7 @@ final class SevenSpells {
 				for (var e : near) shocked.putIfAbsent(e, now + LightningBall.LEAST);
 				shocked.entrySet().removeIf(e -> !e.getKey().isAlive() || e.getValue() < now && !near.contains(e.getKey()));
 				for (var e : shocked.keySet()) {
-					Spells.hurt(by, e, dps * LightningBall.TICK, here);
+					Spells.hurt(by, e, dps * LightningBall.TICK * (e instanceof ServerPlayer ? 1 : SevenSkills.OFF_CREATURES), here);
 					Spells.keep(by, e, Effect.SLOW, slow, 0.4);
 					Spells.show("seven_zap", by.player(), e, here, Spells.middle(e).subtract(here), 0, 1, 0.12);
 				}
@@ -163,7 +164,7 @@ final class SevenSpells {
 		}
 
 		private static void shock(Caster by, PowerSurge skill, LivingEntity e, double amount, Vec3 from) {
-			Spells.hurt(by, e, amount, from);
+			Spells.hurt(by, e, amount * (e instanceof ServerPlayer ? 1 : SevenSkills.OFF_CREATURES), from);
 			Spells.keep(by, e, Effect.ABILITY_WEAK, skill.n(by.fighter(), PowerSurge.WEAK), PowerSurge.WEAK_S);
 		}
 

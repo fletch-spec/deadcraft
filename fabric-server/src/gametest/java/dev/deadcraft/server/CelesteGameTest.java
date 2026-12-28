@@ -135,7 +135,8 @@ final class CelesteGameTest extends SpellGameTest {
 		}).thenIdle(29).thenExecute(() -> check(did.isEmpty(), "not at once")).thenIdle(8).thenExecute(() -> {
 			about(dealt(Combat.Kind.ABILITY), 55 + 0.63 * spirit, 0.001, "struck");
 			check(lost(c) == 0, "nobody past 8 metres");
-			about(did.getFirst().at(), 0.25 + 0.2 + 1.4, 0.06, "seconds later");
+			// It begins, falls and lands on a tick each: up to three late.
+			about(did.getFirst().at(), 0.25 + 0.2 + 1.4, 0.082, "seconds later");
 			about(spirit(), spirit, 0, "spirit, not yet more");
 		}).thenIdle(18).thenExecute(() -> {
 			about(spirit(), spirit + 6, 0.001, "spirit, for one hit");

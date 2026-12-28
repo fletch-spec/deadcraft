@@ -3,9 +3,7 @@ package dev.deadcraft.server;
 import dev.deadcraft.move.HeroMove;
 import dev.deadcraft.server.BotPaths.Leg;
 import dev.deadcraft.server.BotPaths.Spot;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /** One bot on its way somewhere: the movement keys, step by step, along what {@link BotPaths} found. No Minecraft in here. */
 final class BotWalk {
@@ -13,7 +11,9 @@ final class BotWalk {
 	/** Steps with no way made before it's given up. */
 	private static final int PATIENCE = 90;
 	/** And with a jump put off: stamina comes back in 4.5 s each. */
-	private static final int RESTS = 64 * 10;
+	private static final int RESTS = 64 * 5;
+	/** Places in a line that make a dash worth it. */
+	private static final int DASHES = 7;
 
 	private final BotPaths paths;
 	private List<Leg> path = List.of();
@@ -22,8 +22,8 @@ final class BotWalk {
 	private Spot begins, joined;
 	/** Waits until they stand: a jump under way is finished first. */
 	private List<Leg> found;
-	/** Places it didn't get to, and how often: each time a longer way round is worth it. */
-	private final Map<Long, Integer> barred = new HashMap<>();
+	/** How many places it didn't get to. */
+	private int gaveUp;
 	private double nearest = 1e9;
 	private int[] trick;
 	/** On the run up to a jump that will do. */
@@ -38,7 +38,7 @@ final class BotWalk {
 	/** From here on to there, once the way has been found. */
 	void go(Spot from, Spot goal) {
 		begins = from;
-		search = paths.new Search(from, goal, Map.copyOf(barred));
+		search = paths.new Search(from, goal, paths.barred);
 	}
 
 	/** Looks for it a little longer. Whether that's still going on. */
@@ -53,8 +53,14 @@ final class BotWalk {
 
 	/** Onto the new way, from wherever along it they've got to by now; or not at all, if they've gone elsewhere. */
 	private void join(HeroMove h) {
-		int at = near(h, begins) ? 0 : -1;
-		for (int i = 0; i < found.size(); i++) if (near(h, found.get(i).to())) at = i + 1;
+		// On the edge of the block they stand on they're further from its middle; but while they still move it may be behind them already.
+		boolean still = Math.hypot(h.vx, h.vz) < 30 && Math.hypot(begins.ux() - h.x, begins.uz() - h.z) < 1.4 * B && Math.abs(begins.uy() - h.y) < 40;
+		int at = still || near(h, begins) ? 0 : -1;
+		for (int i = 0; i < found.size(); i++) if (near(h, found.get(i).to())) {
+			// Not quite there: first there, or they'd cut a corner that may go round a hole.
+			var to = found.get(i).to();
+			at = found.get(i).jump() || Math.hypot(to.ux() - h.x, to.uz() - h.z) < 26 ? i + 1 : i;
+		}
 		if (at >= 0) {
 			path = found;
 			joined = begins;
@@ -66,6 +72,11 @@ final class BotWalk {
 
 	private static boolean near(HeroMove h, Spot s) {
 		return Math.hypot(s.ux() - h.x, s.uz() - h.z) < 1.1 * B && Math.abs(s.uy() - h.y) < 40;
+	}
+
+	/** For the log. */
+	String doing() {
+		return (search != null ? "looking for a way, " : "") + (leg < path.size() ? "at " + leg + " of " + path.size() + (jumps() ? ", to jump" : "") + ", stuck " + stuck : "nowhere to go") + ", " + gaveUp + " places given up";
 	}
 
 	void stop() {
@@ -83,6 +94,12 @@ final class BotWalk {
 		trick = null;
 	}
 
+	/** They didn't get there. Nor would anyone else, most likely. */
+	private void bar(Spot to) {
+		gaveUp++;
+		paths.barred.merge(to.key(), 1, (a, b) -> Math.min(BotPaths.MOST_BARRED, a + b));
+	}
+
 	/** The next place; null when there's none. */
 	Spot to() {
 		return leg < path.size() ? path.get(leg).to() : null;
@@ -93,9 +110,37 @@ final class BotWalk {
 		return leg < path.size() && path.get(leg).jump();
 	}
 
+	/** Whether the next few places are one after another in a line, on floor: enough of a run for a dash. */
+	boolean straight(HeroMove h) {
+		int far = leg + DASHES;
+		if (!h.grounded || far >= path.size()) return false;
+		var to = path.get(far).to();
+		double x = to.ux() - h.x, z = to.uz() - h.z, d = Math.hypot(x, z);
+		if (d < (DASHES - 1) * B * 0.95) return false;
+		for (int i = leg; i <= far; i++) {
+			var one = path.get(i);
+			if (one.jump() || Math.abs((one.to().ux() - h.x) * z - (one.to().uz() - h.z) * x) / d > 0.6 * B || Math.abs(one.to().uy() - h.y) > 1.1 * B) return false;
+		}
+		return true;
+	}
+
+	/** Whether it's all on foot from one of them to another. */
+	private boolean walks(int from, int to) {
+		for (int i = from; i < to; i++) if (path.get(i).jump()) return false;
+		return true;
+	}
+
 	/** The keys for the next step, looking straight at {@link #to}; -1 when there's nowhere to go. */
 	int keys(HeroMove h) {
 		if (found != null && h.grounded) join(h);
+		// A dash passes some of them by.
+		if (h.grounded) for (int i = Math.min(path.size() - 1, leg + DASHES + 2); i > leg; i--) {
+			var one = path.get(i);
+			if (one.jump() || Math.hypot(one.to().ux() - h.x, one.to().uz() - h.z) >= 26 || Math.abs(h.y - one.to().uy()) >= 40 || !walks(leg, i)) continue;
+			leg = i;
+			next();
+			break;
+		}
 		while (leg < path.size()) {
 			var to = path.get(leg).to();
 			if (!(h.grounded && Math.hypot(to.ux() - h.x, to.uz() - h.z) < 26 && Math.abs(h.y - to.uy()) < 40)) break;
@@ -110,14 +155,14 @@ final class BotWalk {
 			stuck = 0;
 		} else if (++stuck > PATIENCE && h.grounded) {
 			// It doesn't go: another way.
-			barred.merge(to.key(), 1, Integer::sum);
+			bar(to);
 			stop();
 			return -1;
 		}
 		int keys = BotPaths.towards(h, to);
 		if (h.grounded && jumps() && cameOff(h, to)) {
 			// Down between the two, short of it or before the jump: not that one again, or they'd go round in circles.
-			barred.merge(to.key(), 1, Integer::sum);
+			bar(to);
 			stop();
 			return -1;
 		}
@@ -134,7 +179,7 @@ final class BotWalk {
 			boolean rested = h.stamina == stamina;
 			stamina = h.stamina;
 			if (++waited > (rested ? 48 : RESTS)) {
-				barred.merge(to.key(), 1, Integer::sum);
+				bar(to);
 				stop();
 				return -1;
 			}

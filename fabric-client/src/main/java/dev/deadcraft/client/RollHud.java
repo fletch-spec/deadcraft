@@ -13,13 +13,13 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 
 /**
- * Deadlock's Street Brawl roll with Minecraft's items: the cylinder turns a chamber for each of three things, and one is
+ * Deadlock's Street Brawl roll: the cylinder turns a chamber for each of three things, and one is
  * picked with 1, 2 or 3. The player can still move and look round. Also the needle for a machine's last hit.
  * Sizes and times are from citadel_item_draft_panel.vcss, for a screen 1080 high.
  */
 final class RollHud {
 	private static final float FIRST = 0.2f, BETWEEN = 0.4f, REVEAL = 0.4f, LEAVE = 0.8f;
-	private static final int WHEEL = 3500, WHEEL_DOWN = 380, RING = 400, ICON = 140, APART = 420, ROW = 50;
+	private static final int WHEEL = 3500, WHEEL_DOWN = 380, RING = 400, ICON = 140, APART = 420, ROW = -60, LINE = 27;
 	private static final int ENHANCED = 0xFFE39BFF, PLAIN = 0xFFF0E6D2;
 
 	private static Payloads.Offer offer;
@@ -134,19 +134,45 @@ final class RollHud {
 			g.pose().pushMatrix();
 			g.pose().translate(x, y - 25 * s);
 			g.pose().scale(icon, icon);
-			g.item(choice.icon(), -8, -8);
-			g.itemDecorations(font, choice.icon(), -8, -8);
+			var art = RollArt.item(choice.icon());
+			if (art == null) g.item(choice.icon(), -8, -8);
+			else {
+				g.fill(-9, -9, 9, 9, alpha(choice.enhanced() ? ENHANCED : 0xFF201828, show));
+				g.blit(RenderPipelines.GUI_TEXTURED, art, -8, -8, 0, 0, 16, 16, 16, 16, alpha(0xFFFFFFFF, show));
+			}
 			g.pose().popMatrix();
 			text(g, choice.name(), x, y + 62 * s, 32 * s, alpha(choice.enhanced() ? ENHANCED : PLAIN, show));
 			if (choice.enhanced()) text(g, "ENHANCED", x, y + 98 * s, 24 * s, alpha(ENHANCED, show));
-			if (picked < 0) text(g, "[" + (i + 1) + "]", x, y + 215 * s, 36 * s, alpha(0xFFFFFFFF, show));
+			if (picked < 0) text(g, "[" + (i + 1) + "]", x, y + (choice.enhanced() ? 128 : 104) * s, 36 * s, alpha(0xFFFFFFFF, show));
+			// What it does, under the ring.
+			var lore = choice.icon().get(net.minecraft.core.component.DataComponents.LORE);
+			float line = y + 212 * s;
+			if (lore != null) for (var each : lore.lines()) {
+				var colour = each.getStyle().getColor();
+				text(g, each.getString(), x, line, 24 * s, alpha(colour == null ? PLAIN : colour.getValue(), show));
+				line += LINE * s;
+			}
 		}
 		if (hurryUntil != 0 && picked < 0) {
 			float left = Math.clamp((hurryUntil - System.nanoTime()) / (float) (hurryUntil - hurryFrom), 0f, 1f);
-			int w = (int) (300 * s), y = (int) (cy + (ROW + 275) * s), h = Math.max(2, (int) (12 * s));
+			int w = (int) (300 * s), y = (int) (cy + (ROW + 430) * s), h = Math.max(2, (int) (12 * s));
 			text(g, "Under attack: pick now", cx, y - 34 * s, 28 * s, 0xFFFF6A5A);
 			g.fill(cx - w, y, cx + w, y + h, 0xA0000000);
 			g.fill(cx - w, y, (int) (cx - w + 2 * w * left), y + h, 0xFFFF6A5A);
+		}
+	}
+
+	/** Deadlock's pictures over the vanilla things that stand for its items in the hotbar. */
+	static void hotbar(GuiGraphicsExtractor g) {
+		var player = Minecraft.getInstance().player;
+		if (player == null || player.isSpectator()) return;
+		for (int i = 0; i < 9; i++) {
+			var stack = player.getInventory().getItem(i);
+			var art = stack.isEmpty() ? null : RollArt.item(stack);
+			if (art == null) continue;
+			int x = g.guiWidth() / 2 - 88 + i * 20, y = g.guiHeight() - 19;
+			if (RollArt.enhanced(stack)) g.fill(x - 1, y - 1, x + 17, y + 17, ENHANCED);
+			g.blit(RenderPipelines.GUI_TEXTURED, art, x, y, 0, 0, 16, 16, 16, 16, 0xFFFFFFFF);
 		}
 	}
 

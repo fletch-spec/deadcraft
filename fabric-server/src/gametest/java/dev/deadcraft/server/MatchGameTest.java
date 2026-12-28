@@ -155,7 +155,7 @@ public class MatchGameTest {
 	}
 
 	/** Minutes each, for when their numbers change: only when asked for by name. A whole round still has every boss in it. */
-	private static final java.util.Set<String> LONG = java.util.Set.of("bosses", "cost", "pace");
+	private static final java.util.Set<String> LONG = java.util.Set.of("bosses", "cost", "pace", "tune");
 
 	/**
 	 * What's tested besides matches, by name. With DEADCRAFT_TESTS set to some of the names ("haze, wraith"), only those: about 20 seconds
@@ -177,10 +177,11 @@ public class MatchGameTest {
 		if (which.test("seven")) new SevenGameTest(helper).fights(play);
 		if (which.test("wraith")) new WraithGameTest(helper).fights(play);
 		if (which.test("celeste")) new CelesteGameTest(helper).fights(play);
+		if (which.test("tune")) new TuneGameTest(helper).matches(play);
 		if (which.test("city")) new CityGameTest(helper).builds(play);
 	}
 
-	@GameTest(maxTicks = 200000)
+	@GameTest(maxTicks = 20_000_000)
 	public void matchesPlayFromLobbyToWinner(GameTestHelper helper) {
 		test = helper;
 		String only = System.getenv("DEADCRAFT_TESTS");
@@ -196,7 +197,7 @@ public class MatchGameTest {
 		ServerPlayer[] p = new ServerPlayer[3];
 
 		// A connected player's own tick (border damage, for one) comes from their connection, which these don't have.
-		helper.onEachTick(() -> List.copyOf(players).forEach(ServerPlayer::doTick));
+		EachTick.run(() -> List.copyOf(players).forEach(ServerPlayer::doTick));
 		var play = helper.startSequence();
 		play.thenExecute(() -> {
 			check(DhgServer.runner() == null, "nothing happens in a world without an arena");

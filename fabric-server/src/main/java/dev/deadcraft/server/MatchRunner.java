@@ -48,7 +48,9 @@ public final class MatchRunner {
 	private static final int LANDING = 40 * Match.SECOND, STOOD = 10;
 	/** What a fall costs of one's souls, and what whoever did it gets besides those. */
 	static final double FALL_COSTS = 0.15;
-	static final int KILL_SOULS = 150;
+	static final int KILL_SOULS = 250;
+	/** Besides what they may choose. */
+	static final int STATUE_SOULS = 40, MACHINE_SOULS = 80;
 	/** Just back, they can't be hurt, nor hurt anyone, for this long. */
 	private static final int SAFE = 3 * Match.SECOND;
 	/** Back about this far from the nearest other, blocks; and never nearer than this to a camp or a boss. */
@@ -78,7 +80,7 @@ public final class MatchRunner {
 	private final Props props;
 	private final Rolls rolls;
 	private final MapLife life;
-	/** Chests of Deadlock items, and fists; or machines and statues, and Minecraft's weapons. Everyone is a hero in both. */
+	/** Chests of Deadlock's items; or machines and statues, which let them choose one of three. Everyone is a hero in both. */
 	private boolean heroesOn;
 	private int started;
 	/** Names as the match began, for messages about players who have left. */
@@ -164,6 +166,7 @@ public final class MatchRunner {
 			rolls.practice(player, broken.well() ? "Practice, perfect timing" : "Practice", Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), 0, random));
 			return;
 		}
+		Combat.souls(player, broken.machine() ? MACHINE_SOULS : STATUE_SOULS);
 		rolls.offer(player, broken.well() ? "Perfect timing: enhanced" : broken.machine() ? "Sinner's Sacrifice" : "Golden statue", broken.machine() ? "machine" : "statue",
 			Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), minutes(), random));
 	}
@@ -289,7 +292,7 @@ public final class MatchRunner {
 		safe.clear();
 		last = last();
 		if (heroesOn) arena.fillChests(random);
-		else props.place();
+		else props.place(playing.size());
 		var spots = new ArrayList<>(arena.layout().pedestals());
 		Collections.shuffle(spots, random);
 		for (ServerPlayer player : playing) {
@@ -360,6 +363,27 @@ public final class MatchRunner {
 	/** Where the border closes; null before it's told. */
 	Last lastCircle() {
 		return last != null && sinceGo() >= match.rules().shrinkStart() - TOLD_BEFORE ? last : null;
+	}
+
+	/** How far inside the border that will be, blocks, so many seconds from now; negative for outside. */
+	double inside(double x, double z, double seconds) {
+		var rules = match.rules();
+		var layout = arena.layout();
+		double t = sinceGo() + seconds * Match.SECOND, size = layout.borderSize(), mx = arena.origin().getX() + layout.borderX(), mz = arena.origin().getZ() + layout.borderZ();
+		double shut = Math.clamp((t - rules.shrinkStart()) / Math.max(1, rules.shrinkEnd() - rules.shrinkStart()), 0, 1), gone = rules.goneStart() <= 0 ? 0 : Math.clamp((t - rules.goneStart()) / Math.max(1, rules.goneEnd() - rules.goneStart()), 0, 1);
+		if (last != null) {
+			double room = Math.max(0, (size - last.size()) / 2);
+			mx += Math.clamp(last.x() - mx, -room, room) * shut;
+			mz += Math.clamp(last.z() - mz, -room, room) * shut;
+			size += (last.size() - size) * shut;
+			size -= size * gone;
+		}
+		return size / 2 - Math.max(Math.abs(x - mx), Math.abs(z - mz));
+	}
+
+	/** Whether they're just back, and can't be hurt yet. */
+	boolean safe(UUID player) {
+		return safe.containsKey(player);
 	}
 
 	/** Empty hands, full health: for the start of a match and the return to the lobby. */

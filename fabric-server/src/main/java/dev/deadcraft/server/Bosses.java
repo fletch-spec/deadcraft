@@ -141,6 +141,20 @@ final class Bosses {
 			bar = new ServerBossEvent(UUID.randomUUID(), Component.literal(name), colour, BossEvent.BossBarOverlay.NOTCHED_10);
 		}
 
+		/** Here, and to be fought. */
+		boolean here() {
+			return out && !fallen;
+		}
+
+		/** Heroes' damage until it falls. */
+		double toGo() {
+			return left * most;
+		}
+
+		int souls() {
+			return souls;
+		}
+
 		/** Its bodies, into the world. */
 		abstract void make();
 

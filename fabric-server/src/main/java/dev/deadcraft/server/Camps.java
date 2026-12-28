@@ -34,6 +34,9 @@ final class Camps {
 	/** From the swing to the blow: time to step back. */
 	private static final int WINDS_UP = 7;
 
+	/** Deadlock's souls for each, times that: a match has nobody else to farm, and is half as long. */
+	static final double MORE_SOULS = 2;
+
 	/** {@code reach}: blocks, from body to body. {@code from}: shoots from there; 0 for one that doesn't. {@code every}: ticks between blows. */
 	private record Sort(EntityType<?> looks, net.minecraft.world.item.Item holds, double health, int souls, double damage, int every, double speed, double from, double scale, Beast.Voice voice) {}
 
@@ -94,7 +97,8 @@ final class Camps {
 			}
 			boolean near = life.near(middle, all.stream().anyMatch(o -> o.body != null) ? GONE : THERE);
 			for (var one : all) one.there(near && !one.fallen);
-			target = near ? whom() : null;
+			// Nobody is after anyone who waits there for them to come back.
+			target = near && all.stream().anyMatch(o -> !o.fallen) ? whom() : null;
 		}
 
 		/** Whoever they're after already, or the nearest they see. */
@@ -167,7 +171,7 @@ final class Camps {
 		public void died(Beast beast, ServerPlayer by) {
 			fallen = true;
 			camp.fell = life.now;
-			if (by != null) Combat.souls(by, (int) Math.round(sort.souls * (1 + MORE_A_MINUTE * life.now / (60.0 * Match.SECOND))));
+			if (by != null) Combat.souls(by, (int) Math.round(MORE_SOULS * sort.souls * (1 + MORE_A_MINUTE * life.now / (60.0 * Match.SECOND))));
 		}
 
 		@Override
@@ -251,7 +255,23 @@ final class Camps {
 		}
 	}
 
-	// ---- for tests ---------------------------------------------------------------------------
+	// ---- for bots and tests ------------------------------------------------------------------
+
+	/** What's left of it, or will be there by then: ticks from now. */
+	private List<One> left(int camp, int by) {
+		var c = camps.get(camp);
+		return c.fell >= 0 && life.now + by - c.fell >= BACK ? c.all : c.all.stream().filter(o -> !o.fallen).toList();
+	}
+
+	/** Souls for it, and heroes' damage it takes. */
+	double souls(int camp, int by) {
+		return MORE_SOULS * left(camp, by).stream().mapToDouble(o -> o.sort.souls).sum() * (1 + MORE_A_MINUTE * life.now / (60.0 * Match.SECOND));
+	}
+
+	double health(int camp, int by) {
+		return left(camp, by).stream().mapToDouble(o -> o.sort.health).sum();
+	}
+
 
 	/** Those standing in that camp now. */
 	List<Beast> bodies(int camp) {

@@ -1,3 +1,4 @@
+using ValveKeyValue;
 using SkiaSharp;
 using SteamDatabase.ValvePak;
 using ValveResourceFormat;
@@ -8,7 +9,7 @@ namespace Deadcraft.HeroExport;
 
 /// <summary>
 /// What a match puts in a Minecraft arena, from the player's own Deadlock: the Sinner's Sacrifice machine and the golden
-/// statue (packs like the heroes', <c>prop_*.dchero</c>), and Street Brawl's item roll (<c>roll_*.png</c>).
+/// statue (packs like the heroes', <c>prop_*.dchero</c>), Street Brawl's item roll (<c>roll_*.png</c>), and the shop's pictures of items (<c>items/upgrade_*.png</c>).
 /// </summary>
 internal static class ArenaPack
 {
@@ -31,11 +32,37 @@ internal static class ArenaPack
 		("roll_ring_rare", Brawl + "rings/ring_outer_rare_psd"), ("roll_ring", Brawl + "rings/ring_background_psd"),
 	];
 
-	public static bool IsCurrent(string folder) =>
-		Props.All(p => HeroPack.IsCurrent(Path.Combine(folder, p.Name + ".dchero"))) && File.Exists(Path.Combine(folder, Images[^1].Name + ".png"));
+	/// <summary>Across, pixels; and the one written last.</summary>
+	private const int ItemSize = 128;
+	private const string LastItem = "complete.txt";
 
-	public static void Write(Package package, GameFileLoader loader, string outDir, string glbDir)
+	public static bool IsCurrent(string folder) =>
+		File.Exists(Path.Combine(folder, "items", LastItem)) && Props.All(p => HeroPack.IsCurrent(Path.Combine(folder, p.Name + ".dchero"))) && File.Exists(Path.Combine(folder, Images[^1].Name + ".png"));
+
+	/// <summary>Every item in the shop that has a picture: which of them our game uses is the game's to know.</summary>
+	private static void Items(GameFileLoader loader, KVObject abilities, string outDir)
 	{
+		string folder = Path.Combine(outDir, "items");
+		Directory.CreateDirectory(folder);
+		int n = 0;
+		foreach (var (name, item) in abilities)
+		{
+			if (!name.StartsWith("upgrade_") || item.ValueType != KVValueType.Collection || !item.TryGetValue("m_strShopIconLarge", out var named) && !item.TryGetValue("m_strAbilityImage", out named)) continue;
+			string path = ((string)named).Replace("file://{images}/", "panorama/images/").Replace(".psd", "_psd.vtex").Replace(".png", "_png.vtex");
+			if (!path.Contains("/items/") || loader.LoadFileCompiled(path)?.DataBlock is not Texture texture) continue;
+			using var full = texture.GenerateBitmap();
+			using var small = full.Resize(new SKImageInfo(ItemSize, ItemSize, SKColorType.Rgba8888, SKAlphaType.Unpremul), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+			using var png = small.Encode(SKEncodedImageFormat.Png, 100);
+			File.WriteAllBytes(Path.Combine(folder, name + ".png"), png.ToArray());
+			n++;
+		}
+		File.WriteAllText(Path.Combine(folder, LastItem), $"{n} items\n");
+		Console.WriteLine($"{n} items' pictures");
+	}
+
+	public static void Write(Package package, GameFileLoader loader, KVObject abilities, string outDir, string glbDir)
+	{
+		Items(loader, abilities, outDir);
 		foreach (var prop in Props)
 		{
 			var resource = loader.LoadFileCompiled(prop.Model) ?? throw new InvalidOperationException($"could not load {prop.Model}");

@@ -169,11 +169,12 @@ abstract class SpellGameTest {
 			c = server.getPlayerList().getPlayerByName("Bot3");
 			middle = runner.arena().origin().offset(0, 30, 0);
 			floor(Blocks.GLASS.defaultBlockState());
-		}).thenIdle(3).thenExecute(() -> {
+		}).thenIdle(3).thenWaitUntil(() -> check(!CityBuilding.on(), "the map is there")).thenExecute(() -> {
 			check(runner.pick(a, hero) == null && runner.pick(b, Hero.ABRAMS) == null && runner.pick(c, Hero.WRAITH) == null, "picked");
-			check(runner.start() == null, "a match of stand-ins");
+			String no = runner.start();
+			check(no == null, "a match of stand-ins: " + no);
 			on = true;
-			test.onEachTick(this::drive);
+			EachTick.run(this::drive);
 		}).thenWaitUntil(() -> check(runner.match().phase() == Phase.RUNNING && HeroMoves.moves(a) && HeroMoves.moves(b) && HeroMoves.moves(c), "begun")).thenIdle(2);
 		tests(play);
 		play.thenExecute(() -> {
@@ -194,6 +195,6 @@ abstract class SpellGameTest {
 
 	/** Once for all heroes' tests, before the first. */
 	static void clock(GameTestHelper test) {
-		test.onEachTick(() -> ticks++);
+		EachTick.run(() -> ticks++);
 	}
 }

@@ -23,6 +23,8 @@ final class BotPaths implements Solids {
 	private static final int FAR = 10;
 	/** Places one search looks at before it takes the nearest it found. */
 	private static final int MOST = 60_000;
+	/** How much further away a place counts than it is: the way found is a little longer, and found much sooner. */
+	private static final double WEIGHT = 1.7;
 	/** Ways a jump may go on: how many steps from now to jump again, and to dash; -1 for not. */
 	private static final int[][] TRICKS = {{-1, -1}, {0, -1}, {12, -1}, {24, -1}, {-1, 0}, {-1, 16}, {0, 24}, {12, 40}, {0, 48}, {24, 56}};
 	/** Every place within a jump's reach, as {across x, across z}. */
@@ -76,6 +78,9 @@ final class BotPaths implements Solids {
 	private final int low, high;
 	private final Map<Long, List<Spot>> columns = new HashMap<>();
 	private final Map<Long, List<Way>> ways = new HashMap<>();
+	/** Places somebody couldn't be got to, and how often, up to so many: each time a longer way round is worth it, for everyone. */
+	final Map<Long, Integer> barred = new HashMap<>();
+	static final int MOST_BARRED = 3;
 	/** Of 16 blocks each way: a map has millions of blocks, nearly all of them air. */
 	private final Map<Long, double[][]> cubes = new HashMap<>();
 
@@ -85,11 +90,30 @@ final class BotPaths implements Solids {
 		this.high = high;
 	}
 
-	/** Machines and statues come and go. */
-	void forget() {
-		columns.clear();
-		ways.clear();
-		cubes.clear();
+	/** Those blocks aren't what they were: machines and statues come and go. */
+	void changed(java.util.Collection<int[]> blocks) {
+		var near = new HashSet<Long>();
+		for (int[] b : blocks) {
+			var cube = cubes.get(pack(b[0] >> 4, b[1] >> 4, b[2] >> 4));
+			if (cube != null) cube[(b[1] & 15) << 8 | (b[2] & 15) << 4 | b[0] & 15] = null;
+			columns.remove((long) b[0] << 32 | b[2] & 0xFFFFFFFFL);
+			for (int x = -FAR - 1; x <= FAR + 1; x++) for (int z = -FAR - 1; z <= FAR + 1; z++) near.add(pack(b[0] + x, 0, b[2] + z));
+		}
+		ways.keySet().removeIf(k -> near.contains(k & ~0xFFFL));
+	}
+
+	private final java.util.ArrayDeque<Spot> toLearn = new java.util.ArrayDeque<>();
+	private final Set<Long> learnt = new HashSet<>();
+
+	/** Looks at the map from there on, a little at a time: a way over ground that's known is found many times faster. */
+	void learn(Spot from) {
+		if (from != null && learnt.add(from.key())) toLearn.add(from);
+	}
+
+	/** Whether there's more to learn. */
+	boolean learn(long nanoseconds) {
+		for (long until = System.nanoTime() + nanoseconds; !toLearn.isEmpty() && System.nanoTime() < until;) for (var way : ways(toLearn.poll())) learn(way.to);
+		return !toLearn.isEmpty();
 	}
 
 	// ---- blocks ------------------------------------------------------------------------------
@@ -144,7 +168,7 @@ final class BotPaths implements Solids {
 		});
 	}
 
-	/** The place to stand at or under that point, looked for a little way round it too. Null if there's none. */
+	/** The place to stand at or under that point, looked for a little way round it too, rather that high than right there: they may stand on an edge. Null if there's none. */
 	Spot spot(double x, double y, double z) {
 		int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
 		Spot best = null;
@@ -152,7 +176,7 @@ final class BotPaths implements Solids {
 		for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (var s : column(bx + dx, bz + dz)) {
 			double up = s.floor - y;
 			if (up > 1.2) continue;
-			double far = Math.hypot(s.x + 0.5 - x, s.z + 0.5 - z) * 2 + Math.abs(up);
+			double far = Math.hypot(s.x + 0.5 - x, s.z + 0.5 - z) * 2 + 3 * Math.abs(up);
 			if (far < least) {
 				least = far;
 				best = s;
@@ -202,7 +226,7 @@ final class BotPaths implements Solids {
 					any = true;
 					if (!clear(to.x, to.z, up < -STEP ? Math.ceil(to.floor - 0.01) : to.floor + STEP, Math.max(s.floor, to.floor) + 1.7)) continue;
 					ways.add(new Way(to, false, (across ? 1.41 : 1) + Math.max(0, -up - 1) * 0.3));
-				} else if (!across && clear(s.x, s.z, s.floor + STEP, to.floor + 1.7)) ways.add(new Way(to, true, up <= CLIMB ? 3 : 6));
+				} else if (!across && clear(s.x, s.z, s.floor + STEP, to.floor + 1.7)) ways.add(new Way(to, true, up <= CLIMB ? 5 : 14));
 			}
 			edge |= !any;
 		}
@@ -212,7 +236,7 @@ final class BotPaths implements Solids {
 			for (var to : column(s.x + a[0], s.z + a[1])) {
 				double up = to.floor - s.floor;
 				if (up > 3.2 || up < -DROP || !over(s, to, far)) continue;
-				ways.add(new Way(to, true, far * 1.2 + 3 + Math.max(0, up) * 1.5 + (far > 6 ? 5 : 0)));
+				ways.add(new Way(to, true, far * 1.5 + 8 + Math.max(0, up) * 2 + (far > 6 ? 12 : 0)));
 			}
 		}
 		return ways;
@@ -254,7 +278,11 @@ final class BotPaths implements Solids {
 			this.barred = barred;
 			nearest = from;
 			costs.put(from.key(), 0.0);
-			open.add(new Open(from, 0, from.far(goal)));
+			open.add(new Open(from, 0, WEIGHT * from.far(goal)));
+		}
+
+		int looked() {
+			return looked;
 		}
 
 		void go(int most) {
@@ -279,7 +307,7 @@ final class BotPaths implements Solids {
 					before.put(key, next.at);
 					if (way.jump) jumps.add(key);
 					else jumps.remove(key);
-					open.add(new Open(way.to, cost, cost + way.to.far(goal)));
+					open.add(new Open(way.to, cost, cost + WEIGHT * way.to.far(goal)));
 				}
 			}
 		}
