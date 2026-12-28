@@ -3,7 +3,7 @@
   "id": "deadcraft",
   "version": "${version}",
   "name": "Deadcraft",
-  "description": "Play as a Deadlock hero: Deadlock's engine moves you, Minecraft draws the world.",
+  "description": "Play as a Deadlock hero: its movement, gun and abilities, in a Minecraft world.",
   "authors": ["Fletcher C."],
   "contact": { "sources": "https://github.com/fletch-spec/deadcraft" },
   "license": "MIT",

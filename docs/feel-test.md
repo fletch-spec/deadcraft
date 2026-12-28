@@ -18,12 +18,12 @@ You run every step; nothing here is automated. Steps marked **(unverified)** com
 |---|---|---|
 | Minecraft Java 26.3 | Any launcher, singleplayer creative | Only needs vanilla |
 | Python 3.11+ | Already on the desktop (3.14) | For MC2CS |
-| MC2CS | `git clone https://github.com/dotthegod/MC2CS C:\tools\MC2CS`, then `pip install -r requirements.txt` in it | GPL-3; kept outside this repo |
+| MC2CS | `git clone https://github.com/dotthegod/MC2CS C:\_tools\MC2CS`, then `pip install -r requirements.txt` in it | GPL-3; kept outside this repo |
 | CSDK 12 (Hammer for Deadlock) | [deadlockmodding.pages.dev → CSDK 12](https://deadlockmodding.pages.dev/modding-tools/csdk-12) | Community toolkit, Google Drive download. **(unverified)** |
 | Deadworks | `.\tools\get-deadworks.ps1 -Install` | Already done on the desktop |
 
 **CSDK 12 setup, condensed from its page (unverified):**
-1. Unpack `Reduced_CSDK_12` somewhere outside OneDrive, e.g. `C:\tools\Reduced_CSDK_12`.
+1. Unpack `Reduced_CSDK_12` somewhere outside OneDrive, e.g. `C:\_tools\Reduced_CSDK_12`.
 2. Map making needs full game files. Use DepotDownloader with the two commands on the CSDK page (app 1422450, depots 1422451 and 1422456), `-dir` pointing at the CSDK folder. You must own Deadlock.
 3. Open `game\citadel\pak01_dir.vpk` in Source 2 Viewer, choose **Export as is** into `game\citadel`, then delete the `pak01_*.vpk` files from `game\citadel` and `game\core` **in the CSDK folder only**.
 4. Re-extract the CSDK zip over the folder, replacing files.
@@ -40,7 +40,7 @@ Never edit Deadlock's own files in the Steam folder. The only thing we add there
 
 ## 2. Convert with MC2CS
 
-1. `cd C:\tools\MC2CS` then `python main.py`.
+1. `cd C:\_tools\MC2CS` then `python main.py`.
 2. Settings:
 
 | Setting | Value | Why |
@@ -55,7 +55,7 @@ Never edit Deadlock's own files in the Steam folder. The only thing we add there
 | Liquids, trigger_hurt, ladders, slime, lighting | off | Not needed for the feel test |
 | Addon export | off | |
 
-3. **Convert.** `feel1.vmap` is written next to `feel1.nbt`. Copy it to `C:\tools\Reduced_CSDK_12\content\citadel_addons\deadcraft_feel\maps\feel1.vmap`.
+3. **Convert.** `feel1.vmap` is written next to `feel1.nbt`. Copy it to `C:\_tools\Reduced_CSDK_12\content\citadel_addons\deadcraft_feel\maps\feel1.vmap`.
 
 ## 3. Compile in Hammer (unverified)
 

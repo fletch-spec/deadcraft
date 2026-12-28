@@ -52,7 +52,11 @@ public final class Effects {
 	/** No effect lives longer than this, seconds (a safety net for ones that never end). */
 	private static final float MAX_LIFE_S = 8;
 	private static final int MAX_ACTIVE = 96;
+	/** What's still there so long after it was stopped would never go: some particles wait for something we don't do. */
+	private static final float FADES_S = 3;
 
+	/** Every hero's that has been asked for; null for one this computer doesn't have. */
+	private static final Map<String, FxPack> packs = new HashMap<>();
 	private static FxPack pack;
 	private static String packHero;
 	private static String problem = "";
@@ -80,19 +84,47 @@ public final class Effects {
 	/** A playing effect. */
 	public static final class Active {
 		public final FxSystem system;
+		final FxPack pack;
 		final double ox, oy, oz;
 		final Driver driver;
-		float time;
+		float time, over;
 		boolean stopped;
 		/** Lives as long as its driver keeps it (the wand's flames), not just {@link #MAX_LIFE_S}. */
 		boolean persistent;
+		/** How bright, and how big, next to Deadlock's. */
+		float bright = 1, size = 1;
 
-		Active(FxSystem system, double ox, double oy, double oz, Driver driver) {
+		Active(FxPack pack, FxSystem system, double ox, double oy, double oz, Driver driver) {
+			this.pack = pack;
 			this.system = system;
 			this.ox = ox;
 			this.oy = oy;
 			this.oz = oz;
 			this.driver = driver;
+		}
+
+		/** Sets a control point that's three numbers and no place (a radius, a colour), Source's units. */
+		public void value(int cp, double x, double y, double z) {
+			system.cp(cp).position((float) x, (float) y, (float) z);
+		}
+
+		public void bright(double share) {
+			bright = (float) share;
+		}
+
+		/** Bigger or smaller about where it started: only for what stays there. */
+		public void size(double share) {
+			size = (float) share;
+		}
+
+		/** Leaves out parts by (some of) their names. */
+		public void without(String part) {
+			system.without(part);
+		}
+
+		/** It lives as long as its driver says. */
+		public void stays() {
+			persistent = true;
 		}
 
 		/** Places a control point at a Minecraft world position, facing a Minecraft direction. */
@@ -116,10 +148,18 @@ public final class Effects {
 		if (hero.equals(packHero)) return null;  // tried already
 		packHero = hero;
 		close();
+		return pack = pack(hero);
+	}
+
+	/** Any hero's: others' abilities are theirs. */
+	public static FxPack pack(String hero) {
+		if (packs.containsKey(hero)) return packs.get(hero);
+		FxPack pack = null;
 		Path file = HeroRenderer.heroFile(hero + ".dcfx");
 		if (!Files.exists(file)) {
 			problem = "no " + file + " (run: dotnet run --project tools/hero-export " + hero + " --fx)";
 			FxPack.LOG.warn("Deadcraft: effects: {}", problem);
+			packs.put(hero, null);
 			return null;
 		}
 		try {
@@ -131,6 +171,7 @@ public final class Effects {
 			problem = "can't load " + file + ": " + e;
 			FxPack.LOG.warn("Deadcraft: effects: {}", problem, e);
 		}
+		packs.put(hero, pack);
 		return pack;
 	}
 
@@ -139,28 +180,41 @@ public final class Effects {
 	}
 
 	private static void close() {
-		active.clear();
-		hand.clear();
 		orbChargeFx = null;
 		orbHeld = false;
-		handStarting.clear();
-		for (int i = 0; i < wandFlames.length; i++) wandFlames[i] = null;
-		if (pack != null) {
-			try {
-				pack.close();
-			} catch (Exception ignored) {
-				// nothing to do
-			}
+		for (int i = 0; i < wandFlames.length; i++) {
+			if (wandFlames[i] != null) wandFlames[i].stop();
+			wandFlames[i] = null;
 		}
 		pack = null;
 	}
 
 	/** Starts an effect at a world position (null if the pack doesn't have it). */
 	public static Active play(String path, Vec3 at, Vec3 forward, Driver driver) {
-		FxPack p = pack();
+		return play(pack(), path, at, forward, driver);
+	}
+
+	/** The same from any hero's pack. */
+	public static Active play(String hero, String path, Vec3 at, Vec3 forward, Driver driver) {
+		var played = broken ? null : play(pack(hero), path, at, forward, driver);
+		if (played == null && !broken && missing.add(path)) FxPack.LOG.warn("Deadcraft: effects: {} has no {}", hero, path);
+		return played;
+	}
+
+	private static final java.util.Set<String> missing = new java.util.HashSet<>();
+
+	/** A bullet that's there at once. */
+	public static void streak(String hero, Vec3 from, Vec3 to) {
+		var way = new Way(from, from.distanceTo(to) / 120);
+		way.add(to);
+		way.end(null);
+		if (!broken) play(new Tracer(way, null, false, colour(hero), 0.04f));
+	}
+
+	private static Active play(FxPack p, String path, Vec3 at, Vec3 forward, Driver driver) {
 		if (p == null || path == null || !p.has(path)) return null;
 		if (active.size() >= MAX_ACTIVE) active.remove(0).system.stop();
-		Active a = new Active(new FxSystem(p, path, seed++ * 7919), at.x, at.y, at.z, driver);
+		Active a = new Active(p, new FxSystem(p, path, seed++ * 7919), at.x, at.y, at.z, driver);
 		a.place(0, at, forward);
 		(stepping ? starting : active).add(a);
 		return a;
@@ -365,7 +419,7 @@ public final class Effects {
 	public static boolean gunShot(String weapon, Vec3 drawnMuzzle, List<Vec3> path, double step, Vec3 hitNormal) {
 		FxPack p = broken ? null : pack();
 		if (p == null || path.size() < 2) return false;
-		if (handBuilt()) return handShot(p, weapon, drawnMuzzle, path, step, hitNormal);
+		if (handBuilt()) return handShot(p, weapon, drawnMuzzle, new Way(path, step, hitNormal));
 		String tracer = p.effect(weapon, GUN_TRACER), muzzle = p.effect(weapon, GUN_MUZZLE), impact = p.effect(weapon, GUN_IMPACT);
 		if (tracer == null) return false;
 		Vec3 from = path.get(0), dir = path.get(1).subtract(from).normalize();
@@ -399,22 +453,19 @@ public final class Effects {
 	 * not the weapon's) as daggers of light. No muzzle flash without a drawn muzzle (a ricochet leaves from where the
 	 * bullet bounced).
 	 */
-	private static boolean handShot(FxPack p, String weapon, Vec3 drawnMuzzle, List<Vec3> path, double step, Vec3 hitNormal) {
+	private static boolean handShot(FxPack p, String weapon, Vec3 drawnMuzzle, Way way) {
 		boolean ability = weapon != null && !weapon.startsWith("citadel_weapon_");
-		Vec3 from = path.get(0), dir = path.get(1).subtract(from).normalize();
+		Vec3 from = way.from(), dir = way.direction();
 		Vec3 wand = drawnMuzzle != null ? drawnMuzzle : from;
 		if (drawnMuzzle != null && !ability) play(CelesteFx.muzzleFlash(p, wand, dir, seed++ * 7919));
 		Vec3 offset = wand.subtract(from);
-		double total = step * (path.size() - 1);
 		float[] clock = {0};
 		boolean[] done = {false};
 		// The bullet's position on its own clock (the tracer's ribbon steps it): from the drawn wand onto the real path.
 		Supplier<Vec3> bullet = () -> {
 			if (done[0]) return null;
 			double t = clock[0];
-			double f = Math.min(t, total) / step;
-			int i = Math.min(path.size() - 2, (int) f);
-			Vec3 at = path.get(i).lerp(path.get(i + 1), f - i);
+			Vec3 at = way.at(t);
 			double blend = Math.max(0, 1 - t / MUZZLE_BLEND_S);
 			return at.add(offset.scale(blend * blend));
 		};
@@ -423,10 +474,10 @@ public final class Effects {
 			@Override
 			public boolean tick(float dt) {
 				clock[0] += dt;
-				if (!done[0] && clock[0] >= total) {
+				if (!done[0] && way.over(clock[0])) {
 					done[0] = true;
 					tracer.stop();
-					Vec3 end = path.get(path.size() - 1);
+					Vec3 end = way.last(), hitNormal = way.out();
 					if (hitNormal != null) play(ability ? CelesteFx.radiantHit(p, end, hitNormal, seed++ * 7919) : CelesteFx.impact(p, end, hitNormal, seed++ * 7919));
 				}
 				return tracer.tick(dt);
@@ -443,6 +494,30 @@ public final class Effects {
 			}
 		});
 		return true;
+	}
+
+	/** Each hero's bullets: colour (as light, so darker is fainter) and half their width, blocks. */
+	private static int colour(String hero) {
+		return switch (hero) {
+			case "haze" -> 0xFFB070FF;
+			case "inferno" -> 0xFFFF7A28;
+			case "atlas" -> 0xFFFFC890;
+			case "gigawatt" -> 0xFF70C8FF;
+			case "wraith" -> 0xFFC070FF;
+			default -> 0xFFFFD8F0;
+		};
+	}
+
+	/**
+	 * One bullet, at least two points of its way known: Celeste's own by hand if she's the player's, anyone else's a streak.
+	 */
+	public static void bullet(String hero, boolean mine, Way way, Vec3 muzzle, boolean flash) {
+		if (broken) return;
+		if (mine && hero.equals("unicorn") && handBuilt() && pack() != null) {
+			String weapon = weaponName();
+			if (weapon != null && handShot(pack, weapon, muzzle, way)) return;
+		}
+		play(new Tracer(way, muzzle, flash, colour(hero), hero.equals("unicorn") ? 0.09f : hero.equals("atlas") ? 0.025f : 0.04f));
 	}
 
 	// ---- Celeste's abilities and movement (hand-built) -----------------------------------------------
@@ -764,11 +839,12 @@ public final class Effects {
 			a.time += dt;
 			if (!a.stopped && a.driver != null && !a.driver.drive(a, a.time)) {
 				a.stopped = true;
+				a.over = a.time;
 				a.system.stop();
 			}
 			a.system.camera((float) ((eye.x - a.ox) * UNITS_PER_BLOCK), (float) (-(eye.z - a.oz) * UNITS_PER_BLOCK), (float) ((eye.y - a.oy) * UNITS_PER_BLOCK));
 			a.system.update(dt);
-			if ((a.time > MAX_LIFE_S && !a.persistent) || (a.time > 0.05f && a.system.finished())) it.remove();
+			if ((a.time > MAX_LIFE_S && !a.persistent) || a.stopped && a.time > a.over + FADES_S || (a.time > 0.05f && a.system.finished())) it.remove();
 		}
 		for (Iterator<Vfx> it = hand.iterator(); it.hasNext();) {
 			if (!it.next().tick(dt)) it.remove();
@@ -778,7 +854,7 @@ public final class Effects {
 		starting.clear();
 		hand.addAll(handStarting);
 		handStarting.clear();
-		if ((active.isEmpty() && hand.isEmpty()) || pack == null) return;
+		if (active.isEmpty() && hand.isEmpty()) return;
 
 		// Last frame's buckets, emptied (their arrays are kept: no per-frame garbage). Additive and blended apart.
 		for (Bucket b : buckets.values()) b.count = 0;
@@ -788,14 +864,15 @@ public final class Effects {
 		for (Active a : active) {
 			float[] eyeSrc = {(float) ((eye.x - a.ox) * UNITS_PER_BLOCK), (float) (-(eye.z - a.oz) * UNITS_PER_BLOCK), (float) ((eye.y - a.oy) * UNITS_PER_BLOCK)};
 			float bx = (float) (a.ox - eye.x), by = (float) (a.oy - eye.y), bz = (float) (a.oz - eye.z);
-			Renderers.draw(a.system, pack, new Renderers.View(eyeSrc, right, upSrc), (texture, add, xyz, uv, argb, bright) -> {
+			Renderers.draw(a.system, a.pack, new Renderers.View(eyeSrc, right, upSrc), (texture, add, xyz, uv, argb, bright) -> {
 				Bucket b = bucket(texture, add);
+				if (a.size != 1) for (int i = 0; i < 12; i++) xyz[i] = eyeSrc[i % 3] * (a.size - 1) + xyz[i] * a.size;
 				// The size setting grows each card about its centre.
 				float cx = (xyz[0] + xyz[3] + xyz[6] + xyz[9]) / 4, cy = (xyz[1] + xyz[4] + xyz[7] + xyz[10]) / 4, cz = (xyz[2] + xyz[5] + xyz[8] + xyz[11]) / 4;
 				for (int i = 0; i < 4; i++) {
 					float x = cx + (xyz[i * 3] - cx) * size, y = cy + (xyz[i * 3 + 1] - cy) * size, z = cz + (xyz[i * 3 + 2] - cz) * size;
 					// Source (x, y, z) to Minecraft (x, z, -y), in blocks, relative to the camera.
-					b.add(bx + x / UNITS_PER_BLOCK, by + z / UNITS_PER_BLOCK, bz - y / UNITS_PER_BLOCK, uv[i * 2], uv[i * 2 + 1], argb[i], bright * brightness);
+					b.add(bx + x / UNITS_PER_BLOCK, by + z / UNITS_PER_BLOCK, bz - y / UNITS_PER_BLOCK, uv[i * 2], uv[i * 2 + 1], argb[i], bright * brightness * a.bright);
 				}
 			});
 		}
@@ -948,7 +1025,9 @@ public final class Effects {
 			image = new NativeImage(size, size, false);
 			for (int i = 0; i < px.length; i++) image.setPixel(i % size, i / size, px[i]);
 		}
-		byte[] png = pack == null || image != null ? null : pack.texturePng(texture);
+		byte[] png = null;
+		// The same path is the same picture in everyone's pack.
+		if (image == null) for (FxPack p : packs.values()) if (png == null && p != null) png = p.texturePng(texture);
 		if (png != null) {
 			try {
 				image = NativeImage.read(png);

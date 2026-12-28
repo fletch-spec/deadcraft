@@ -1,5 +1,7 @@
 // Deadcraft Fabric client: follows the Deadlock hero over the shared-memory bridge.
 //   gradlew build       mod jar in build/libs (runs the tests)
+//   gradlew runClientGameTest   draws a hero from your export both ways, in a real window, and compares
+//   gradlew runClientGameTest -Pportraits=all   pictures of the heroes to judge by eye, in build/portraits
 //   gradlew runClient   dev client (offline account) for testing in singleplayer
 plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
@@ -24,7 +26,23 @@ loom {
 
 sourceSets {
 	// The Java protocol binding is compiled into the mod, so the jar has no extra dependency.
-	main { java { srcDir '../protocol/java/src/main/java'; exclude 'dev/deadcraft/protocol/cli/**' } }
+	// So are the messages it shares with the server mod.
+	main { java { srcDir '../protocol/java/src/main/java'; srcDir '../fabric-shared/src/main/java'; exclude 'dev/deadcraft/protocol/cli/**' } }
+}
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'deadcraft-gametest'
+		enableGameTests = false
+		enableClientGameTests = true
+	}
+}
+
+loom.runs.named('clientGameTest') {
+	vmArgs '--enable-native-access=ALL-UNNAMED', "-Ddeadcraft.pictures=${layout.buildDirectory.dir('hero-draw').get().asFile}"
+	if (project.hasProperty('portraits')) vmArgs "-Ddeadcraft.portraits=${project.property('portraits')}"
+	if (project.hasProperty('hero')) vmArgs "-Ddeadcraft.hero=${project.property('hero')}"
 }
 
 dependencies {
@@ -55,3 +73,18 @@ java {
 }
 
 jar { from('../LICENSE') { rename { "${it}_deadcraft" } } }
+
+// For tools/play-together.ps1: what to start several test clients with.
+tasks.register('playTogetherArgs') {
+	dependsOn 'gametestClasses', 'classes', 'configureLaunch'
+	def run = tasks.named('runClientGameTest')
+	def out = layout.buildDirectory.dir('play-together')
+	doLast {
+		def dir = out.get().asFile
+		dir.mkdirs()
+		def quote = { '"' + it.toString().replace('\\', '\\\\') + '"' }
+		def jvm = run.get().allJvmArgs.findAll { !it.startsWith('-Dfabric.client.gametest') && !it.startsWith('@') && !it.startsWith('-Xmx') }
+		new File(dir, 'client.args').text = (jvm + ['-cp', run.get().classpath.asPath, run.get().mainClass.get()]).collect(quote).join('\n')
+		new File(dir, 'java.txt').text = run.get().javaLauncher.get().executablePath.asFile.path
+	}
+}

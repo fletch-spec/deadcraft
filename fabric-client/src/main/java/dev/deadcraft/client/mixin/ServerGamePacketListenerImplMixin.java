@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -14,8 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Singleplayer only (the integrated server runs in this process): while the player follows the
  * Deadlock hero, Deadlock decides whether they're on the ground, and the server's check (a reported
  * on-ground with no downward collision, e.g. stepping up stairs) resends the chunk below and makes
- * it flash. Never port this as is: on a dedicated server any client could teleport. The M5 server mod
- * trusts only opted-in players and caps each move (Deadlock's max speed plus a dash); see docs/STATUS.md.
+ * it flash. Never port this as is: on a dedicated server any client could teleport. Heroes who move without
+ * Deadlock need none of it: the server mod makes their steps itself (HeroMoves).
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerImplMixin {
@@ -31,11 +32,20 @@ public abstract class ServerGamePacketListenerImplMixin {
 	 */
 	@Inject(method = "handleMovePlayer", at = @At("HEAD"))
 	private void deadcraft$trustDeadlockMovement(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
-		if (Follow.linked()) player.noPhysics = true;
+		if (!deadcraft$isLinkedHost()) return;
+		player.noPhysics = true;
+		// Falling doesn't hurt in Deadlock.
+		player.resetFallDistance();
 	}
 
 	@Inject(method = "forceSendPlayerSupportBlocks", at = @At("HEAD"), cancellable = true)
 	private void deadcraft$deadlockOwnsGrounding(CallbackInfo ci) {
-		if (Follow.linked()) ci.cancel();
+		if (deadcraft$isLinkedHost()) ci.cancel();
+	}
+
+	/** Whoever runs this game, not friends who joined it: their movement is checked as usual. */
+	@Unique
+	private boolean deadcraft$isLinkedHost() {
+		return Follow.steered() && player.level().getServer().isSingleplayerOwner(player.nameAndId());
 	}
 }

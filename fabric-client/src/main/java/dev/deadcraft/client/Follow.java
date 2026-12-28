@@ -11,6 +11,7 @@ import dev.deadcraft.protocol.Vec3;
 import java.util.Optional;
 import dev.deadcraft.client.hero.HeroAnimator;
 import dev.deadcraft.client.fx.Effects;
+import dev.deadcraft.client.hero.HeroData;
 import dev.deadcraft.client.hero.HeroRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.AABB;
@@ -80,6 +81,11 @@ public final class Follow {
 
 	public static boolean linked() {
 		return linked;
+	}
+
+	/** Someone other than Minecraft moves the player: Deadlock, or {@link HeroMovement}. */
+	public static boolean steered() {
+		return linked || HeroMovement.moving();
 	}
 
 	/** Every client tick: heartbeat and block export to Deadlock. */
@@ -262,7 +268,7 @@ public final class Follow {
 	 * In the air, a wall right beside the player (in front, to the left or to the right of the body),
 	 * from Minecraft's own blocks: Deadlock lets the hero bounce off it, and shows it bracing.
 	 */
-	private static HeroAnimator.Wall wallBeside(Minecraft mc, LocalPlayer player, double fx, double fz) {
+	public static HeroAnimator.Wall wallBeside(Minecraft mc, net.minecraft.world.entity.player.Player player, double fx, double fz) {
 		if (player.onGround() || mc.level == null) return HeroAnimator.Wall.NONE;
 		var box = player.getBoundingBox().deflate(0.05, 0.1, 0.05);
 		double reach = 0.45;
@@ -326,7 +332,7 @@ public final class Follow {
 				}
 				HeroRenderer.ability(e.abilityName, e.abilityName.contains("mantle") ? ledgeAhead() : Double.NaN);
 				Effects.ability(e.abilityName);
-				if (e.abilityName.toLowerCase().contains("dash")) DeadlockCamera.dashKick();
+				if (e.abilityName.toLowerCase().contains("dash") && HeroRenderer.data().slot(e.abilityName) < 0 && !Minecraft.getInstance().player.onGround()) DeadlockCamera.airDash();
 			});
 		}
 		lastAbilitySerial = newest;
@@ -367,18 +373,18 @@ public final class Follow {
 	/**
 	 * Ability bullets (Radiant Blast's cone: 12 of them, spread up to 33 deg): 2500 units/s with gravity scale 4
 	 * (abilities.vdata, ability_unicorn_radiantblast), so they arc up and fall in the cone: the fountain of sparks
-	 * in Deadlock's recording. Celeste's only bullet ability; other heroes' differ.
+	 * in Deadlock's recording. Celeste's only bullet ability; other heroes' ability bullets fly as their gun's do.
 	 */
 	private static final double BLAST_SPEED = 2500 / 64.0, BLAST_GRAVITY = 4 * 800 / 64.0, BLAST_LIFETIME = 1.5;
 	/**
-	 * Celeste's ricochet (abilities.vdata, citadel_weapon_unicorn_set): a bullet that hits bounces once towards a
-	 * living mob within m_flRicochetConeAngle (30 degrees, taken as the half angle: unverified) of where it would
+	 * Ricochets ({@link HeroData.Ricochet}; of the six heroes, only Celeste's): a bullet that hits bounces once towards a
+	 * living mob within the cone's angle (30 degrees, taken as the half angle: unverified) of where it would
 	 * glance off (the reflection off a block; straight on through a mob it hit), within RICOCHET_RANGE blocks (a guess:
-	 * the data doesn't say), in sight of the hit. It keeps max(m_flRicochetDotMinDampening 0.25, dot(out, in)) of its
+	 * the data doesn't say), in sight of the hit. It keeps max(minKeep, dot(out, in)) of its
 	 * speed (head-on bounces lose most of it) and homes in on the mob as it flies ("tracking"). No mob: no bounce.
 	 * Deadlock's own ricochets head for its targets, so they aren't drawn.
 	 */
-	private static final double RICOCHET_COS = Math.cos(Math.toRadians(30)), RICOCHET_RANGE = 15, RICOCHET_MIN_KEEP = 0.25;
+	private static final double RICOCHET_RANGE = 15;
 	private static final double STEP_S = 1 / 30.0;
 
 	/** A traced bullet: its points ({@link #STEP_S} apart), what it hit, how far it flew. */
@@ -428,9 +434,9 @@ public final class Follow {
 			hit = mc.level.clip(new ClipContext(p, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
 			var end = hit.getType() == HitResult.Type.MISS ? next : hit.getLocation();
 			if (mobs) {
-				// A living mob in the way, before the block (Deadlock's bullet radius: 18 units).
+				// A living mob in the way, before the block (Deadlock's bullet radius).
 				var mob = ProjectileUtil.getEntityHitResult(mc.level, mc.player, p, end, new AABB(p, end).inflate(1),
-					e -> e != mc.player && e != skip && e instanceof LivingEntity && e.isAlive() && !e.isSpectator(), (float) BULLET_RADIUS);
+					e -> e != mc.player && e != skip && e instanceof LivingEntity && e.isAlive() && !e.isSpectator(), (float) gun().radiusBlocks());
 				if (mob != null) {
 					mobHit = mob.getEntity();
 					end = mob.getLocation();
@@ -451,14 +457,17 @@ public final class Follow {
 	private static void ricochet(Minecraft mc, net.minecraft.world.phys.Vec3 at, net.minecraft.world.phys.Vec3 in, net.minecraft.world.phys.Vec3 normal,
 		net.minecraft.world.entity.Entity struck, double flown) {
 		if (mc.level == null || mc.player == null) return;
+		var gun = gun();
+		var bounces = gun.ricochet();
+		if (bounces == null) return;
 		var out = bounce(in, normal);
 		var start = normal == null ? at : at.add(normal.scale(0.05));
 		LivingEntity best = null;
-		double bestCos = RICOCHET_COS;
+		double bestCos = -1;
 		for (var e : mc.level.getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(RICOCHET_RANGE),
 			e -> e != mc.player && e != struck && e.isAlive() && !e.isSpectator())) {
 			var to = e.getBoundingBox().getCenter().subtract(start);
-			if (!inRicochetCone(out, to)) continue;
+			if (!inRicochetCone(out, to, bounces.coneAngle())) continue;
 			double cos = to.normalize().dot(out);
 			if (cos < bestCos) continue;
 			var sight = mc.level.clip(new ClipContext(start, e.getBoundingBox().getCenter(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
@@ -468,14 +477,14 @@ public final class Follow {
 		}
 		if (best == null) return;
 		var dir = best.getBoundingBox().getCenter().subtract(start).normalize();
-		double keep = Math.max(RICOCHET_MIN_KEEP, dir.dot(in));
-		Trace tr = trace(mc, start, dir.scale(BULLET_SPEED * keep), 0, BULLET_LIFETIME, true, struck, best);
+		double keep = Math.max(bounces.minKeep(), dir.dot(in));
+		Trace tr = trace(mc, start, dir.scale(gun.speed() * keep), 0, gun.lifetime(), true, struck, best);
 		if (ricochetLogs++ < 12) {
 			LOG.info("Deadcraft: ricochet towards {} {} blocks away, {} deg off the bounce, keeping {} of its speed; {}", best.getType().getDescriptionId(),
 				String.format("%.1f", start.distanceTo(best.position())), String.format("%.0f", Math.toDegrees(Math.acos(Math.min(1, bestCos)))),
 				String.format("%.2f", keep), tr.mob() != null ? "hit" : "missed");
 		}
-		if (tr.mob() != null) MobDamage.hit(tr.mob().getId(), MobDamage.GUN_DAMAGE * RICOCHET_DAMAGE_SCALE, flown + tr.travelled(), tr.seconds());
+		if (tr.mob() != null) MobDamage.hit(tr.mob().getId(), gun, bounces.damageScale(), flown + tr.travelled(), tr.seconds());
 		String weapon = Effects.weaponName();
 		if (weapon != null) Effects.gunShot(weapon, null, tr.path(), STEP_S, tr.normal(dir));
 	}
@@ -486,20 +495,19 @@ public final class Follow {
 	}
 
 	/** Whether a mob in direction {@code to} (from the hit) is in the ricochet's cone round {@code out}. */
-	static boolean inRicochetCone(net.minecraft.world.phys.Vec3 out, net.minecraft.world.phys.Vec3 to) {
+	static boolean inRicochetCone(net.minecraft.world.phys.Vec3 out, net.minecraft.world.phys.Vec3 to, double coneAngle) {
 		double d = to.length();
-		return d >= 0.3 && d <= RICOCHET_RANGE && to.scale(1 / d).dot(out) >= RICOCHET_COS;
+		return d >= 0.3 && d <= RICOCHET_RANGE && to.scale(1 / d).dot(out) >= Math.cos(Math.toRadians(coneAngle));
 	}
 
-	/** abilities.vdata m_flRicochetDamageScale. */
-	private static final float RICOCHET_DAMAGE_SCALE = 1;
 	private static int ricochetLogs;
 
 	/** Work to do later on the render thread (a bounce when the drawn bullet arrives). */
 	private record Later(long due, Runnable work) {}
 	private static final java.util.List<Later> laters = new java.util.ArrayList<>();
 
-	private static void later(double seconds, Runnable work) {
+	/** Works linked or not. */
+	static void later(double seconds, Runnable work) {
 		laters.add(new Later(System.nanoTime() + (long) (seconds * 1e9), work));
 	}
 
@@ -516,12 +524,10 @@ public final class Follow {
 		}
 		for (var l : due) l.work().run();
 	}
-	/**
-	 * Celeste's bullets (Deadlock's scripts/abilities.vdata, citadel_weapon_unicorn_set): 1968.5 units/s,
-	 * gravity scale 0.2, 5 s lifetime. Deadlock's gravity is taken as Source's default 800 units/s/s
-	 * (unverified). Other heroes' weapons differ; ability bullets are drawn straight.
-	 */
-	private static final double BULLET_SPEED = 1968.5 / 64, BULLET_GRAVITY = 0.2 * 800 / 64, BULLET_LIFETIME = 5, BULLET_RADIUS = 18 / 64.0;
+	/** The hero's gun, as Deadlock's scripts/abilities.vdata has it. */
+	private static HeroData.Weapon gun() {
+		return HeroRenderer.data().weapon();
+	}
 
 	/** An ability bullet starting further than this from the camera (blocks) is the gun's bullet bouncing. */
 	private static final double RICOCHET_FROM = 4;
@@ -531,7 +537,7 @@ public final class Follow {
 		var camera = mc.gameRenderer.mainCamera();
 		// Round 6: "ability" bullets 31 to 50 blocks out, a second or so after gun hits there: ricochets (Celeste's
 		// bullets bounce), not Radiant Blast. They fly and look like the gun's, without its muzzle flash.
-		boolean ricochet = !gun && toWorld(Proto.toMinecraft(shot.origin)).distanceTo(camera.position()) > RICOCHET_FROM;
+		boolean ricochet = !gun && gun().ricochet() != null && toWorld(Proto.toMinecraft(shot.origin)).distanceTo(camera.position()) > RICOCHET_FROM;
 		if (gun) {
 			HeroRenderer.shot();
 			shotsFired++;
@@ -571,16 +577,18 @@ public final class Follow {
 			var left = camera.leftVector();
 			DeadlockCamera.learnShotLine(-(off.x * left.x() + off.y * left.y() + off.z * left.z()), off.x * up.x() + off.y * up.y() + off.z * up.z());
 		}
-		// The bullet's flight: Celeste's drop under gravity, in short straight steps through Minecraft's blocks.
+		// The bullet's flight: they drop under gravity (Celeste's visibly), in short straight steps through Minecraft's blocks.
 		boolean bullet = gun;
-		Trace tr = trace(mc, from, dir.scale(bullet ? BULLET_SPEED : BLAST_SPEED), bullet ? BULLET_GRAVITY : BLAST_GRAVITY,
-			bullet ? BULLET_LIFETIME : BLAST_LIFETIME, bullet, null, null);
+		var weaponData = gun();
+		boolean blast = !gun && weaponData.ricochet() != null;  // Celeste's Radiant Blast
+		Trace tr = trace(mc, from, dir.scale(blast ? BLAST_SPEED : weaponData.speed()), blast ? BLAST_GRAVITY : weaponData.gravity(),
+			blast ? BLAST_LIFETIME : weaponData.lifetime(), bullet, null, null);
 		var path = tr.path();
 		double step = STEP_S;
 		HitResult hit = tr.hit();
 		boolean landed = tr.landed();
 		var normal = tr.normal(dir);
-		if (tr.mob() != null) MobDamage.hit(tr.mob().getId(), MobDamage.GUN_DAMAGE, tr.travelled(), tr.seconds());
+		if (tr.mob() != null) MobDamage.hit(tr.mob().getId(), weaponData, 1, tr.travelled(), tr.seconds());
 		// Celeste's bullets bounce once towards a mob near where they hit, when the drawn bullet gets there.
 		if (bullet && (landed || tr.mob() != null)) {
 			var at = path.get(path.size() - 1);
@@ -592,10 +600,10 @@ public final class Follow {
 		}
 		// Deadlock's own effects for the hero's weapon when exported (hero-export --fx), else Minecraft particles.
 		String weapon = bullet ? Effects.weaponName() : Effects.bulletAbilityName();
-		var muzzle = Effects.attachmentWorld("weapon_top_fx");
+		var muzzle = Effects.attachmentWorld(HeroRenderer.data().muzzle());
 		boolean drawn = weapon != null && Effects.gunShot(weapon, muzzle, path, step, normal);
 		if (gun && shotsFired <= 5 && muzzle != null) {
-			LOG.info("Deadcraft: shot {}: drawn wand muzzle {} blocks from Deadlock's muzzle; effects {}", shotsFired,
+			LOG.info("Deadcraft: shot {}: drawn muzzle {} blocks from Deadlock's muzzle; effects {}", shotsFired,
 				String.format("%.2f", muzzle.distanceTo(from)), drawn ? "played" : "unavailable (" + Effects.problem() + ")");
 		}
 		if (!drawn) {

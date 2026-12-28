@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Deadcraft Setup: one .exe that installs the mod and makes the hero files (see Program.cs).
+       Build the mods first (tools/make-release.ps1 does it all): their jars go inside. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Deadcraft.Setup</RootNamespace>
+    <AssemblyName>Deadcraft-Setup</AssemblyName>
+    <Version>1.0.0-beta.1</Version>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ValveResourceFormat" Version="20.1.7467" />
+    <Compile Include="..\hero-export\*.cs" Exclude="..\hero-export\Program.cs" LinkBase="HeroExport" />
+    <EmbeddedResource Include="..\..\fabric-client\build\libs\deadcraft-client-$(Version).jar" LogicalName="deadcraft-client.jar" />
+    <EmbeddedResource Include="..\..\fabric-server\build\libs\deadcraft-server-$(Version).jar" LogicalName="deadcraft-server.jar" />
+  </ItemGroup>
+</Project>

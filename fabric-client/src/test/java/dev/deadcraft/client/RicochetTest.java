@@ -22,9 +22,9 @@ class RicochetTest {
 	@Test
 	void picksMobsInTheCone() {
 		Vec3 out = new Vec3(1, 0, 0);
-		assertTrue(Follow.inRicochetCone(out, new Vec3(8, 0, 3)));   // 20.6 deg
-		assertFalse(Follow.inRicochetCone(out, new Vec3(8, 0, 6)));  // 36.9 deg
-		assertFalse(Follow.inRicochetCone(out, new Vec3(-5, 0, 0)));
-		assertFalse(Follow.inRicochetCone(out, new Vec3(20, 0, 0)));
+		assertTrue(Follow.inRicochetCone(out, new Vec3(8, 0, 3), 30));   // 20.6 deg
+		assertFalse(Follow.inRicochetCone(out, new Vec3(8, 0, 6), 30));  // 36.9 deg
+		assertFalse(Follow.inRicochetCone(out, new Vec3(-5, 0, 0), 30));
+		assertFalse(Follow.inRicochetCone(out, new Vec3(20, 0, 0), 30));
 	}
 }

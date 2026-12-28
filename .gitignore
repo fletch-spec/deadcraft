@@ -47,9 +47,13 @@ fabric-client/build/
 protocol/java/.gradle/
 protocol/java/build/
 
-# Exported hero models (tools/hero-export) are Valve assets too
+# Exported hero models and sounds (tools/hero-export) are Valve assets too
 *.glb
 *.gltf
+*.dcsounds
 
 # Logs written by the client tests (fabric-client/logs) and runs
 logs/
+
+# What tools/make-release.ps1 builds
+dist/

@@ -1,4 +1,4 @@
-# Protocol, plugin-protocol and client tests on every push and pull request.
+# Protocol, plugin-protocol, arena converter, client and server tests on every push and pull request.
 # Windows: the protocol bindings open the shared memory through kernel32.
 name: CI
 
@@ -13,7 +13,7 @@ permissions:
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -34,7 +34,13 @@ jobs:
         run: python protocol/generate.py --check
       - name: C# protocol tests
         run: dotnet test protocol/csharp/tests
+      - name: Arena converter tests
+        run: dotnet test tools/arena-map/tests
       - name: Java protocol tests
         run: .\protocol\java\gradlew.bat -p protocol/java test --no-daemon
       - name: Fabric client tests
         run: .\fabric-client\gradlew.bat -p fabric-client test --no-daemon
+      - name: Fabric server tests
+        run: .\fabric-server\gradlew.bat -p fabric-server build --no-daemon
+      - name: Whole matches on a headless server
+        run: .\fabric-server\gradlew.bat -p fabric-server runGameTest --no-daemon

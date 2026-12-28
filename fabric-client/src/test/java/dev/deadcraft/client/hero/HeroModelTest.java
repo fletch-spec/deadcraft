@@ -23,14 +23,17 @@ class HeroModelTest {
 		b.putInt(1);
 		str(b, "skin");
 		str(b, "hero_skin.png");
+		str(b, "hero_skin_normal.png");
+		str(b, "");
+		b.put((byte) 1).putFloat(0.5f).putFloat(-0.4f).putFloat(0.7f).putFloat(0.1f).putFloat(0.3f);
 		b.putInt(3);
 		for (int v = 0; v < 3; v++) {
 			b.putFloat(v).putFloat(1).putFloat(0);   // position (at the child's height)
 			b.putFloat(0).putFloat(1).putFloat(0);   // normal
 			b.putFloat(0.5f).putFloat(0.25f);        // uv
 			b.putInt(0xFFFFFFFF);
-			b.putShort((short) 0).putShort((short) 0).putShort((short) 0).putShort((short) 0);
-			b.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
+			for (int k = 0; k < HeroModel.INFLUENCES; k++) b.putShort((short) 0);
+			for (int k = 0; k < HeroModel.INFLUENCES; k++) b.putFloat(k == 0 ? 1 : 0);
 		}
 		b.putInt(1).putInt(0).putInt(1).putInt(2);  // one triangle
 		b.putInt(2);  // nodes

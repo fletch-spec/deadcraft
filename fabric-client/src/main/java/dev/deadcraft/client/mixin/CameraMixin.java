@@ -45,19 +45,19 @@ public abstract class CameraMixin {
 
 	@Inject(method = "alignWithEntity", at = @At("TAIL"))
 	private void deadcraft$deadlockCamera(float partialTicks, CallbackInfo ci) {
-		if (!Follow.linked() || !DeadlockCamera.enabled() || entity == null) return;
+		if (!Follow.steered() || !DeadlockCamera.enabled() || entity == null) return;
 		detached = true;
 		// A pitch offset for the crosshair, if ever needed (none: see DeadlockCamera.aimPitchOffset).
 		setRotation(yRot, xRot + DeadlockCamera.aimPitchOffset());
 		// Follow places the player exactly every frame (xo == x), so no partial-tick lerp is needed.
-		setPosition(entity.getX(), entity.getY() + DeadlockCamera.eyeHeightBlocks(), entity.getZ());
+		setPosition(entity.getX() + DeadlockCamera.lagXBlocks(), entity.getY() + DeadlockCamera.eyeHeightBlocks() + dev.deadcraft.client.HeroMovement.stairs(), entity.getZ() + DeadlockCamera.lagZBlocks());
 		move(0f, DeadlockCamera.upBlocks() + DeadlockCamera.aimUpBlocks(), DeadlockCamera.rightBlocks() + DeadlockCamera.aimRightBlocks());  // the third axis points right in 26.3
 		move(-getMaxZoom(DeadlockCamera.distanceBlocks()), 0f, 0f);
 	}
 
-	/** Deadlock's dash widens the view for a moment; do the same while linked. */
+	/** Deadlock's slide widens the view, and its air dash narrows it for a moment. */
 	@Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
-	private void deadcraft$dashKick(float partialTicks, CallbackInfoReturnable<Float> cir) {
-		if (Follow.linked()) cir.setReturnValue(cir.getReturnValueF() * DeadlockCamera.fovScale());
+	private void deadcraft$fieldOfView(float partialTicks, CallbackInfoReturnable<Float> cir) {
+		if (Follow.steered()) cir.setReturnValue(cir.getReturnValueF() * DeadlockCamera.fovScale());
 	}
 }

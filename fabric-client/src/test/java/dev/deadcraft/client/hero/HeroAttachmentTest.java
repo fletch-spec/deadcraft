@@ -63,10 +63,10 @@ class HeroAttachmentTest {
 		float[] out = new float[m.vertexCount() * 3];
 		for (int v = 0; v < m.vertexCount(); v++) {
 			float x = m.positions[v * 3], y = m.positions[v * 3 + 1], z = m.positions[v * 3 + 2];
-			for (int k = 0; k < 4; k++) {
-				float wt = m.weights[v * 4 + k];
+			for (int k = 0; k < HeroModel.INFLUENCES; k++) {
+				float wt = m.weights[v * HeroModel.INFLUENCES + k];
 				if (wt <= 0) continue;
-				int b = m.joints[v * 4 + k] * 12;
+				int b = m.joints[v * HeroModel.INFLUENCES + k] * 12;
 				out[v * 3] += wt * (mats[b] * x + mats[b + 1] * y + mats[b + 2] * z + mats[b + 3]);
 				out[v * 3 + 1] += wt * (mats[b + 4] * x + mats[b + 5] * y + mats[b + 6] * z + mats[b + 7]);
 				out[v * 3 + 2] += wt * (mats[b + 8] * x + mats[b + 9] * y + mats[b + 10] * z + mats[b + 11]);

@@ -1,5 +1,7 @@
 package dev.deadcraft.client;
 
+import dev.deadcraft.client.hero.HeroData;
+import dev.deadcraft.client.hero.HeroRenderer;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,16 +19,13 @@ import net.minecraft.world.entity.LivingEntity;
  * singleplayer server (the hero's player as the attacker, so kills and aggro count as theirs). Multiplayer needs a
  * packet to a server mod and the server's own check of the shot: not yet.
  *
- * <p>Deadlock's damage (Celeste's gun, abilities.vdata: 18 a bullet, falling off from 866 to 2362 units to a tenth;
+ * <p>Deadlock's damage ({@link HeroData.Weapon}; Celeste's: about 18 a bullet, falling off from 866 to 2362 units to a tenth;
  * no headshot bonus against NPCs) is scaled for Minecraft's health ({@code /deadcraft damage <scale>}, saved in
  * {@code config/deadcraft-combat.properties}): Deadlock heroes have hundreds of health, a zombie 20.
  */
 public final class MobDamage {
 	/** Minecraft health per point of Deadlock damage: 18 is 4.5 (about a stone sword's hit; a zombie in five shots). */
 	public static final float DEFAULT_SCALE = 0.25f, MAX_SCALE = 5;
-	/** Celeste's bullet: damage and its falloff (blocks, 64 units a block). */
-	static final float GUN_DAMAGE = 18, FALLOFF_START = 866.142f / 64, FALLOFF_END = 2362.2f / 64, FALLOFF_END_SCALE = 0.1f;
-
 	private static float scale = DEFAULT_SCALE;
 	private static Path file;
 	private static int hits, reported;
@@ -39,21 +38,14 @@ public final class MobDamage {
 	private MobDamage() {
 	}
 
-	/** Deadlock's falloff: full damage to {@link #FALLOFF_START}, a tenth from {@link #FALLOFF_END}, straight between. */
-	static float falloff(double blocks) {
-		if (blocks <= FALLOFF_START) return 1;
-		if (blocks >= FALLOFF_END) return FALLOFF_END_SCALE;
-		return (float) (1 + (FALLOFF_END_SCALE - 1) * (blocks - FALLOFF_START) / (FALLOFF_END - FALLOFF_START));
+	/** Minecraft health one of the gun's bullets takes, after {@code blocks} of flight. */
+	static float health(HeroData.Weapon gun, double blocks) {
+		return gun.damage() * gun.falloff(blocks) * scale;
 	}
 
-	/** Minecraft health a bullet takes, after {@code blocks} of flight. */
-	static float health(float deadlockDamage, double blocks) {
-		return deadlockDamage * falloff(blocks) * scale;
-	}
-
-	/** A bullet meets {@code entityId} after {@code blocks} of flight; it hurts it in {@code delayS} seconds. */
-	static void hit(int entityId, float deadlockDamage, double blocks, double delayS) {
-		float h = health(deadlockDamage, blocks);
+	/** A bullet ({@code share} of its damage) meets {@code entityId} after {@code blocks} of flight; it hurts it in {@code delayS} seconds. */
+	static void hit(int entityId, HeroData.Weapon gun, float share, double blocks, double delayS) {
+		float h = health(gun, blocks) * share;
 		if (h <= 0) return;
 		pending.add(new Pending(entityId, h, System.nanoTime() + (long) (delayS * 1e9)));
 	}
@@ -121,7 +113,9 @@ public final class MobDamage {
 	}
 
 	static String status() {
-		return String.format(Locale.ROOT, "Damage scale %.2f: a bullet takes %.1f health close up (%.1f hearts), %.1f at 37 blocks or more.", scale,
-			health(GUN_DAMAGE, 0), health(GUN_DAMAGE, 0) / 2, health(GUN_DAMAGE, FALLOFF_END));
+		var gun = HeroRenderer.data().weapon();
+		double far = gun.falloffEnd() / 64;
+		return String.format(Locale.ROOT, "Damage scale %.2f: a bullet takes %.1f health close up (%.1f hearts), %.1f at %.0f blocks or more.", scale,
+			health(gun, 0), health(gun, 0) / 2, health(gun, far), far);
 	}
 }

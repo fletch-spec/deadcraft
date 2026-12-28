@@ -79,6 +79,36 @@ class HeroRealPackTest {
 		}
 	}
 
+	/** A kick off a wall is seen: it was back in the pose braced against the wall in the same frame (feedback of 2026-12-28). */
+	@Test
+	void wallJumpShowsTheJump() throws Exception {
+		for (String hero : new String[] {"unicorn", "atlas", "haze", "inferno", "gigawatt", "wraith"}) {
+			Path file = HeroRenderer.heroFile(hero + ".dchero");
+			if (!Files.exists(file)) continue;
+			var model = HeroModel.load(file);
+			var anim = new HeroAnimator(model);
+			float dt = 1 / 120f;
+			var braced = new HeroAnimator.Input(0, 0, -2, false, 86, 112, HeroAnimator.Wall.FORWARD);
+			for (int i = 0; i < 60; i++) anim.update(braced, dt);
+			assertTrue(anim.state() == HeroAnimator.State.WALL, hero + " braces against the wall: " + anim.state());
+			var kick = new HeroAnimator.Input(-4, 0, 8, false, 86, 112, HeroAnimator.Wall.FORWARD);
+			anim.ability("wall_jump", kick, Double.NaN);
+			for (int i = 0; i < 22; i++) anim.update(kick, dt);
+			assertTrue(anim.state() == HeroAnimator.State.WALL_JUMP, hero + " still beside the wall after 0.18 s: " + anim.state());
+			assertTrue(anim.playing().clip().equals("dash_air_back"), hero + " goes backwards: " + anim.playing().clip());
+			// Straight up along it: braced again after Deadlock's 0.2 s.
+			for (int i = 0; i < 6; i++) anim.update(kick, dt);
+			assertTrue(anim.state() == HeroAnimator.State.WALL, hero + " braces again: " + anim.state());
+			var away = new HeroAnimator.Input(0, 5, 8, false, 86, 112, HeroAnimator.Wall.NONE);
+			anim.ability("wall_jump", away, Double.NaN);
+			for (int i = 0; i < 120; i++) {
+				double reach = reach(model, anim.update(away, dt));
+				assertTrue(reach < MAX_REACH, hero + " reaches " + reach + " m");
+			}
+			assertTrue(anim.state() == HeroAnimator.State.WALL_JUMP || anim.state() == HeroAnimator.State.FALL, hero + ": " + anim.state());
+		}
+	}
+
 	/**
 	 * The landing drops the hips as it bends the knees (its pelvis channel was ignored: the knees bent
 	 * under hips that stayed put, lifting the feet off the ground).
@@ -93,7 +123,8 @@ class HeroRealPackTest {
 		for (int i = 0; i < 120 * 3; i++) {
 			float t = i * dt;
 			boolean air = t > 0.5f && t < 1.45f;
-			anim.update(new HeroAnimator.Input(0, 0, air ? -6 : 0, !air, 86, 112, HeroAnimator.Wall.NONE), dt);
+			// Faster and faster, as things fall (Celeste's gravity): the pose goes by it.
+			anim.update(new HeroAnimator.Input(0, 0, air ? -600 / 64.0 * (t - 0.5) : 0, !air, 86, 112, HeroAnimator.Wall.NONE), dt);
 			float[] w = anim.lastWorld();
 			double hips = w[pelvis * 12 + 7], feet = Math.min(w[ankleL * 12 + 7], w[ankleR * 12 + 7]);
 			if (t < 0.5f) {
@@ -105,9 +136,35 @@ class HeroRealPackTest {
 				highestFeet = Math.max(highestFeet, feet);
 			}
 		}
-		assertTrue(standingHips - lowestHips > 0.12, "the hips only dropped " + (standingHips - lowestHips) + " m");
+		// The feet used to sink 1.5 cm into the ground with them.
+		assertTrue(standingHips - lowestHips > 0.1, "the hips only dropped " + (standingHips - lowestHips) + " m");
 		assertTrue(highestFeet - standingFeet < 0.12, "the feet rose " + (highestFeet - standingFeet) + " m off the ground");
 	}
+
+	/** On the ground, nothing of any hero is under it: feet, coats, chains and sleeves used to be, up to 0.9 m. */
+	@Test
+	void staysAboveTheFloor() throws Exception {
+		for (String hero : HEROES) {
+			Path file = HeroRenderer.heroFile(hero + ".dchero");
+			assumeTrue(Files.exists(file), "no exported " + hero + " on this machine");
+			HeroModel m = HeroModel.load(file);
+			HeroCpu cpu = new HeroCpu(m);
+			for (String how : new String[] {"stand", "run", "slide", "crouch", "creep"}) {
+				var anim = new HeroAnimator(m, HeroData.load(HeroRenderer.heroFile(hero + ".json"), hero));
+				double lowest = 0;
+				for (int i = 0; i < 160; i++) {
+					boolean now = i >= 40;
+					anim.update(new HeroAnimator.Input(!now || how.equals("stand") || how.equals("crouch") ? 0 : how.equals("creep") ? 2.5 : 5, 0, 0, true, now && how.startsWith("cr") ? 55 : 86, now && !how.equals("run") && !how.equals("stand") ? 64 : 112, HeroAnimator.Wall.NONE), 1 / 60f);
+					if (i % 4 != 0) continue;
+					cpu.skin(anim.lastSkin());
+					for (int v = 0; v < m.vertexCount(); v++) lowest = Math.min(lowest, cpu.skinned[v * 3 + 1]);
+				}
+				assertTrue(lowest > -0.015, hero + " in a " + how + " goes " + -lowest + " m into the ground");
+			}
+		}
+	}
+
+	private static final String[] HEROES = {"unicorn", "atlas", "haze", "inferno", "gigawatt", "wraith"};
 
 	/** Walk off an edge, fall a second, land standing still: the landing impact and the fades around it. */
 	@Test
@@ -151,13 +208,13 @@ class HeroRealPackTest {
 	private static double reach(HeroModel m, float[] skin, boolean[] part, boolean inPart) {
 		double far = 0;
 		for (int v = 0, nv = m.vertexCount(); v < nv; v++) {
-			if (part != null && part[m.skinNodes[m.joints[v * 4]]] != inPart) continue;
+			if (part != null && part[m.skinNodes[m.joints[v * HeroModel.INFLUENCES]]] != inPart) continue;
 			float x = m.positions[v * 3], y = m.positions[v * 3 + 1], z = m.positions[v * 3 + 2];
 			double px = 0, py = 0, pz = 0;
-			for (int k = 0; k < 4; k++) {
-				float w = m.weights[v * 4 + k];
+			for (int k = 0; k < HeroModel.INFLUENCES; k++) {
+				float w = m.weights[v * HeroModel.INFLUENCES + k];
 				if (w <= 0) continue;
-				int b = m.joints[v * 4 + k] * 12;
+				int b = m.joints[v * HeroModel.INFLUENCES + k] * 12;
 				px += w * (skin[b] * x + skin[b + 1] * y + skin[b + 2] * z + skin[b + 3]);
 				py += w * (skin[b + 4] * x + skin[b + 5] * y + skin[b + 6] * z + skin[b + 7]);
 				pz += w * (skin[b + 8] * x + skin[b + 9] * y + skin[b + 10] * z + skin[b + 11]);
@@ -339,7 +396,7 @@ class HeroRealPackTest {
 		assertTrue(!anim.debugLine().contains("CAST"), "started Radiant Blast while on cooldown: " + anim.debugLine());
 		anim = new HeroAnimator(m);
 		anim.update(new HeroAnimator.Input(0, 0, 0, true, 86, 112, HeroAnimator.Wall.NONE, 0, HeroAnimator.abilityButton(3), false, 0b1111), 1 / 120f);
-		assertTrue(anim.debugLine().contains("ORB ability_unicorn_dazzlingorb_start"), "the orb didn't start on the press: " + anim.debugLine());
+		assertTrue(anim.debugLine().contains("HOLD ability_unicorn_dazzlingorb_start"), "the orb didn't start on the press: " + anim.debugLine());
 		var idle = new HeroAnimator.Input(0, 0, 0, true, 86, 112, HeroAnimator.Wall.NONE, 0, 0, false);
 		for (int i = 0; i < 100; i++) anim.update(idle, 1 / 120f);
 		anim.ability("ability_unicorn_dazzlingorb", idle, Double.NaN);
@@ -750,14 +807,14 @@ class HeroRealPackTest {
 		double hx = world[pelvis * 12 + 3], hy = world[pelvis * 12 + 7], hz = world[pelvis * 12 + 11], far = 0;
 		for (int v = 0, nv = m.vertexCount(); v < nv; v++) {
 			int main = 0;
-			for (int k = 1; k < 4; k++) if (m.weights[v * 4 + k] > m.weights[v * 4 + main]) main = k;
-			if (!m.nodeNames[m.skinNodes[m.joints[v * 4 + main]]].startsWith("$cloth")) continue;
+			for (int k = 1; k < HeroModel.INFLUENCES; k++) if (m.weights[v * HeroModel.INFLUENCES + k] > m.weights[v * HeroModel.INFLUENCES + main]) main = k;
+			if (!m.nodeNames[m.skinNodes[m.joints[v * HeroModel.INFLUENCES + main]]].startsWith("$cloth")) continue;
 			float x = m.positions[v * 3], y = m.positions[v * 3 + 1], z = m.positions[v * 3 + 2];
 			double px = 0, py = 0, pz = 0;
-			for (int k = 0; k < 4; k++) {
-				float w = m.weights[v * 4 + k];
+			for (int k = 0; k < HeroModel.INFLUENCES; k++) {
+				float w = m.weights[v * HeroModel.INFLUENCES + k];
 				if (w <= 0) continue;
-				int b = m.joints[v * 4 + k] * 12;
+				int b = m.joints[v * HeroModel.INFLUENCES + k] * 12;
 				px += w * (skin[b] * x + skin[b + 1] * y + skin[b + 2] * z + skin[b + 3]);
 				py += w * (skin[b + 4] * x + skin[b + 5] * y + skin[b + 6] * z + skin[b + 7]);
 				pz += w * (skin[b + 8] * x + skin[b + 9] * y + skin[b + 10] * z + skin[b + 11]);

@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.deadcraft.server.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["ChunkMapAccess", "ItemEntityMixin", "LivingEntityMixin", "PlayerAdvancementsMixin", "ProjectileMixin", "ServerGamePacketListenerImplMixin", "ServerPlayerMixin", "TrackedEntityAccess"],
+  "injectors": { "defaultRequire": 1 }
+}

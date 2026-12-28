@@ -25,7 +25,8 @@ import org.slf4j.LoggerFactory;
 public final class FxPack implements AutoCloseable {
 	static final Logger LOG = LoggerFactory.getLogger("deadcraft");
 
-	public static final int VERSION = 1;
+	/** 2: with the abilities' pictures. */
+	public static final int VERSION = 2;
 
 	private final ZipFile zip;
 	/** The model's particle scale (Celeste's 0.78). */
@@ -90,7 +91,7 @@ public final class FxPack implements AutoCloseable {
 			String[] w = line.trim().split(" ");
 			switch (w[0]) {
 				case "version" -> {
-					if (Integer.parseInt(w[1]) != VERSION) throw new IOException("effects pack version " + w[1] + ", expected " + VERSION + ": re-run hero-export --fx");
+					if (Integer.parseInt(w[1]) > VERSION) throw new IOException("effects pack version " + w[1] + ", expected " + VERSION + ": re-run hero-export --fx");
 				}
 				case "scale" -> s = Float.parseFloat(w[1]);
 				case "effect" -> {

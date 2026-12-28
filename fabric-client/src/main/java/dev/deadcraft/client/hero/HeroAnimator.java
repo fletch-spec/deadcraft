@@ -18,22 +18,28 @@ public final class HeroAnimator {
 	 * where the camera looks, degrees, positive down; {@code buttons} what the player holds (Deadlock's
 	 * InputButton bits); {@code channeling} whether a signature ability is channelling; {@code abilitiesReady}
 	 * bit n: signature ability n+1 would cast if pressed; {@code reload} how far through the weapon's reload
-	 * (0 to 1, NaN if reloading but unknown how far; negative when not reloading).
+	 * (0 to 1, NaN if reloading but unknown how far; negative when not reloading); {@code casting} bit n: signature ability
+	 * n+1 is going on, or -1 if there's nobody to say so.
 	 */
 	public record Input(double forward, double right, double up, boolean grounded, float eyeHeight, float hullHeight, Wall wall,
-		float pitch, long buttons, boolean channeling, int abilitiesReady, float reload) {
+		float pitch, long buttons, boolean channeling, int abilitiesReady, float reload, int casting) {
 		public Input(double forward, double right, double up, boolean grounded, float eyeHeight, float hullHeight, Wall wall) {
-			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, 0, 0, false, 0xF, -1);
+			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, 0, 0, false, 0xF, -1, -1);
 		}
 
 		public Input(double forward, double right, double up, boolean grounded, float eyeHeight, float hullHeight, Wall wall,
 			float pitch, long buttons, boolean channeling) {
-			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, pitch, buttons, channeling, 0xF, -1);
+			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, pitch, buttons, channeling, 0xF, -1, -1);
 		}
 
 		public Input(double forward, double right, double up, boolean grounded, float eyeHeight, float hullHeight, Wall wall,
 			float pitch, long buttons, boolean channeling, int abilitiesReady) {
-			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, pitch, buttons, channeling, abilitiesReady, -1);
+			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, pitch, buttons, channeling, abilitiesReady, -1, -1);
+		}
+
+		public Input(double forward, double right, double up, boolean grounded, float eyeHeight, float hullHeight, Wall wall,
+			float pitch, long buttons, boolean channeling, int abilitiesReady, float reload) {
+			this(forward, right, up, grounded, eyeHeight, hullHeight, wall, pitch, buttons, channeling, abilitiesReady, reload, -1);
 		}
 
 		boolean reloading() {
@@ -83,7 +89,7 @@ public final class HeroAnimator {
 	private static final String[] DIRS = {"n", "ne", "e", "se", "s", "sw", "w", "nw"};
 
 	/** Deadlock's InputButton bits for fire, alt fire (zoom), reload and melee (Weapon1, found in game). */
-	static final long ATTACK = 0x1, ALT_FIRE = 0x800, RELOAD = 0x2000, MELEE = 0x100000000L;
+	public static final long ATTACK = 0x1, ALT_FIRE = 0x800, RELOAD = 0x2000, MELEE = 0x100000000L;
 	/** Melee held this long is a heavy melee (the wind-up holds until the hit); shorter, a quick one (by eye: unverified). */
 	static final float HEAVY_AFTER_S = 0.25f;
 	/** The shooting clips play at this rate (at full speed they looked too quick). */
@@ -100,36 +106,26 @@ public final class HeroAnimator {
 	static final float STANCE_S = 0.25f, AIM_EASE_S = 0.12f, ACTION_IN_S = 0.1f, ACTION_OUT_S = 0.2f;
 	/** Shots this close together are continuous fire (the loop); the aimed pose holds this long after the last. */
 	static final float FIRE_GAP_S = 0.3f, SHOOT_LINGER_S = 1.0f;
-	/** A cast started on its button with no event (or orb channel) by this long after was refused (on cooldown). */
+	/**
+	 * A cast started on its button with no event (or channel) by this long after was refused (on cooldown). Casts start
+	 * on the press ({@link HeroData.Cast#PRESS}) because the ability event only comes after the cast delay: 0.3 s for
+	 * Celeste's Radiant Blast, about a second for her orb.
+	 */
 	static final float CONFIRM_S = 1.3f;
-	static final String ORB_START = "ability_unicorn_dazzlingorb_start";
-	/**
-	 * Celeste's signature abilities by slot (Deadlock's scripts/heroes.vdata) and the clip each plays. Casts
-	 * start on the button press: the ability event only comes after the cast delay (0.3 s for Radiant
-	 * Blast, about a second for the orb). Luminous Strike aims first and casts on a later click, so it
-	 * waits for its event (null).
-	 */
-	private static final String[] SLOT_NAMES = {"radiantblast", "prismaticguard", "luminousstrike", "dazzlingorb"};
-	private static final String[] SLOT_CLIPS = {"ability_unicorn_radiant_blast", "ability_unicorn_prismaticguard", null, ORB_START};
-
-	/**
-	 * Casts paced to Deadlock's (round 8: the blast's and the orb's moves came after their sounds): start {@code from}
-	 * seconds in and play at {@code rate} until the clip's release ({@code until}), then at its own speed. Radiant
-	 * Blast releases at 0.95 s (its hand's second burst of speed) but fires 0.3 s after the press (abilities.vdata
-	 * cast delay): from 0.35 at double speed reaches it at 0.3 s. The orb's raise (0.5 s of its hand moving) a third
-	 * quicker.
-	 */
-	private record CastPace(float from, float rate, float until) {}
-	/** After the orb's cast, no hold within this (seconds) is a quick release: thrown at once. */
-	static final float ORB_QUICK_S = 0.15f;
-	private static final java.util.Map<String, CastPace> CAST_PACE = java.util.Map.of(
-		"ability_unicorn_radiant_blast", new CastPace(0.35f, 2, 0.95f),
-		ORB_START, new CastPace(0, 1.4f, 0.5f));
+	/** After a channelled ability's cast, no channel within this (seconds) is a quick release: let go at once. */
+	static final float HOLD_QUICK_S = 0.15f;
+	/** A held ability that never casts or channels, or a leap that never lands, gives up after this. */
+	static final float HOLD_LOST_S = 3f, AIRBORNE_MAX_S = 8f;
+	/** A leap counts as landed only once it has been in the air this long. */
+	static final float LEAP_MIN_S = 0.4f;
 	private float paceUntil = -1;
 	/** Whether any ability-ready bit has come (if none ever does, a press is taken as ready). */
 	private boolean readySeen;
-	/** When the orb's cast event came, in action time (-1: not yet). */
-	private float orbCastAt = -1;
+	/** When the held ability's cast event came, in action time (-1: not yet), and which ability it is (its slot). */
+	private float holdCastAt = -1;
+	private int heldSlot = -1;
+	/** The held ability's aim clips, while it is held and as they fade out (null: it has none). */
+	private String holdAim;
 
 	/** Deadlock's InputButton bit for signature ability {@code slot} (0 to 3). */
 	static long abilityButton(int slot) {
@@ -139,11 +135,29 @@ public final class HeroAnimator {
 	static final float AIM_RANGE = 70f;
 
 	/** An action layered over the movement: on the upper body, or the whole body when standing still. Higher kinds interrupt lower. */
-	enum Action { NONE, SHOOT, RELOAD, MELEE, CAST, ORB }
+	enum Action { NONE, SHOOT, RELOAD, MELEE, CAST, HOLD }
 
-	enum State { IDLE, RUN, CROUCH_IDLE, CROUCH_RUN, JUMP, AIR_JUMP, FALL, SLIDE, DASH, MANTLE, WALL, LAND, STOP }
+	enum State { IDLE, RUN, CROUCH_IDLE, CROUCH_RUN, JUMP, AIR_JUMP, FALL, SLIDE, DASH, MANTLE, WALL, WALL_JUMP, LAND, STOP }
+
+	/** Deadlock's graph: this long after a kick off a wall it may brace against one again, seconds. */
+	private static final float WALL_AGAIN_S = 0.2f;
+	/** Falling this fast it is all the falling clip, units a second. */
+	private static final double FALLS_FAST = 700;
+
+	/**
+	 * Props that hang off the skeleton's root, not the hand, and go with the arms: Celeste's wand and Abrams's gun, and
+	 * the magazine Wraith's reload floats beside her. (The other guns hang off the hand.)
+	 */
+	static final String[] ROOT_PROPS = {"weaponPivot", "gun_magazine_float_jnt"};
 
 	private final HeroModel model;
+	private final HeroData data;
+	private final Floor floor;
+	/** 1 on the ground, 0 in the air, eased between. */
+	private float onFloor = 1;
+	private static final float FLOOR_EASE_S = 0.08f;
+	/** The model's clips, and under a shared name the hero lacks, its own clip that stands in ({@link HeroData#standIns}). */
+	private final java.util.Map<String, HeroModel.Clip> clips;
 	private final HeroModel.Pose pose, previous, shown, steps;
 	/**
 	 * Where additive clips (landing, skid) apply: below the pelvis (spine, arms, head, legs). Their root
@@ -154,7 +168,7 @@ public final class HeroAnimator {
 	private float stepWeight;
 	/** The legs, for stepping round on the spot without moving the hips. */
 	private final boolean[] legs;
-	private final int pelvis;
+	private final int pelvis, dropAxis;
 	private final float[] world, skin;
 	private final int[] lookNodes;
 	private final float[] lookShares;
@@ -186,7 +200,7 @@ public final class HeroAnimator {
 	private int pendingSlot = -1;
 	private float pendingTime;
 	private long buttonsBefore;
-	private boolean shotEventsSeen, orbChanneled, actionCancelled, reloadSignalSeen, heavy, shotPending, meleeThisPress;
+	private boolean shotEventsSeen, holdChanneled, actionCancelled, reloadSignalSeen, heavy, shotPending, meleeThisPress;
 	/** How long melee has been held (negative: not held); a held heavy melee's repeat interval and time since its last hit. */
 	private float meleeHeld = -1, heavyInterval = 2f, sinceHeavyHit = 99;
 	/** How long Deadlock's heavy wind-up lasts (learned: from the wind-up's start to the hit's event), and the clip's rate. */
@@ -200,15 +214,21 @@ public final class HeroAnimator {
 	private final boolean[] notLegs;
 	/** Moving faster than this, blocks/s, a melee keeps the running legs. */
 	static final double MELEE_STEP_SPEED = 2;
+	/** Leaves out of the log what this hero does (everyone but the player's own). */
+	boolean quiet;
 	/** The crossfade time of the current clip change. */
 	private float actionFadeS = ACTION_IN_S;
 	/** The spine's joints (layered over movement as a change) and the arms and wand (played as they are). */
 	private final boolean[] spineChain, limbs, aimHead;
 	private final int chest;
 	private final float[] chestNow = new float[12], chestClip = new float[12];
-	private float combatTime = COMBAT_HOLD_S, stance, aimWeight, orbWeight, sinceShot = 99, pitch;
+	private float combatTime = COMBAT_HOLD_S, stance, aimWeight, holdWeight, sinceShot = 99, pitch;
 	private int meleeCount;
 	private boolean actionDone;
+	/** The time an additive clip had got to when it was restarted (the last shot's recoil, faded into the next). */
+	private float clipTimeBefore;
+	/** What the action shows is another clip's pose, fading into an additive one. */
+	private boolean fromPose;
 	/** A move started by an ability event or the motion, held until it ends. */
 	private State move;
 	private float stateTime, fade = 1, airTime, fadeTime = FADE_S;
@@ -223,7 +243,17 @@ public final class HeroAnimator {
 	private float blend;
 
 	public HeroAnimator(HeroModel model) {
+		this(model, HeroData.CELESTE);
+	}
+
+	public HeroAnimator(HeroModel model, HeroData data) {
 		this.model = model;
+		this.data = data;
+		floor = model.floor();
+		clips = new java.util.HashMap<>(model.clips);
+		data.standIns().forEach((shared, own) -> {
+			if (model.clips.containsKey(own)) clips.putIfAbsent(shared, model.clips.get(own));
+		});
 		pose = model.newPose();
 		previous = model.newPose();
 		shown = model.newPose();
@@ -234,14 +264,14 @@ public final class HeroAnimator {
 		actionPrevious = model.newPose();
 		actionMix = model.newPose();
 		// The weapon (hanging off the root) goes with the upper body: the reload tosses it.
-		upper = model.subtree("spine_0", "weaponPivot");
+		upper = model.subtree(with(ROOT_PROPS, "spine_0"));
 		lower = new boolean[upper.length];
 		for (int n = 0; n < upper.length; n++) lower[n] = !upper[n];
 		// Aim clips also turn the weapon, but not weaponPivot: theirs is in the clips' other root frame.
 		aimed = model.subtree("spine_0", "weapon");
 		spineChain = new boolean[upper.length];
 		for (String n : new String[] {"spine_0", "spine_1", "spine_2", "spine_3", "neck_0", "head"}) if (model.node(n) >= 0) spineChain[model.node(n)] = true;
-		limbs = model.subtree("clavicle_L", "clavicle_R", "weaponPivot");
+		limbs = model.subtree(with(ROOT_PROPS, "clavicle_L", "clavicle_R"));
 		chest = model.node("spine_3");
 		aimHead = new boolean[upper.length];
 		for (String n : new String[] {"neck_0", "head"}) if (model.node(n) >= 0) aimHead[model.node(n)] = true;
@@ -249,6 +279,9 @@ public final class HeroAnimator {
 		notLegs = new boolean[legs.length];
 		for (int n = 0; n < legs.length; n++) notLegs[n] = !legs[n];
 		pelvis = model.node("pelvis");
+		// Additive clips' pelvis: where it hangs off root_motion, its height is along that joint's own z.
+		int root = model.node("root_motion");
+		dropAxis = pelvis >= 0 && root >= 0 && model.isAncestor(root, pelvis) ? 2 : 1;
 		layered = model.subtree("spine_0", "leg_upper_L", "leg_upper_R");
 		world = new float[model.nodeCount() * 12];
 		skin = new float[model.skinnedJointCount() * 12];
@@ -284,22 +317,62 @@ public final class HeroAnimator {
 		rig.swingShares = java.util.Arrays.copyOf(hairShares, hairFound);
 	}
 
+	private static String[] with(String[] names, String... more) {
+		String[] all = java.util.Arrays.copyOf(more, more.length + names.length);
+		System.arraycopy(names, 0, all, more.length, names.length);
+		return all;
+	}
+
 	/** The node world matrices of the last {@link #update} (for tests). */
 	float[] lastWorld() {
 		return world;
+	}
+
+	float[] lastSkin() {
+		return skin;
+	}
+
+	/** The clip of the blow they're at; null for none. */
+	public String melee() {
+		return action == Action.MELEE && !actionDone && !actionClip.startsWith("parry") ? actionClip : null;
 	}
 
 	public State state() {
 		return state;
 	}
 
+	/**
+	 * What plays of the movement, for the sounds that go with it: {@code entry} counts the moves begun, {@code phase} is how far
+	 * through the clip it is (0 to 1; past 1 once it's over). An empty clip has none.
+	 */
+	public record Playing(int entry, String clip, float phase, boolean loops) {}
+
+	private int entries;
+
+	public Playing playing() {
+		return switch (state) {
+			case RUN, CROUCH_RUN -> new Playing(entries, blend < 0.5f ? clipA : clipB, runPhase, true);
+			case JUMP -> once("jump_ground", stateTime);
+			case AIR_JUMP -> once("jump_air", stateTime);
+			case DASH, WALL_JUMP -> once(dashClip, stateTime);
+			case MANTLE -> once(mantleClip, stateTime * MANTLE_RATE);
+			case STOP -> once("run_to_stop_stand", stateTime);
+			case SLIDE -> once("slide_start", stateTime);
+			default -> new Playing(entries, "", 0, false);
+		};
+	}
+
+	private Playing once(String clip, float time) {
+		return new Playing(entries, clip, time / Math.max(0.01f, clipDuration(clip)), false);
+	}
+
 	public boolean sliding() {
 		return state == State.SLIDE;
 	}
 
-	/** In weapon stance (shooting lately) or holding the orb: the body faces the camera more readily. */
+	/** In weapon stance (shooting lately) or holding an ability: the body faces the camera more readily. */
 	public boolean inCombat() {
-		return combatTime < COMBAT_HOLD_S || action == Action.ORB;
+		return combatTime < COMBAT_HOLD_S || action == Action.HOLD;
 	}
 
 	/** The server fired one of the hero's shots. */
@@ -326,7 +399,11 @@ public final class HeroAnimator {
 	 */
 	public void ability(String name, Input in, double ledgeBlocks) {
 		String n = name.toLowerCase();
-		if (n.contains("dash")) {
+		int slot = data.slot(name);
+		if (slot >= 0) {
+			// First: Infernus's Flame Dash is an ability, not a dash.
+			cast(slot);
+		} else if (n.contains("dash")) {
 			dashClip = in.grounded() ? "dash_ground" : "dash_air_" + airDirection(in);
 			start(State.DASH);
 		} else if (n.contains("mantle")) {
@@ -334,10 +411,25 @@ public final class HeroAnimator {
 			int units = Double.isNaN(ledgeBlocks) ? 64 : (int) Math.max(32, Math.min(128, Math.round(ledgeBlocks * 2) * 32));
 			mantleClip = "mantle_" + units;
 			start(State.MANTLE);
+		} else if (n.contains("wall_jump")) {
+			// Deadlock's own graph: a kick off a wall is an air dash the way it goes.
+			dashClip = "dash_air_" + airDirection(in);
+			start(State.WALL_JUMP);
+		} else if (n.contains("air_jump")) {
+			start(State.AIR_JUMP);
 		} else if (n.contains("jump")) {
 			start(in.grounded() || airTime < 0.25f ? State.JUMP : State.AIR_JUMP);
 		} else if (n.contains("parry")) {
 			startAction(Action.MELEE, in.grounded() ? "parry" : "parry_inair");
+		} else if (n.equals("melee_light")) {
+			quickMelee(in);
+			heavy = false;
+		} else if (n.equals("melee_heavy")) {
+			if (action == Action.MELEE && !actionDone) switchClip(in.grounded() ? "melee_hit" : "melee_in_air_hit", 0);
+			else startAction(Action.MELEE, in.grounded() ? "melee_hit" : "melee_in_air_hit");
+			heavy = false;
+			actionRate = 1;
+			actionTravel = actionTopSpeed = 0;
 		} else if (n.contains("melee")) {
 			// Deadlock melees at most every ~0.8 s however fast the button is tapped, and says so with this
 			// event: a quick melee's comes as it starts, a heavy one's at the hit (after the wind-up the press
@@ -356,7 +448,7 @@ public final class HeroAnimator {
 				quickMelee(in);
 			}
 		} else if (n.startsWith("ability_")) {
-			cast(n);
+			startAction(Action.CAST, "cast_start");  // not one of the hero's four
 		}
 	}
 
@@ -366,38 +458,57 @@ public final class HeroAnimator {
 	}
 
 	/** A signature ability's event: confirms a cast started from its button, or starts it now. */
-	private void cast(String name) {
-		int slot = -1;
-		for (int i = 0; i < SLOT_NAMES.length; i++) if (name.contains(SLOT_NAMES[i])) slot = i;
-		if (slot >= 0 && slot == pendingSlot) {
-			pendingSlot = -1;
-			if (slot == 3 && action == Action.ORB) orbCastAt = actionTime;
+	private void cast(int slot) {
+		HeroData.Ability ability = data.abilities().get(slot);
+		if (ability.clip() == null) return;
+		boolean confirms = slot == pendingSlot;
+		pendingSlot = -1;
+		if (!confirms) begin(slot);
+		if (ability.held() && action == Action.HOLD && heldSlot == slot && holdCastAt < 0) holdCastAt = actionTime;
+	}
+
+	/** Starts an ability's clip: a one-shot, or held (Celeste's orb: raised, held while it channels, then thrown). */
+	private void begin(int slot) {
+		HeroData.Ability ability = data.abilities().get(slot);
+		if (!ability.held()) {
+			startAction(Action.CAST, ability.clip());
 			return;
 		}
-		if (slot == 3) {
-			startOrb();
-			if (action == Action.ORB) orbCastAt = actionTime;
-		} else {
-			startAction(Action.CAST, slot < 0 ? "cast_start" : slot == 2 ? "throw" : SLOT_CLIPS[slot]);
-		}
+		if (action == Action.HOLD && !actionDone) return;
+		startAction(Action.HOLD, ability.clip());
+		heldSlot = slot;
+		holdAim = ability.aim();
+	}
+
+	/** The ability a channel belongs to: the one just pressed or held, else the hero's only channelled one (-1: none). */
+	private int channelSlot() {
+		if (pendingSlot >= 0 && channelled(pendingSlot)) return pendingSlot;
+		if (action == Action.HOLD && channelled(heldSlot)) return heldSlot;
+		for (int i = 0; i < data.abilities().size(); i++) if (channelled(i)) return i;
+		return -1;
+	}
+
+	private boolean channelled(int slot) {
+		return data.abilities().get(slot).until() == HeroData.Until.CHANNEL;
 	}
 
 	private void startAction(Action kind, String clip) {
-		// Higher kinds interrupt lower; nothing interrupts the orb but its own end.
-		if (action == Action.ORB && kind != Action.ORB && !actionDone) return;
+		// Higher kinds interrupt lower; nothing interrupts a held ability but its own end.
+		if (action == Action.HOLD && kind != Action.HOLD && !actionDone) return;
 		if (kind.ordinal() < action.ordinal() && !actionDone) return;
-		HeroRenderer.LOG.info("Deadcraft: action {} -> {} {}", action, kind, clip);
+		if (!quiet) HeroRenderer.LOG.info("Deadcraft: action {} -> {} {}", action, kind, clip);
 		switchClip(clip, 0, ACTION_IN_S);
 		action = kind;
 		referenceClip = clip;
 		actionTime = 0;
 		actionDone = actionCancelled = false;
-		orbChanneled = heavy = false;
-		orbCastAt = -1;
+		holdChanneled = heavy = false;
+		holdCastAt = -1;
 		actionRate = 1;
 		pendingSlot = -1;
 		combatTime = 0;
-		CastPace pace = CAST_PACE.get(clip);
+		HeroData.Pace pace = null;
+		for (HeroData.Ability a : data.abilities()) if (clip.equals(a.clip())) pace = a.pace();
 		paceUntil = pace == null ? -1 : pace.until();
 		if (pace != null) {
 			clipTime = pace.from();
@@ -413,17 +524,14 @@ public final class HeroAnimator {
 	private void switchClip(String clip, float time, float fadeS) {
 		if (actionWeight > 0) {
 			actionPrevious.copyFrom(actionMix);
+			HeroModel.Clip before = clips.get(actionClip);
+			fromPose = before != null && !before.additive();
+			clipTimeBefore = clipTime;
 			actionFade = 0;
 			actionFadeS = fadeS;
 		}
 		actionClip = clip;
 		clipTime = time;
-	}
-
-	/** Celeste's ultimate: raising the orb, holding it while the ability channels, then throwing it. */
-	private void startOrb() {
-		if (action == Action.ORB && !actionDone) return;
-		startAction(Action.ORB, ORB_START);
 	}
 
 	private void start(State s) {
@@ -432,15 +540,16 @@ public final class HeroAnimator {
 	}
 
 	private void enter(State next) {
-		HeroRenderer.LOG.info("Deadcraft: anim {} -> {} after {} s (speed {} b/s, {}, eye {}, hull {}){}", state, next,
+		if (!quiet) HeroRenderer.LOG.info("Deadcraft: anim {} -> {} after {} s (speed {} b/s, {}, eye {}, hull {}){}", state, next,
 			String.format("%.2f", stateTime), String.format("%.1f", speed), grounded ? "ground" : "air", String.format("%.0f", eye),
 			String.format("%.0f", hull), next == State.MANTLE ? " " + mantleClip : "");
 		previous.copyFrom(shown);
 		state = next;
+		entries++;
 		stateTime = 0;
 		fade = 0;
-		// Bracing against a wall eases in more slowly: snapping the feet round looked abrupt.
-		fadeTime = next == State.WALL ? 0.3f : FADE_S;
+		// Deadlock's graph: a kick off a wall at once, bracing against one and falling more slowly.
+		fadeTime = next == State.WALL_JUMP ? 0.05f : next == State.WALL || next == State.FALL ? 0.2f : FADE_S;
 	}
 
 	/** Advances by {@code dt} seconds and returns the skinning matrices (skinned joints * 12). */
@@ -489,7 +598,7 @@ public final class HeroAnimator {
 			float rate = (float) Math.max(state == State.RUN ? 0.5 : 0.1, Math.min(2.0, speed / (state == State.RUN ? runSpeed : runSpeed * 0.5)));
 			// Under a melee's spinning hips, double-speed legs flailed: at most normal pace.
 			if (action == Action.MELEE && clipLegs < 1) rate = Math.min(rate, 1f);
-			HeroModel.Clip c = model.clips.get(state == State.RUN ? "out_of_combat_run_n" : "out_of_combat_crouch_run_n");
+			HeroModel.Clip c = clips.get(state == State.RUN ? "out_of_combat_run_n" : "out_of_combat_crouch_run_n");
 			if (c != null) runPhase = (runPhase + dt * rate / c.duration()) % 1f;
 		}
 
@@ -513,6 +622,10 @@ public final class HeroAnimator {
 		hairSwing += (hairTarget - hairSwing) * (1 - (float) Math.exp(-dt / HAIR_EASE_S));
 		rig.swing = (float) Math.toRadians(hairSwing);
 		model.skin(top, world, rig, skin);
+		// Climbing, the feet are meant to be lower than the ledge.
+		boolean standing = in.grounded() && state != State.MANTLE;
+		onFloor = Math.clamp(onFloor + (standing ? dt : -dt) / FLOOR_EASE_S, 0, 1);
+		floor.apply(onFloor, world, skin);
 		return skin;
 	}
 
@@ -526,6 +639,8 @@ public final class HeroAnimator {
 			case JUMP -> stateTime < clipDuration("jump_ground") && !(in.grounded() && stateTime > 0.2f)
 				&& !(in.wall() != Wall.NONE && airTime > 0.15f);
 			case AIR_JUMP -> stateTime < clipDuration("jump_air") && !in.grounded() && !(in.wall() != Wall.NONE && airTime > 0.15f);
+			// The wall just left is still beside it at first; Deadlock lets it brace again after this long.
+			case WALL_JUMP -> stateTime < clipDuration(dashClip) && !in.grounded() && !(in.wall() != Wall.NONE && stateTime > WALL_AGAIN_S);
 			// Short: an impact or a skid, cut the moment the hero moves off again.
 			case LAND -> stateTime < Math.min(0.4f, clipDuration("landing_impact_idle")) && in.grounded() && speed < 1.5;
 			case STOP -> stateTime < Math.min(0.45f, clipDuration("run_to_stop_stand")) && in.grounded() && speed < MOVE_START;
@@ -536,7 +651,8 @@ public final class HeroAnimator {
 	private State choose(Input in, double speed, boolean crouched) {
 		if (!in.grounded()) {
 			if (in.wall() != Wall.NONE && airTime > 0.15f) {
-				if (state != State.WALL || wallSide != in.wall()) wallSide = in.wall();
+				// In a corner or a shaft the nearest side changes all the time: it stays braced a moment.
+				if (state != State.WALL || wallSide != in.wall() && stateTime > WALL_AGAIN_S) wallSide = in.wall();
 				return State.WALL;
 			}
 			// Walked off an edge (no jump event): fall after a moment, so steps down don't flicker.
@@ -560,10 +676,10 @@ public final class HeroAnimator {
 			case CROUCH_RUN -> directional(true, in);
 			case JUMP -> play("jump_ground", stateTime);
 			case AIR_JUMP -> play("jump_air", stateTime);
-			case FALL -> play("in_air_loop_down", stateTime);
+			case FALL -> fall(in);
 			case MANTLE -> play(mantleClip, stateTime * MANTLE_RATE);
-			case WALL -> play("wall_attach_" + wallSide.name().toLowerCase(), stateTime * 0.7f);
-			case DASH -> play(dashClip, stateTime);
+			case WALL -> play("wall_attach_" + wallSide.name().toLowerCase(), stateTime);
+			case DASH, WALL_JUMP -> play(dashClip, stateTime);
 			case LAND -> layer("landing_impact_idle");
 			case STOP -> layer("run_to_stop_stand");
 			case SLIDE -> {
@@ -574,24 +690,34 @@ public final class HeroAnimator {
 		}
 	}
 
+	/** Between the top of the arc and falling fast, by how fast it falls (Deadlock's blend; not every hero has the first). */
+	private void fall(Input in) {
+		var apex = clips.get("in_air_apex");
+		float fast = apex == null ? 1 : smooth((float) Math.clamp(-in.up() * 64 / FALLS_FAST, 0, 1));
+		if (fast < 1) pose.add(apex, stateTime, 1 - fast);
+		var down = clips.get("in_air_loop_down");
+		if (down == null) play("in_air_loop_down", stateTime);
+		else if (fast > 0) pose.add(down, stateTime, fast);
+	}
+
 	/** The standing idle with an additive clip layered on it (fading out over its last tenth of a second). */
 	private void layer(String layerClip) {
 		stanceMix("out_of_combat_stand_idle", "weapon_stand_idle", clock, 1);
 		pose.finish();
-		HeroModel.Clip layer = model.clips.get(layerClip);
+		HeroModel.Clip layer = clips.get(layerClip);
 		if (layer == null || !layer.additive()) return;
 		float left = layer.duration() - stateTime, weight = Math.max(0, Math.min(1, left / 0.1f));
 		pose.addLayer(layer, stateTime, weight, layered);
 		// The hips' drop: the layer's pelvis channel is in the export's Z-up root frame (not layered above),
-		// where its height is the z translation; the change from the clip's first frame is the drop.
+		// where its height is the z translation (y for heroes whose pelvis hangs beside root_motion); the change from the clip's first frame is the drop.
 		if (pelvis < 0) return;
-		float drop = model.translation(layer, pelvis, 2, stateTime) - model.translation(layer, pelvis, 2, 0);
+		float drop = model.translation(layer, pelvis, dropAxis, stateTime) - model.translation(layer, pelvis, dropAxis, 0);
 		pose.translate(pelvis, 0, drop * weight, 0);
 	}
 
 	/** {@code weight} of the out-of-combat clip and the weapon-stance one, mixed by the stance. */
 	private void stanceMix(String outOfCombat, String weapon, float time, float weight) {
-		HeroModel.Clip a = model.clips.get(outOfCombat), b = model.clips.get(weapon);
+		HeroModel.Clip a = clips.get(outOfCombat), b = clips.get(weapon);
 		if (b == null) {
 			if (a != null) pose.add(a, time, weight);
 			return;
@@ -611,7 +737,7 @@ public final class HeroAnimator {
 		stanceMix(crouch ? "out_of_combat_crouch_idle" : "out_of_combat_stand_idle", crouch ? "weapon_crouch_idle" : "weapon_stand_idle", clock, 1);
 		float w = stepWeight * STEP_WEIGHT;
 		String runPrefix = (stance > 0.5f ? "weapon_" : "out_of_combat_") + (crouch ? "crouch_run_" : "run_");
-		HeroModel.Clip step = model.clips.get(runPrefix + (turnRate > 0 ? "e" : "w"));
+		HeroModel.Clip step = clips.get(runPrefix + (turnRate > 0 ? "e" : "w"));
 		if (w <= 0 || step == null) return;
 		pose.finish();
 		steps.clear();
@@ -652,21 +778,21 @@ public final class HeroAnimator {
 		else combatTime += dt;
 		stance = approach(stance, combatTime < COMBAT_HOLD_S ? 1 : 0, dt / STANCE_S);
 
-		for (int slot = 0; slot < SLOT_CLIPS.length; slot++) {
+		for (int slot = 0; slot < data.abilities().size(); slot++) {
 			// Round 9: casts only ever started on their events (a beat late): the ready bits may never come. Until one
 			// has, a press counts as ready; the event confirms it or the cast is cancelled (CONFIRM_S).
 			if (in.abilitiesReady() != 0) readySeen = true;
-			if ((pressed & abilityButton(slot)) == 0 || SLOT_CLIPS[slot] == null || readySeen && (in.abilitiesReady() & 1 << slot) == 0) continue;
-			if (slot == 3) startOrb();
-			else startAction(Action.CAST, SLOT_CLIPS[slot]);
-			if (actionClip.equals(SLOT_CLIPS[slot]) && actionTime == 0) {
+			HeroData.Ability ability = data.abilities().get(slot);
+			if ((pressed & abilityButton(slot)) == 0 || ability.clip() == null || ability.cast() != HeroData.Cast.PRESS || readySeen && (in.abilitiesReady() & 1 << slot) == 0) continue;
+			begin(slot);
+			if (actionClip.equals(ability.clip()) && actionTime == 0) {
 				pendingSlot = slot;
 				pendingTime = 0;
 			}
 		}
 		if (pendingSlot >= 0) {
 			pendingTime += dt;
-			if (pendingSlot == 3 && in.channeling()) {
+			if (channelled(pendingSlot) && in.channeling()) {
 				pendingSlot = -1;
 			} else if (pendingTime > CONFIRM_S) {
 				HeroRenderer.LOG.info("Deadcraft: action {} cancelled: no cast came (on cooldown?)", action);
@@ -675,8 +801,9 @@ public final class HeroAnimator {
 			}
 		}
 		if (in.channeling()) {
-			startOrb();
-			if (action == Action.ORB) orbChanneled = true;
+			int slot = channelSlot();
+			if (slot >= 0) begin(slot);
+			if (slot >= 0 && action == Action.HOLD && heldSlot == slot) holdChanneled = true;
 		}
 		// Reload: while Deadlock's weapon reloads (manual, or on its own when the magazine runs dry), at its
 		// progress; the reload press only until that signal has been seen. In the air or sliding, the
@@ -738,15 +865,16 @@ public final class HeroAnimator {
 				referenceClip = (crouched ? "shoot_crouch_" : "shoot_idle_") + "start";
 				actionDone = !shooting;
 			}
-			case ORB -> {
-				// Thrown when the hold ends, or at once on a quick release: the cast came and no hold followed.
-				boolean quick = orbCastAt >= 0 && !orbChanneled && actionTime - orbCastAt > ORB_QUICK_S;
-				if (!actionDone && !in.channeling() && (orbChanneled || quick || actionTime > 3)) {
-					// Thrown: the release, crossfaded from wherever the raise or the hold had got to.
-					switchClip(in.grounded() ? "ability_unicorn_dazzlingorb_end" : "ability_unicorn_dazzlingorb_inair_end", 0);
+			case HOLD -> {
+				HeroData.Ability held = data.abilities().get(heldSlot);
+				if (!actionDone && holdOver(held, in)) {
+					// Let go: the release, crossfaded from wherever the start or the hold had got to.
+					String end = in.grounded() || held.airEnd() == null ? held.end() : held.airEnd();
+					if (end != null) switchClip(end, 0);
 					actionDone = true;
-				} else if (!actionDone && actionClip.equals(ORB_START) && clipTime >= clipDuration(ORB_START)) {
-					switchClip("ability_unicorn_dazzlingorb_loop", 0);
+					actionCancelled = end == null;
+				} else if (!actionDone && held.loop() != null && actionClip.equals(held.clip()) && clipTime >= clipDuration(held.clip())) {
+					switchClip(held.loop(), 0);
 				}
 				if (actionDone) left = clipDuration(actionClip) - clipTime;
 			}
@@ -784,11 +912,23 @@ public final class HeroAnimator {
 		// Melee is a whole-body move everywhere: its clips spin the hips (153 deg) and swing the legs, on
 		// the ground and in the air; without them the moving and in-air melee looked wrong.
 		// Not reloads: their clips shuffle the left foot and lift the knee; the legs stay in the idle.
-		boolean legs = action == Action.MELEE || action != Action.RELOAD && in.grounded()
+		boolean legs = action == Action.MELEE || action == Action.HOLD && data.abilities().get(heldSlot).wholeBody() || action != Action.RELOAD && in.grounded()
 			&& (state == State.IDLE || state == State.LAND || state == State.STOP || state == State.CROUCH_IDLE && action == Action.SHOOT);
 		actionLegs = approach(actionLegs, legs ? 1 : 0, dt / 0.15f);
 		clipLegs = approach(clipLegs, action == Action.MELEE && in.grounded() && speed > MELEE_STEP_SPEED ? 0 : 1, dt / 0.1f);
-		orbWeight = approach(orbWeight, action == Action.ORB && !actionDone ? 1 : 0, dt / AIM_EASE_S);
+		holdWeight = approach(holdWeight, action == Action.HOLD && !actionDone && holdAim != null ? 1 : 0, dt / AIM_EASE_S);
+	}
+
+	/** Whether a held ability has just ended. */
+	private boolean holdOver(HeroData.Ability held, Input in) {
+		if (in.casting() >= 0) return (in.casting() & 1 << heldSlot) == 0 && actionTime > 0.1f;
+		float sinceCast = holdCastAt < 0 ? -1 : actionTime - holdCastAt;
+		return switch (held.until()) {
+			// When the channel ends, or at once on a quick release: the cast came and no channel followed.
+			case CHANNEL -> !in.channeling() && (holdChanneled || sinceCast > HOLD_QUICK_S || actionTime > HOLD_LOST_S);
+			case TIME -> sinceCast >= 0 ? sinceCast >= held.duration() : actionTime > HOLD_LOST_S;
+			case GROUND -> sinceCast >= 0 ? sinceCast > LEAP_MIN_S && in.grounded() || sinceCast > AIRBORNE_MAX_S : actionTime > HOLD_LOST_S;
+		};
 	}
 
 	/**
@@ -801,11 +941,20 @@ public final class HeroAnimator {
 	private void applyAction() {
 		rig.followerDeltaWeight = 0;
 		if (action == Action.NONE || actionWeight <= 0) return;
-		HeroModel.Clip c = model.clips.get(actionClip), ref = model.clips.get(referenceClip);
+		HeroModel.Clip c = clips.get(actionClip), ref = clips.get(referenceClip);
 		if (c == null) return;
 		// The first shot's clip holds its last (aimed) frame until the next shot; the loop clip, restarted by each
 		// later shot, loops until then (0.27 s long against Celeste's 0.58 s cycle: held, the hand froze).
 		float time = action == Action.SHOOT && !c.loop() ? Math.min(clipTime, c.duration()) : clipTime;
+		if (c.additive()) {
+			// Most heroes' shooting clips are a recoil to layer on the weapon stance, not poses like Celeste's.
+			float w = smooth(actionWeight), in = actionFade < 1 ? smooth(actionFade) : 1;
+			top.addLayer(c, time, w * in, upper);
+			if (in < 1 && !fromPose) top.addLayer(c, clipTimeBefore, w * (1 - in), upper);
+			if (in < 1 && fromPose) top.blendTowards(actionPrevious, w * (1 - in), upper);
+			actionMix.copyFrom(top);
+			return;
+		}
 		actionPose.clear();
 		actionPose.add(c, time, 1);
 		actionPose.finish();
@@ -841,7 +990,7 @@ public final class HeroAnimator {
 
 	/**
 	 * The aim: the change from each aim set's centre pose to its up or down pose, by the camera's pitch,
-	 * for the stance and posture (and Celeste's orb while she holds it).
+	 * for the stance and posture (and a held ability's own: Celeste's orb).
 	 */
 	private void applyAim(Input in, float dt) {
 		pitch = in.pitch();
@@ -849,7 +998,7 @@ public final class HeroAnimator {
 			case IDLE, RUN, CROUCH_IDLE, CROUCH_RUN, LAND, STOP, SLIDE, FALL, JUMP, AIR_JUMP -> true;
 			default -> false;
 		};
-		aimWeight = approach(aimWeight, moving || orbWeight > 0 ? 1 : 0, dt / AIM_EASE_S);
+		aimWeight = approach(aimWeight, moving || holdWeight > 0 ? 1 : 0, dt / AIM_EASE_S);
 		float p = Math.max(-1, Math.min(1, pitch / AIM_RANGE));
 		float amount = Math.abs(p) * aimWeight;
 		if (amount <= 0) return;
@@ -860,11 +1009,11 @@ public final class HeroAnimator {
 			case RUN, FALL, JUMP, AIR_JUMP -> "aim_weapon_run";
 			default -> "aim_weapon_idle";
 		};
-		float rest = 1 - orbWeight;
+		float rest = 1 - holdWeight;
 		// Out of combat only the head and shoulders follow (there is no such set for a slide).
 		if (state != State.SLIDE) aimLayer("aim_out_of_combat_idle", dir, amount * rest * (1 - stance));
 		aimLayer(weaponSet, dir, amount * rest * stance);
-		aimLayer("aim_dazzling_orb", dir, amount * orbWeight);
+		if (holdAim != null) aimLayer(holdAim, dir, amount * holdWeight);
 	}
 
 	/**
@@ -873,7 +1022,7 @@ public final class HeroAnimator {
 	 * the wrong place, worst in jumps, looking up or down).
 	 */
 	private void aimLayer(String set, String dir, float weight) {
-		HeroModel.Clip centre = model.clips.get(set), to = model.clips.get(set + dir);
+		HeroModel.Clip centre = clips.get(set), to = clips.get(set + dir);
 		if (weight <= 0 || centre == null || to == null) return;
 		float busy = action == Action.RELOAD || action == Action.MELEE || action == Action.CAST ? smooth(actionWeight) : 0;
 		// At a fixed frame: the aim clips are poses, and looping them (every 2 s, out of step with the idle)
@@ -894,18 +1043,18 @@ public final class HeroAnimator {
 	}
 
 	private void play(String clip, float time) {
-		HeroModel.Clip c = model.clips.get(clip);
-		if (c == null) c = model.clips.get("out_of_combat_stand_idle");
+		HeroModel.Clip c = clips.get(clip);
+		if (c == null) c = clips.get("out_of_combat_stand_idle");
 		if (c != null) pose.add(c, time, 1);
 	}
 
 	private void playPhase(String clip, float phase, float weight) {
-		HeroModel.Clip c = model.clips.get(clip);
+		HeroModel.Clip c = clips.get(clip);
 		if (c != null) pose.add(c, phase * c.duration(), weight);
 	}
 
 	private float clipDuration(String clip) {
-		HeroModel.Clip c = model.clips.get(clip);
+		HeroModel.Clip c = clips.get(clip);
 		return c == null ? 0 : c.duration();
 	}
 

@@ -1,47 +1,58 @@
 # Deadcraft
 
-Play on a Minecraft Java server as a real Deadlock hero (first target: Celeste). Deadlock's own engine supplies the movement and abilities; Minecraft supplies the world, blocks, mobs, other players and the picture you look at.
+Play as a Deadlock hero in a Minecraft city at night: Deadlock's movement, six heroes with their guns, melee and four abilities each, and a match of about 20 minutes against bots or up to five friends. Camps of mobs, four bosses, a soul urn, and items of both games. The last one standing wins.
 
-> **Status: playable in singleplayer as Celeste, with her model, movement and combat animations, her abilities, and shots traced in Minecraft; next are visual effects, hair physics and sliding on stairs, then multiplayer.** Start with [docs/STATUS.md](docs/STATUS.md). Celeste plays in a Minecraft world: Deadlock moves her, Minecraft draws over Deadlock's window with a Deadlock-style third-person camera, and Minecraft's blocks are live Deadlock colliders.
+**To play: the newest `Deadcraft-Setup.exe` is under [Releases](https://github.com/fletch-spec/deadcraft/releases); [docs/PLAYING.md](docs/PLAYING.md) says how to install, play and host.** To work on it: [docs/V1.md](docs/V1.md) for the plan to 1.0 and what came of each step, [docs/STATUS.md](docs/STATUS.md) for how it all works.
+
+| | |
+|---|---|
+| **Heroes** | Celeste, Haze, Infernus, Abrams, Seven, Wraith: all 24 abilities, by the numbers in Deadlock's own files |
+| **Maps** | The City, as large as Deadlock's map and our own layout; Floating Islands for a short match with one life |
+| **Alone or together** | Bots that play heroes, in three strengths; 1 to 6 players on a world opened to friends or a dedicated server |
+| **Tested** | By scripted players and bots, with two real clients and a made-up delay of 50 ms. Nobody has played 1.0 over a real distance yet |
+
+Windows only. Players need Minecraft: Java Edition and their own Deadlock from Steam, which the looks and sounds are read from. Deadlock doesn't have to run.
 
 ## How it works
 
+The server decides everything: it makes each hero's steps from the keys a player presses, flies the bullets, and counts what hits. A player's own game does the same steps at once, so moving feels immediate, and draws the heroes from files made on that PC from its own Deadlock.
+
 ```
- your PC                                                        server host
-┌──────────────────────────────────────────────────────┐      ┌────────────────────┐
-│ Deadlock client ──► local Deadworks server            │      │ Minecraft 26.3     │
-│   (has focus,         └─ deadworks-plugin (C#)        │      │  + fabric-server   │
-│    unmodified)              │ shared memory           │      │                    │
-│                             ▼                         │      │                    │
-│ Minecraft client + fabric-client (Java) ──────────────┼─────►│                    │
-│   (draws the world as an overlay)                     │      └────────────────────┘
-└──────────────────────────────────────────────────────┘
+ each player's PC                          host (a player's PC, or a server of its own)
+┌──────────────────────────────┐        ┌──────────────────────────────────┐
+│ Minecraft + fabric-client ◄──┼──TCP───┤ Minecraft server + fabric-server │
+│   looks and sounds from the  │ keys → │   movement, fighting, the match, │
+│   player's own Deadlock      │        │   creatures, bots                │
+└──────────────────────────────┘        └──────────────────────────────────┘
 ```
 
-- Deadlock owns the player: physics, stamina, dash, ability timing.
-- Minecraft owns everything else. If the bridge is down, you get vanilla movement.
-- Each player runs their own Deadlock + Deadworks + Minecraft client and joins a shared Minecraft server.
-- The world always reopens in a vanilla 26.3 server: no custom blocks, items, entities or dimensions.
+There's an older way too, for one player: Deadlock itself moves Celeste in a Minecraft world, through [Deadworks](https://github.com/Deadworks-net/deadworks) and shared memory. It's paused, since Deadworks doesn't support the current Deadlock yet, and nothing above needs it.
+
+Worlds stay plain Minecraft 26.3: no custom blocks, items, entities or dimensions.
 
 ## Layout
 
-| Path | What | Milestone |
-|---|---|---|
-| `protocol/` | Shared-memory layout (one schema, generated C# and Java bindings, golden fixture), live reader. [README](protocol/README.md) | M2 |
-| `deadworks-plugin/` | C# Deadworks plugin: writes hero state and ability casts every tick | M2 |
-| `fabric-client/` | Fabric client mod, Minecraft 26.3: follows the Deadlock hero, vanilla fallback. `gradlew runClient` | M3 |
-| `fabric-server/` | Fabric server mod, Minecraft 26.3 | M5 |
-| `docs/` | Feasibility, feel test, collider test | M0+ |
-| `tools/` | `get-deadworks.ps1` (pinned Deadworks), `run-server.ps1` (local server), `compile-map.ps1` (void map), `nbt-to-colliders.py` (structure → colliders), `make-shortcuts.ps1` (desktop shortcuts), `hero-export/` (a hero's model and animations from your own Deadlock install to a local .glb) | M1, M6 |
-| `maps/` | `deadcraft_void.vmap`, the empty host map | M1 |
-| `courses/` | Structure-block exports for the feel test | M1 |
-| `spikes/collider-test/` | Throwaway plugin: can spawned boxes block the hero? | M4 spike |
-| `deadworks.version` | Pinned Deadworks release every C# project builds against | |
-| `deadworks.sha256` | SHA-256 of each pinned Deadworks zip (`<version> <sha256>`); `get-deadworks.ps1` won't extract a zip that doesn't match | |
+| Path | What |
+|---|---|
+| `fabric-client/` | Client mod, Minecraft 26.3: draws the heroes, the screen and the sounds; follows a Deadlock hero when there is one |
+| `fabric-server/` | Server mod: the match, fighting, creatures, bots and maps (`/dhg`), on a dedicated server or a world opened to friends |
+| `fabric-shared/` | The messages between the two mods, and Deadlock's movement, guns and abilities, compiled into both |
+| `deadworks-plugin/` | C# Deadworks plugin: writes the hero's state and ability casts every tick |
+| `protocol/` | The shared memory between the plugin and Minecraft: one schema, C# and Java made from it. [README](protocol/README.md) |
+| `tools/setup/`, `make-release.ps1` | The players' installer, `Deadcraft-Setup.exe` |
+| `tools/hero-export/` | A hero's model, animations and materials from your own Deadlock |
+| `tools/play-together.ps1` | Several real clients play a match on one PC |
+| `tools/play-build.ps1` | A build to play that stays as it is while work goes on |
+| `tools/tune.py` | What came of matches bots played by themselves: length, winners, souls |
+| `tools/arena-map/`, `make-arena-map.ps1` | A Minecraft arena into a Deadlock map |
+| `tools/`, the rest | `get-deadworks.ps1` (pinned Deadworks), `run-server.ps1` (local Deadlock server), `compile-map.ps1` (empty map), `nbt-to-colliders.py`, `make-shortcuts.ps1` |
+| `maps/`, `courses/`, `spikes/` | The empty Deadlock map, feel-test courses, a throwaway experiment |
+| `deadworks.version`, `deadworks.sha256` | The Deadworks release we build against, and the checksum a download must match |
+| `docs/` | [Playing](docs/PLAYING.md), [the plan to 1.0](docs/V1.md), [status](docs/STATUS.md), [the city](docs/CITY.md), [movement](docs/movement-test.md), [the older plan](docs/PLAN.md), and reports on earlier steps |
 
-## Setup from zero
+## Setting up to develop
 
-Filled in as each component lands.
+For the game as it's played you need steps 1 to 3, then 10 and 11. The rest is for the older way, with Deadlock running.
 
 1. Windows 11, Deadlock (Steam), Minecraft Java Edition.
 2. .NET 10 SDK: `winget install Microsoft.DotNet.SDK.10`
@@ -54,7 +65,7 @@ Filled in as each component lands.
    ```
    dotnet build deadworks-plugin
    ```
-6. Host map, once. Needs CSDK 12 in `C:\tools\Reduced_CSDK_12` (setup in [docs/feel-test.md](docs/feel-test.md)):
+6. Host map, once. Needs CSDK 12 in `C:\_tools\Reduced_CSDK_12` (setup in [docs/feel-test.md](docs/feel-test.md)):
    ```
    .\tools\compile-map.ps1
    ```
@@ -70,12 +81,19 @@ Filled in as each component lands.
    ```
    fabric-client\gradlew -p fabric-client runClient
    ```
-10. Hero model, once per hero (Celeste is `unicorn`; writes `%USERPROFILE%\Deadcraft\heroes\unicorn.glb`, or `%DEADCRAFT_HOME%\heroes` if set; never committed):
+10. Hero model, once per hero (Celeste is `unicorn`; writes to `%USERPROFILE%\Deadcraft\heroes`, or `%DEADCRAFT_HOME%\heroes` if set; never committed):
    ```
-   dotnet run --project tools/hero-export unicorn
+   dotnet run --project tools/hero-export unicorn   # or: all (six heroes)
    ```
-11. Tests: `dotnet test protocol/csharp/tests` and `protocol\java\gradlew -p protocol\java test`. After editing the protocol: `python protocol/generate.py`.
+   Then a build to play, with "Play Deadcraft" on the title screen as players have it. It stays as it is while work goes on:
+   ```
+   .\tools\play-build.ps1 -Name try
+   out\play\try\Play.cmd
+   ```
+11. Tests: `dotnet test protocol/csharp/tests`, `dotnet test tools/arena-map/tests`, `protocol\java\gradlew -p protocol\java test`, `fabric-client\gradlew -p fabric-client test`, and for the match `fabric-server\gradlew -p fabric-server build runGameTest` (whole matches on a headless server; `DEADCRAFT_TESTS=stages` for one group). In a real client, from an empty game folder into a match: `tools\play-together.ps1 -First`. After editing the protocol: `python protocol/generate.py`.
+
+Before a release: `tools\make-release.ps1` runs both mods' tests and builds the installer into `dist\`. Close-ups of every hero: `fabric-client\gradlew -p fabric-client runClientGameTest -Pportraits=all`.
 
 ## License
 
-MIT. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). No Valve assets are in this repo: asset paths are config and the files are gitignored.
+MIT. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Not affiliated with Valve or Mojang. No Valve files and no one else's maps are in this repo or the installer: hero files are made on each player's PC, from their own Deadlock.
