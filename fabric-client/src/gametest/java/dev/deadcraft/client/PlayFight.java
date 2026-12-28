@@ -39,7 +39,7 @@ public final class PlayFight implements ClientModInitializer {
 		}
 		if (t < 0 && mc.getConnection().getOnlinePlayers().size() < PLAYERS) return;
 		t++;
-		if (mc.gui.screen() instanceof GuideScreen guide) guide.onClose();
+		if (mc.gui.screen() instanceof HeroScreen heroes) heroes.onClose();
 		if (t == 30) say(mc, "dhg hero " + System.getProperty("deadcraft.playHero" + INDEX, System.getProperty("deadcraft.playHero", "haze")));
 		if (t == 40 && INDEX == 0) say(mc, "dhg bots " + BOTS);
 		if (t == 100) shot(mc, "0-lobby");

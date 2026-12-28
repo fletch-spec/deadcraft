@@ -74,7 +74,7 @@ public final class PlayCity implements ClientModInitializer {
 			return;
 		}
 		t++;
-		if (mc.gui.screen() instanceof GuideScreen guide) guide.onClose();
+		if (mc.gui.screen() instanceof HeroScreen heroes) heroes.onClose();
 		int in = t - since;
 		var server = mc.getSingleplayerServer();
 		if (in > 1500) {

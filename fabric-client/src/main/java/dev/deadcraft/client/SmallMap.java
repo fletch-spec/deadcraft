@@ -68,6 +68,11 @@ final class SmallMap {
 		ground = Payloads.Ground.NONE;
 	}
 
+	/** Whether that player is waiting for a match. */
+	static boolean inLobby(String player) {
+		return rows.stream().noneMatch(r -> r.name().equals(player) && r.back() > Payloads.Row.READY);
+	}
+
 	/** What the key is called on this keyboard. */
 	static String key() {
 		return KEY.getTranslatedKeyMessage().getString();

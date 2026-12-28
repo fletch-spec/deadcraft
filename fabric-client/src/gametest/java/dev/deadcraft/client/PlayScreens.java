@@ -25,6 +25,8 @@ public final class PlayScreens implements ClientModInitializer {
 
 	private final List<Step> steps = new ArrayList<>();
 	private int t = -1, at, next = 40, waited;
+	/** Whether the screen on F8 is there for its picture; when it opens by itself it's in the way. */
+	private boolean heroes;
 
 	@Override
 	public void onInitializeClient() {
@@ -73,12 +75,38 @@ public final class PlayScreens implements ClientModInitializer {
 		});
 		both(mc, "3-tab-lobby");
 		then(5, () -> down(mc.options.keyPlayerList, false));
-		then(300, () -> say(mc, "dhg start"));
+		then(40, () -> {
+			heroes = true;
+			click(HeroScreen.KEY);
+		});
+		both(mc, "3-heroes-lobby");
+		for (int i = 0; i < HeroCards.ALL.size(); i++) {
+			int which = i;
+			then(20, () -> press(mc, InputConstants.KEY_1 + which));
+			then(1, () -> Screenshot.grab(mc.gameDirectory, "3-heroes-" + HeroCards.ALL.get(which).id() + ".png", mc.gameRenderer.mainRenderTarget(), 1, text -> {}));
+		}
+		// As small as the words get.
+		then(4, () -> {
+			mc.getWindow().setWindowed(854, 480);
+			mc.options.guiScale().set(2);
+			mc.resizeGui();
+		});
+		then(4, () -> Screenshot.grab(mc.gameDirectory, "3-heroes-small.png", mc.gameRenderer.mainRenderTarget(), 1, text -> {}));
+		then(1, () -> {
+			mc.options.guiScale().set(0);
+			press(mc, InputConstants.KEY_ESCAPE);
+		});
+		then(200, () -> say(mc, "dhg start"));
 		then(200, () -> say(mc, "dhg souls 3000"));
 		both(mc, "4-match");
 		then(5, () -> down(mc.options.keyPlayerList, true));
 		both(mc, "5-tab");
 		then(5, () -> down(mc.options.keyPlayerList, false));
+		// The first souls came before the match was under way, when nothing counts.
+		then(20, () -> say(mc, "dhg souls 2500"));
+		then(40, () -> click(HeroScreen.KEY));
+		both(mc, "5-heroes-match");
+		then(5, () -> press(mc, InputConstants.KEY_ESCAPE));
 		for (int far : new int[] {6, 22, 45}) {
 			then(30, () -> {
 				say(mc, "gamemode spectator");
@@ -102,7 +130,7 @@ public final class PlayScreens implements ClientModInitializer {
 				}
 			return;
 		}
-		if (mc.gui.screen() instanceof GuideScreen guide) guide.onClose();
+		if (!heroes && mc.gui.screen() instanceof HeroScreen screen) screen.onClose();
 		if (++t == 0) plan(mc);
 		if (t < next || at >= steps.size()) return;
 		var step = steps.get(at++);
@@ -134,6 +162,16 @@ public final class PlayScreens implements ClientModInitializer {
 
 	private static void down(KeyMapping key, boolean down) {
 		KeyMapping.set(InputConstants.getKey(key.saveString()), down);
+	}
+
+	private static void click(KeyMapping key) {
+		KeyMapping.click(InputConstants.getKey(key.saveString()));
+	}
+
+	/** On whatever screen is open. */
+	private static void press(Minecraft mc, int key) {
+		if (mc.gui.screen() == null) LOG.error("PLAY FAILED: no screen for key {}", key);
+		else mc.gui.screen().keyPressed(new net.minecraft.client.input.KeyEvent(key, 0, 0));
 	}
 
 	private static void say(Minecraft mc, String command) {

@@ -39,7 +39,7 @@ public final class PlayCreatures implements ClientModInitializer {
 			return;
 		}
 		t++;
-		if (mc.gui.screen() instanceof GuideScreen guide) guide.onClose();
+		if (mc.gui.screen() instanceof HeroScreen heroes) heroes.onClose();
 		if (t == 20) say(mc, "dhg night " + System.getProperty("deadcraft.playNight", "off"));
 		if (t == 30) say(mc, "dhg hero haze");
 		if (t == 40) say(mc, "dhg bots 1");

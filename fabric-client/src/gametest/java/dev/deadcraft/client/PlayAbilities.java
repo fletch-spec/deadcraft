@@ -44,7 +44,7 @@ public final class PlayAbilities implements ClientModInitializer {
 			return;
 		}
 		t++;
-		if (mc.gui.screen() instanceof GuideScreen guide) guide.onClose();
+		if (mc.gui.screen() instanceof HeroScreen heroes) heroes.onClose();
 		if (t == 20) say(mc, "dhg night off");
 		if (t == 30) say(mc, "dhg hero " + NAMES.get(HERO));
 		if (t == 40) say(mc, "dhg bots 2");

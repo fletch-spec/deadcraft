@@ -67,11 +67,14 @@ public final class PlayAlone implements ClientModInitializer {
 					return;
 				}
 				// It comes with the server's greeting, which can take a moment on a busy computer.
-				if (t == 30 && !(mc.gui.screen() instanceof GuideScreen) && greeting++ < 100) {
+				if (t == 30 && !(mc.gui.screen() instanceof HeroScreen) && greeting++ < 100) {
 					t--;
 					return;
 				}
-				if (t == 30) guide(mc, "0-guide-first");
+				if (t == 30) {
+					if (mc.gui.screen() instanceof HeroScreen) shot(mc, "0-heroes-first");
+					else LOG.error("PLAY FAILED: no heroes, but {}", mc.gui.screen());
+				}
 				if (t == 36) mc.gui.screen().onClose();
 				if (t == 38) KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD.getOrCreate(com.mojang.blaze3d.platform.InputConstants.KEY_H));
 				if (t == 44) guide(mc, "0-guide-key");

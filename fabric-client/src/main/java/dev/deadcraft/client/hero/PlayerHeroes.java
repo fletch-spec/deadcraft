@@ -100,6 +100,10 @@ public final class PlayerHeroes {
 
 	/** Draws this player as their hero; false if they have none, and Minecraft should draw them. */
 	public static boolean submit(AvatarRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
+		if (state instanceof HeroPreview.Shown shown) {
+			HeroPreview.submit(shown, poseStack, collector);
+			return true;
+		}
 		if (heroes.isEmpty() || state.isSpectator || state.isInvisible) return false;
 		var level = Minecraft.getInstance().level;
 		if (level == null || !(level.getEntity(state.id) instanceof Player player)) return false;

@@ -41,7 +41,7 @@ public final class PlayIslands implements ClientModInitializer {
 		t++;
 		net.minecraft.client.KeyMapping.get("key.deadcraft.dash").setDown(false);
 		if (t == 10) say(mc, "dhg hero abrams");
-		if (mc.gui.screen() instanceof GuideScreen guide) guide.onClose();
+		if (mc.gui.screen() instanceof HeroScreen heroes) heroes.onClose();
 		int in = t - since;
 		if (in > 900) {
 			LOG.error("PLAY FAILED: stuck at {}, at {}", step, mc.player.position());

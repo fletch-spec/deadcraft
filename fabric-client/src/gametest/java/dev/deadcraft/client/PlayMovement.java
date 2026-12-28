@@ -241,7 +241,7 @@ public final class PlayMovement implements ClientModInitializer {
 			mc.stop();
 			return;
 		}
-		if (mc.gui.screen() instanceof GuideScreen) mc.gui.screen().onClose();
+		if (mc.gui.screen() instanceof HeroScreen) mc.gui.screen().onClose();
 		if (t == 20 && INDEX == 0) mc.getSingleplayerServer().execute(() -> mc.getSingleplayerServer().getCommands().performPrefixedCommand(mc.getSingleplayerServer().createCommandSourceStack(), "time set noon"));
 		// Nobody can be hit in creative.
 		if (t == 25 && TOGETHER && INDEX == 0) mc.getConnection().sendCommand("gamemode adventure @a");
