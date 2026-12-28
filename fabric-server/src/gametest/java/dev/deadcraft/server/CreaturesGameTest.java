@@ -237,6 +237,11 @@ final class CreaturesGameTest {
 		pilots.get(i).had = Combat.health(p(i));
 	}
 
+	/** All but the first, further from any camp than they notice. */
+	private void aside() {
+		for (int i = 1; i < pilots.size(); i++) stand(p(i), at(4 * i, 0, 34));
+	}
+
 	private int souls(int i) {
 		return Combat.souls(p(i));
 	}
@@ -774,8 +779,7 @@ final class CreaturesGameTest {
 		play.thenExecute(() -> {
 			fresh(0, 1);
 			stand(p(0), at(-10, 0, 8));
-			// Further from any camp than they notice.
-			for (int i = 1; i < pilots.size(); i++) stand(p(i), at(4 * i, 0, 34));
+			aside();
 		});
 		until(play, 40, "six crates", () -> life().crates().standing().size() == 6);
 		play.thenExecute(() -> {
@@ -802,6 +806,7 @@ final class CreaturesGameTest {
 		for (var kind : Pickups.Kind.values()) {
 			double[] cooldown = new double[1];
 			play.thenExecute(() -> {
+			aside();
 				fresh(0, 9);
 				stand(p(0), at(0, 0, 18));
 			});

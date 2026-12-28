@@ -21,7 +21,7 @@ import net.minecraft.world.item.ItemStack;
 final class Carried {
 	static final int MOST = 9;
 
-	private record Counted(Fighter fighter, List<Had> had) {}
+	private record Counted(Fighter fighter, double[] sums) {}
 
 	private static final Map<UUID, Counted> counted = new HashMap<>();
 
@@ -29,10 +29,12 @@ final class Carried {
 
 	static void clear() {
 		counted.clear();
+		Lasting.clear();
 	}
 
 	static void left(ServerPlayer player) {
 		counted.remove(player.getUUID());
+		Lasting.left(player);
 	}
 
 	/** Theirs that count: the first {@link #MOST} different ones, from the hotbar on. */
@@ -117,11 +119,14 @@ final class Carried {
 		var f = HeroMoves.fighter(player);
 		if (f == null) return;
 		var had = of(player);
+		var all = Boost.values();
+		var sums = new double[all.length];
+		for (var b : all) sums[b.ordinal()] = Loot.join(b, Loot.sum(had, b), Lasting.sum(player, b));
 		var before = counted.get(player.getUUID());
-		if (before != null && before.fighter == f && before.had.equals(had)) return;
-		counted.put(player.getUUID(), new Counted(f, had));
-		if (before == null && had.isEmpty()) return;
-		for (var b : Boost.values()) f.boost(b, Loot.sum(had, b));
+		if (before != null && before.fighter == f && java.util.Arrays.equals(before.sums, sums)) return;
+		counted.put(player.getUUID(), new Counted(f, sums));
+		if (before == null && java.util.Arrays.stream(sums).allMatch(d -> d == 0)) return;
+		for (var b : all) f.boost(b, sums[b.ordinal()]);
 		HeroMoves.changed(player);
 	}
 }

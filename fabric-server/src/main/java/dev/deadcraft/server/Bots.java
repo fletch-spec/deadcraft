@@ -489,7 +489,7 @@ public final class Bots {
 		if (tick < b.picks) return;
 		int best = b.random.nextInt(choices.size());
 		// The better one, if they can tell.
-		if (chance(b, strength.leads)) for (int i = 0; i < choices.size(); i++) if (choices.get(i).worth() > choices.get(best).worth()) best = i;
+		if (chance(b, strength.leads)) for (int i = 0; i < choices.size(); i++) if (choices.get(i).worth(b.player) > choices.get(best).worth(b.player)) best = i;
 		runner.take(b.player, 0, best);
 		b.picks = -1;
 	}

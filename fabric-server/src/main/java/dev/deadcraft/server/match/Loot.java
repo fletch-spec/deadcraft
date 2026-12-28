@@ -113,10 +113,14 @@ public final class Loot {
 
 	/** What a hero gets from all of theirs together. Resistances don't add up: each takes its share of what the others let through. */
 	public static double sum(List<Had> had, Boost b) {
+		return join(b, had.stream().mapToDouble(h -> h.item.adds(b, h.enhanced)).toArray());
+	}
+
+	/** The same for amounts from anywhere. */
+	public static double join(Boost b, double... amounts) {
 		boolean armour = b == BULLET_ARMOUR || b == ABILITY_ARMOUR || b == MELEE_ARMOUR || b == STEADY;
 		double sum = 0, through = 1;
-		for (var h : had) {
-			double d = h.item.adds(b, h.enhanced);
+		for (double d : amounts) {
 			sum += d;
 			through *= 1 - Math.min(0.9, d);
 		}

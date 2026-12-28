@@ -189,13 +189,18 @@ public final class Combat {
 	/** Back from a fall: as {@link #fresh}, but with the souls they have. */
 	static void again(ServerPlayer player) {
 		int souls = souls(player);
-		fresh(player);
+		begin(player);
 		souls(player, souls);
 		heal(player, 1e9);
 	}
 
 	/** Back to how a match begins: no souls, all their health, nothing put on them. */
 	static void fresh(ServerPlayer player) {
+		Lasting.left(player);
+		begin(player);
+	}
+
+	private static void begin(ServerPlayer player) {
 		player.setHealth(player.getMaxHealth());
 		lives.remove(player.getUUID());
 		life(player);

@@ -166,12 +166,12 @@ public final class MatchRunner {
 
 	private void reward(ServerPlayer player, Props.Broken broken, boolean practice) {
 		if (practice) {
-			rolls.practice(player, broken.well() ? "Practice, perfect timing" : "Practice", Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), 0, random));
+			rolls.practice(player, broken.well() ? "Practice, perfect timing" : "Practice", Prize.items(Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), 0, random)));
 			return;
 		}
 		Combat.souls(player, broken.machine() ? MACHINE_SOULS : STATUE_SOULS);
 		rolls.offer(player, broken.well() ? "Perfect timing: enhanced" : broken.machine() ? "Sinner's Sacrifice" : "Golden statue", broken.machine() ? "machine" : "statue",
-			() -> Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), minutes(), random));
+			() -> Prize.items(Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), minutes(), random)));
 	}
 
 	public Match match() {
@@ -448,13 +448,14 @@ public final class MatchRunner {
 		if (by != null) {
 			Combat.souls(by, KILL_SOULS + lost);
 			var killer = by;
-			if (!heroesOn) rolls.offer(by, "Taken from " + player.getScoreboardName(), "player", () -> Carried.of(player, killer, minutes(), random));
+			if (!heroesOn) rolls.offer(by, "Taken from " + player.getScoreboardName(), "player", () -> Prize.items(Carried.of(player, killer, minutes(), random)));
 		}
 		if (back) {
 			player.closeContainer();
 			player.removeAllEffects();
 			player.clearFire();
 			Combat.souls(player, -lost);
+			Lasting.fell(player);
 			Combat.again(player);
 		} else {
 			if (heroesOn) player.getInventory().dropAll();

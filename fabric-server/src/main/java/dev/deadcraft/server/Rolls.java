@@ -1,7 +1,6 @@
 package dev.deadcraft.server;
 
 import dev.deadcraft.net.Payloads;
-import dev.deadcraft.server.match.Loot;
 import dev.deadcraft.server.match.Match;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -25,14 +24,14 @@ final class Rolls {
 	private static final class Roll {
 		final int id;
 		final String title, from;
-		final Supplier<List<Loot.Had>> rolls;
-		List<Loot.Had> choices;
+		final Supplier<List<Prize>> rolls;
+		List<Prize> choices;
 		int opened = -1, until;
 		boolean attacked;
 		/** Nothing is given. */
 		boolean practice;
 
-		Roll(int id, String title, String from, Supplier<List<Loot.Had>> rolls, List<Loot.Had> choices) {
+		Roll(int id, String title, String from, Supplier<List<Prize>> rolls, List<Prize> choices) {
 			this.id = id;
 			this.title = title;
 			this.from = from;
@@ -50,7 +49,7 @@ final class Rolls {
 	}
 
 	/** {@code from}: what earned it, for the log. {@code rolls}: again when its turn comes, if it had to wait: by then they may have what it was. */
-	void offer(ServerPlayer player, String title, String from, Supplier<List<Loot.Had>> rolls) {
+	void offer(ServerPlayer player, String title, String from, Supplier<List<Prize>> rolls) {
 		var choices = rolls.get();
 		if (choices.isEmpty()) return;
 		var queue = waiting.computeIfAbsent(player.getUUID(), id -> new ArrayDeque<>());
@@ -59,7 +58,7 @@ final class Rolls {
 	}
 
 	/** One to try, in the lobby. */
-	void practice(ServerPlayer player, String title, List<Loot.Had> choices) {
+	void practice(ServerPlayer player, String title, List<Prize> choices) {
 		if (choices.isEmpty()) return;
 		var queue = waiting.computeIfAbsent(player.getUUID(), id -> new ArrayDeque<>());
 		var roll = new Roll(nextId++, title, "practice", () -> choices, choices);
@@ -68,8 +67,8 @@ final class Rolls {
 		if (queue.size() == 1) open(player, roll);
 	}
 
-	private static String name(Loot.Had h) {
-		return (h.enhanced() ? "Enhanced " : "") + h.item().name() + " (" + String.join(", ", Loot.tells(h)) + ")";
+	private static String name(Prize h) {
+		return (h.enhanced() ? "Enhanced " : "") + h.name() + " (" + String.join(", ", h.tells()) + ")";
 	}
 
 	private void open(ServerPlayer player, Roll roll) {
@@ -77,7 +76,7 @@ final class Rolls {
 		roll.until = roll.opened + UNDECIDED;
 		if (HeroNews.listening(player)) {
 			ServerPlayNetworking.send(player, new Payloads.Offer(roll.id, roll.title, roll.choices.stream()
-				.map(c -> new Payloads.Choice(c.item().name(), Carried.shown(player, c), c.enhanced())).toList()));
+				.map(c -> new Payloads.Choice(c.name(), c.shown(player), c.enhanced())).toList()));
 			return;
 		}
 		// Without our client: pick in chat.
@@ -102,12 +101,12 @@ final class Rolls {
 	private void take(ServerPlayer player, Deque<Roll> queue, int index, boolean automatic) {
 		var roll = queue.remove();
 		var choice = roll.choices.get(index);
-		if (!roll.practice) Carried.give(player, choice);
+		if (!roll.practice) choice.give(player);
 		if (HeroNews.listening(player)) ServerPlayNetworking.send(player, new Payloads.Picked(roll.id, index));
 		else if (!roll.practice) player.sendSystemMessage(Component.literal("You got " + name(choice) + ".").withStyle(ChatFormatting.GREEN));
 		if (roll.practice) player.sendSystemMessage(Component.literal("In a match, " + name(choice) + " would be yours now.").withStyle(ChatFormatting.GRAY));
-		else MatchLog.add("pick", "player", player.getScoreboardName(), "from", roll.from, "got", choice.item().name(), "enhanced", choice.enhanced(),
-			"of", String.join(", ", roll.choices.stream().map(h -> h.item().name()).toList()), "automatic", automatic, "attacked", roll.attacked,
+		else MatchLog.add("pick", "player", player.getScoreboardName(), "from", roll.from, "got", choice.name(), "enhanced", choice.enhanced(),
+			"of", String.join(", ", roll.choices.stream().map(h -> h.name()).toList()), "automatic", automatic, "attacked", roll.attacked,
 			"seconds", (player.level().getServer().getTickCount() - roll.opened) / (double) Match.SECOND);
 		if (queue.isEmpty()) return;
 		var next = queue.peek();
@@ -145,7 +144,7 @@ final class Rolls {
 	}
 
 	/** What they have to choose from now; nothing if there's no roll open. */
-	List<Loot.Had> choices(ServerPlayer player) {
+	List<Prize> choices(ServerPlayer player) {
 		var queue = waiting.get(player.getUUID());
 		return queue == null || queue.isEmpty() ? List.of() : queue.peek().choices;
 	}
