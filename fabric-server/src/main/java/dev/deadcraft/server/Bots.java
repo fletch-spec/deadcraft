@@ -706,7 +706,10 @@ public final class Bots {
 		}
 		if (strikes) return f.ammo() < f.magazine() && f.reload() < 0 ? Press.RELOAD : 0;
 		boolean body = b.target != null || b.mark.thing() != null;
-		if (body && across < 2.4 * B && Math.abs(mid.y() - h.y - 50) < 70 && chance(b, f.reload() >= 0 ? 0.06 : 0.02)) b.meleeFor = chance(b, HEAVY) ? 40 : 4;
+		if (body && across < 2.4 * B && Math.abs(mid.y() - h.y - 50) < 70 && chance(b, f.reload() >= 0 ? 0.06 : 0.02)) {
+			b.meleeFor = chance(b, HEAVY) ? 40 : 4;
+			Gears.blade(b.player);
+		}
 		if (BotCasts.hushed(b, f, across)) return 0;
 		if (b.firing && b.clear && f.reload() < 0 && across < gun.far() * 1.2) keys |= Press.FIRE;
 		// One that's loaded shell by shell shoots again as soon as there are a few.

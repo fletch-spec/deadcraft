@@ -102,7 +102,6 @@ public record Gear(Sort sort, int quality, int enchant, String piece) {
 				case SWORD -> SWORDS[quality - 1] + SHARPER * enchant;
 				case AXE -> AXES[quality - 1] + SHARPER * enchant;
 				case MACE -> MACES;
-				case TRIDENT -> SWORDS[0] + SHARPER * enchant;
 				default -> 0;
 			};
 			default -> 0;
@@ -151,10 +150,10 @@ public record Gear(Sort sort, int quality, int enchant, String piece) {
 		if (piece != null) lines.add(kind());
 		if (enchant > 0) lines.add(sort.enchantment + ROMAN[enchant]);
 		if (sort.place != Place.HAND) lines.add("+" + share(adds(Boost.BULLET_ARMOUR)) + " resistance to everything");
-		if (adds(Boost.MELEE_DAMAGE) > 0) lines.add("+" + share(adds(Boost.MELEE_DAMAGE)) + " melee damage");
+		if (adds(Boost.MELEE_DAMAGE) > 0) lines.add("Right mouse strikes: +" + share(adds(Boost.MELEE_DAMAGE)) + " melee damage");
 		if (splits() > 0) lines.add("Hit, bullets hurt them " + share(splits()) + " more");
 		if (sort == Sort.MACE) lines.add("Up to +" + share(falls(999)) + " more from a fall");
-		if (sort.shoots()) lines.add((sort.arrows() ? "Melee key or right mouse: " : "Right mouse throws it: ") + Math.round(damage(1)) + " damage, every " + Loot.plain(every()).substring(1) + " s");
+		if (sort.shoots()) lines.add((sort.arrows() ? "Right mouse: " : "Right mouse throws it: ") + Math.round(damage(1)) + " damage, every " + Loot.plain(every()).substring(1) + " s");
 		if (sort.arrows()) lines.add("Held for a second: twice that. Takes arrows");
 		return lines;
 	}

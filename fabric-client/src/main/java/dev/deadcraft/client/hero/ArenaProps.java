@@ -281,7 +281,7 @@ public final class ArenaProps {
 		return false;
 	}
 
-	/** For tests: all that stand in the match. */
+	/** All that stand in the match. */
 	public static List<Payloads.Prop> standing() {
 		return drawn.values().stream().map(d -> d.prop).filter(p -> !p.broken() && !practice(p)).toList();
 	}

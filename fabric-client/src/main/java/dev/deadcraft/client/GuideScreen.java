@@ -104,7 +104,7 @@ final class GuideScreen extends Screen {
 			"As in Deadlock. " + DashKey.name() + " dashes, " + name(o.keyShift) + " crouches and slides, " + jump + " again in the air goes higher. "
 				+ name(o.keyAttack) + " shoots, " + FightKeys.reload() + " reloads, " + melee + " is melee, " + FightKeys.parry() + " parries. " + FightKeys.ability(0) + " to " + FightKeys.ability(3) + ": your abilities.",
 			"Souls bring levels, and levels your abilities. Camps, bosses, crates and the urn give them, and whoever you defeat. " + name(o.keyPlayerList) + ": the map, and how everyone is doing.",
-			"Golden statue: break it for things to use. Machine: four times " + melee + ", then pick one of three. Land the last in the light and it's better still. A weapon makes " + melee + " stronger, a bow shoots with it.",
+			"Golden statue: break it for things to use, or to get a little stronger. Machine: four times " + melee + ", then pick one of three. Land the last in the light and it's better still. " + name(o.keyUse) + " uses a second weapon.",
 			"Four bosses, one after another. Until the last has fallen you come back. Then the border closes, a death is final, and the last one standing wins.",
 		};
 	}

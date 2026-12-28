@@ -20,7 +20,7 @@ import net.minecraft.resources.Identifier;
  */
 public final class Payloads {
 	/** Goes up whenever a message changes: both sides must have the same. */
-	public static final int VERSION = 6;
+	public static final int VERSION = 7;
 	private static final int MAX_PLAYERS = 200, MAX_NAME = 32, MAX_PROPS = 1000, MAX_TEXT = 200;
 	/** Machines and statues with ids from here on are in the lobby, to try. */
 	public static final int PRACTICE = 1000;
@@ -572,8 +572,8 @@ public final class Payloads {
 
 	/** Client to server: this one; or, in place of a roll's id, what a key does with a weapon. */
 	public record Pick(int id, int index) implements CustomPacketPayload {
-		/** What lies at one's feet, in place of one's own; begin to draw the bow; let go of it. */
-		public static final int TAKE = -1, DRAW = -2, LOOSE = -3;
+		/** What lies at one's feet, in place of one's own; begin to draw the bow; let go of it; blows are with the weapon from now on; or with the fists. */
+		public static final int TAKE = -1, DRAW = -2, LOOSE = -3, BLADE = -4, FISTS = -5;
 		public static final Type<Pick> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "pick"));
 		static final StreamCodec<RegistryFriendlyByteBuf, Pick> CODEC = CustomPacketPayload.codec((m, buf) -> buf.writeVarInt(m.id).writeVarInt(m.index), buf -> new Pick(buf.readVarInt(), buf.readVarInt()));
 

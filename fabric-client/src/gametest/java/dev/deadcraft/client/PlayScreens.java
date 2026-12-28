@@ -64,8 +64,10 @@ public final class PlayScreens implements ClientModInitializer {
 			then(1, () -> mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT));
 			shot(mc, 6, hero + "-1front");
 			for (int i = 0; i < 2; i++) {
-				then(20, () -> down(FightKeys.MELEE, true));
-				then(2, () -> down(FightKeys.MELEE, false));
+				// First with the weapon, then as in Deadlock.
+				var key = i == 0 ? mc.options.keyUse : FightKeys.MELEE;
+				then(20, () -> down(key, true));
+				then(2, () -> down(key, false));
 				shot(mc, 3, hero + "-" + (2 + i) + "melee");
 			}
 			then(20, () -> gear(mc, "crossbow", "CROSSBOW", 1, 0));
@@ -74,9 +76,9 @@ public final class PlayScreens implements ClientModInitializer {
 			then(50, () -> click(mc.options.keyInventory));
 			then(10, () -> LOG.info("PLAY {} has {} and {}", hero, mc.player.getOffhandItem(), mc.gui.screen()));
 			shot(mc, 10, hero + "-4crossbow");
-			then(5, () -> down(FightKeys.MELEE, true));
+			then(5, () -> down(mc.options.keyUse, true));
 			shot(mc, 14, hero + "-5drawn");
-			then(1, () -> down(FightKeys.MELEE, false));
+			then(1, () -> down(mc.options.keyUse, false));
 			shot(mc, 5, hero + "-6shot");
 			then(1, () -> mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
 		}
@@ -150,7 +152,6 @@ public final class PlayScreens implements ClientModInitializer {
 			gear(mc, "iron_helmet", "HELMET", 1, 0);
 			say(mc, "give @s arrow 12");
 			say(mc, "give @s apple 2");
-			say(mc, "give @s wind_charge 3");
 			for (var item : new String[] {"slime_ball upgrade_health", "iron_nugget upgrade_clip_size", "quartz upgrade_improved_spirit", "diamond upgrade_chonky", "feather upgrade_improved_stamina"})
 				say(mc, "give @s " + item.split(" ")[0] + "[custom_data={deadcraft_item:\"" + item.split(" ")[1] + "\"}]");
 		});

@@ -14,6 +14,6 @@ public final class Uses {
 
 	/** Used up. */
 	public static boolean supply(ItemStack stack) {
-		return stack.is(Items.APPLE) || stack.is(Items.POTION) || stack.is(Items.SNOWBALL) || stack.is(Items.WIND_CHARGE);
+		return stack.is(Items.APPLE) || stack.is(Items.POTION) || stack.is(Items.SNOWBALL);
 	}
 }
