@@ -31,11 +31,15 @@ final class BotGoals {
 	/** From how far off a statue is shot at, blocks. */
 	private static final double SHOOTS = 16;
 	/** What killing a boss is worth besides its souls and its item: what makes one stronger for good, and that the match goes on. */
-	private static final double FOR_GOOD = 350;
-	/** From that level on they go for one; and it's worth twice as much, and then three times, every so many ticks it's been there. */
+	private static final double FOR_GOOD = 500;
+	/** From that level on they go for one at once, and below it later; it's worth twice as much, and then three times, every so many ticks it's been there. */
 	private static final int BOSS_LEVEL = 3, BOSS_WAITS = 100 * Match.SECOND;
+	/** However long it takes, no more seconds of that count: nothing else brings the match on. */
+	private static final double BOSS_COUNTS = 35;
 	/** How many of the others they count on to come as well, and what each of them does of what they'd do themselves. */
 	private static final double COME_TOO = 0.6, HELPS = 0.8;
+	/** At a boss they put up with one another until that share of their health is left: what hits the boss hits whoever is beside it. */
+	private static final double PUTS_UP = 0.6;
 	/** A follower that's this near is dealt with, blocks; and what being rid of it is worth, in souls, besides those it gives. */
 	private static final double BOTHERS = 20, RID = 60;
 
@@ -139,11 +143,12 @@ final class BotGoals {
 		var bosses = life.bosses();
 		if (bosses != null) for (int i = 0; i < bosses.all().size(); i++) {
 			var boss = bosses.all().get(i);
-			if (!boss.here() || level < BOSS_LEVEL || health < 0.5) continue;
+			if (!boss.here() || level + (life.now - boss.came) / (60 * Match.SECOND) < BOSS_LEVEL || health < 0.45) continue;
 			// Whoever is at it already does a part of it; and nothing goes on until it's dead, so others will come.
 			long there = life.heroes.stream().filter(o -> o != p && boss.within(o)).count();
 			double with = Math.max(there, COME_TOO * (life.heroes.size() - 1)), worth = boss.souls() * souls + 2.2 * item + FOR_GOOD + 150 * there;
-			add(all, b, runner, tick, Kind.BOSS, i, null, boss.middle, worth * (1 + (life.now - boss.came) / (double) BOSS_WAITS), boss.toGo() / (dps * (1 + HELPS * with)), boss.half);
+			double takes = Math.max(0, travel(p, boss.middle) - boss.half / PACE), does = boss.toGo() / (dps * (1 + HELPS * with));
+			add(all, b, runner, tick, Kind.BOSS, i, null, boss.middle, worth * (1 + minutes / 15) * (1 + (life.now - boss.came) / (double) BOSS_WAITS) * (takes + does + BESIDES) / (takes + Math.min(does, BOSS_COUNTS) + BESIDES), does, boss.half);
 		}
 		var bother = life.followers() == null ? null : life.followers().nearest(p, BOTHERS);
 		if (bother != null) add(all, b, runner, tick, Kind.FOLLOWER, bother.getId(), null, bother.position(), Followers.souls(life.now) * souls + RID, bother.getHealth() * 10 / dps, 9);
@@ -258,7 +263,7 @@ final class BotGoals {
 		return switch (g.kind) {
 			case STATUE, MACHINE -> runner.props().all().stream().noneMatch(s -> s.id() == g.which);
 			case CAMP -> life.camps() == null || life.camps().health(g.which, 0) <= 0;
-			case BOSS -> life.bosses() == null || !life.bosses().all().get(g.which).here() || Combat.health(p) < 0.3 * Combat.most(p);
+			case BOSS -> life.bosses() == null || !life.bosses().all().get(g.which).here() || Combat.health(p) < 0.22 * Combat.most(p);
 			case FOLLOWER -> follower(b, runner) == null;
 			case URN -> life.urn() == null || life.urn().lies() == null || life.urn().lies().distanceTo(g.at) > 2;
 			case BRING -> life.urn() == null || life.urn().carrier() != p;
@@ -274,11 +279,13 @@ final class BotGoals {
 		return followers == null ? null : followers.bodies().stream().filter(f -> f.getId() == b.goal.which).findFirst().orElse(null);
 	}
 
-	/** Whether that other has come for the boss as they have, and leaves them alone: then there's something better to do than to fight. */
+	/** Whether they're after a boss, or both are at it, and that other mostly leaves them alone: then there's something better to do than to fight. */
 	static boolean together(Bot b, MatchRunner runner, ServerPlayer other) {
-		if (b.goal == null || b.goal.kind != Kind.BOSS || runner.life().bosses() == null) return false;
-		var boss = runner.life().bosses().all().get(b.goal.which);
-		return boss.here() && boss.within(other) && b.player.getLastHurtByPlayer() != other;
+		if (runner.life().bosses() == null) return false;
+		var p = b.player;
+		boolean at = false;
+		for (var boss : runner.life().bosses().all()) at |= boss.here() && boss.within(p) && boss.within(other);
+		return (at || b.goal != null && b.goal.kind == Kind.BOSS) && (p.getLastHurtByPlayer() != other || Combat.health(p) > PUTS_UP * Combat.most(p));
 	}
 
 	/** What to shoot at, or to hit, for what they're after; null when it isn't there yet. */

@@ -41,7 +41,7 @@ final class TuneGameTest {
 	private final Map<String, Double> damage = new TreeMap<>();
 	/** Where each stands, and for how long they've hardly moved. */
 	private final Map<UUID, double[]> stands = new HashMap<>();
-	private int stuck, stuckest;
+	private int stuck, stuckest, followers;
 
 	TuneGameTest(GameTestHelper test) {
 		this.test = test;
@@ -105,6 +105,7 @@ final class TuneGameTest {
 		quiet = hurt > 0 ? 0 : quiet + 1;
 		hurt = 0;
 		quietest = Math.max(quietest, quiet);
+		if (runner.life().followers() != null) followers = runner.life().followers().came();
 		if (runner.life().bosses() != null) for (var b : runner.life().bosses().all()) if (b.fallen && down.add(b)) {
 			var one = new JsonObject();
 			one.addProperty("name", b.key);
@@ -175,6 +176,7 @@ final class TuneGameTest {
 		o.add("damage", hits);
 		o.add("minutes", minutes);
 		o.add("bosses", bosses);
+		o.addProperty("followers", followers);
 		double took = (System.nanoTime() - began) / 1e9;
 		o.addProperty("took", Math.round(took));
 		try {

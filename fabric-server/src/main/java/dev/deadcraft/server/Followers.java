@@ -68,6 +68,7 @@ final class Followers {
 	/** When the next ones come for whom. */
 	private final Map<UUID, Integer> next = new HashMap<>();
 	private Bosses.Boss of;
+	private int came;
 
 	Followers(MapLife life) {
 		this.life = life;
@@ -88,9 +89,9 @@ final class Followers {
 			int at = next.computeIfAbsent(p.getUUID(), id -> life.now + LEAST / 4 + life.random.nextInt(LEAST / 4));
 			if (life.now < at || !far(p, boss)) continue;
 			int room = Math.min(EACH - (int) all.stream().filter(o -> o.whom == p && o.body.isAlive()).count(), ALL - (int) all.stream().filter(o -> o.body.isAlive()).count());
-			int n = Math.min(room, 1 + life.random.nextInt(EACH)), came = 0;
-			for (int i = 0; i < n; i++) if (come(p, BANDS.get(boss.key))) came++;
-			next.put(p.getUUID(), life.now + (n > 0 && came == 0 ? AGAIN : LEAST + life.random.nextInt(MOST - LEAST + 1)));
+			int n = Math.min(room, 1 + life.random.nextInt(EACH)), before = came;
+			for (int i = 0; i < n; i++) come(p, BANDS.get(boss.key));
+			next.put(p.getUUID(), life.now + (n > 0 && came == before ? AGAIN : LEAST + life.random.nextInt(MOST - LEAST + 1)));
 		}
 	}
 
@@ -99,7 +100,7 @@ final class Followers {
 	}
 
 	/** One more, if there's a place for it. */
-	private boolean come(ServerPlayer p, Band band) {
+	private void come(ServerPlayer p, Band band) {
 		var sort = band.sorts[life.random.nextInt(band.sorts.length)];
 		var map = life.arena.layout();
 		var from = Vec3.atLowerCornerOf(life.arena.at(map.from()));
@@ -123,10 +124,10 @@ final class Followers {
 			var way = one.body.getNavigation().createPath(p.blockPosition(), 1);
 			if (way == null || !way.canReach()) continue;
 			all.add(one);
+			came++;
 			life.add(one.body);
-			return true;
+			return;
 		}
-		return false;
 	}
 
 	/** Something to stand on there, about that high, with room above it; the nearest in height, or null. */
@@ -263,6 +264,11 @@ final class Followers {
 	/** Those there are now. */
 	List<Beast> bodies() {
 		return all.stream().map(o -> o.body).filter(b -> b.isAlive() && !b.isRemoved()).toList();
+	}
+
+	/** How many there have been in this match. */
+	int came() {
+		return came;
 	}
 
 	/** The nearest to them that's within so many blocks; null for none. */

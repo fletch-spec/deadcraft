@@ -18,7 +18,7 @@ final class CreaturePlan implements Plan {
 	private final Map<Pos, Kind> blocks = new HashMap<>();
 	private final List<Place> places = new ArrayList<>();
 
-	/** {@code bosses}: with those, at their minutes. {@code camps}, {@code crates}: that many more, for measuring what they cost. */
+	/** {@code bosses}: with those, in their stages. {@code camps}, {@code crates}: that many more, for measuring what they cost. */
 	CreaturePlan(boolean bosses, int camps, int crates) {
 		for (int x = -HALF; x < HALF; x++) for (int z = -HALF; z < HALF; z++) {
 			blocks.put(new Pos(x, -2, z), Kind.STONE);
