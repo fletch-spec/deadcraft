@@ -134,11 +134,11 @@ final class CitySouth {
 		c.start(0, 0, 112);
 		c.seal(0, 112, -1, 7, 6, 2, "polished_blackstone", "shroomlight");
 		c.place("district", 0, 0, 84, "name", "Hotel Corvane", "radius", 48);
-		c.place("camp", 0, 0, 55, "strength", 3, "radius", 9);
-		c.place("camp", -27, 0, 106, "strength", 1, "radius", 8);
-		c.place("camp", 0, -8, 88, "strength", 3, "radius", 8);
-		c.place("camp", 0, 0, 148, "strength", 1, "radius", 8);
-		c.place("camp", 0, 0, 32, "strength", 3, "radius", 8);
+		c.place("camp", 0, 0, 55, "strength", 3, "radius", 9, "piece", "Do Not Disturb");
+		c.place("camp", -27, 0, 106, "strength", 1, "radius", 8, "piece", "Room Service");
+		c.place("camp", 0, -8, 88, "strength", 3, "radius", 8, "piece", "Caution: Wet Floor");
+		c.place("camp", 0, 0, 148, "strength", 1, "radius", 8, "piece", "Late Checkout");
+		c.place("camp", 0, 0, 32, "strength", 3, "radius", 8, "piece", "The Toll Collector's Trousers");
 		c.place("urn", 0, 0, 124);
 		c.machine(0, 36, 82);
 		c.machine(-14, -8, 90);

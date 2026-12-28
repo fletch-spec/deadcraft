@@ -77,6 +77,8 @@ public final class DhgServer implements ModInitializer {
 			if (runner != null && player instanceof ServerPlayer p) runner.punched(p, entity);
 			return InteractionResult.SUCCESS;
 		});
+		net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) ->
+			player instanceof ServerPlayer p && Supplies.used(p, hand) ? InteractionResult.SUCCESS : InteractionResult.PASS);
 		// The button itself goes in as always.
 		net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
 			if (runner != null && hand == net.minecraft.world.InteractionHand.MAIN_HAND && player instanceof ServerPlayer p) runner.pressed(p, hit.getBlockPos());

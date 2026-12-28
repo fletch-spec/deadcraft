@@ -15,7 +15,7 @@ class LootTest {
 		var of = new int[Loot.Slot.values().length];
 		int alike = 0, rolls = 6000;
 		for (int i = 0; i < rolls; i++) {
-			var three = Loot.three(Loot.From.STATUE, false, i % 16, List.of(), 0, random);
+			var three = Loot.three(Loot.From.MACHINE, false, i % 16, List.of(), 0, random);
 			for (var h : three) of[h.item().slot().ordinal()]++;
 			if (three.stream().map(h -> h.item().slot()).distinct().count() == 1) alike++;
 		}
@@ -58,16 +58,16 @@ class LootTest {
 		for (var i : Loot.ITEMS) if (i.tier() == 1) had.add(new Loot.Had(i, false));
 		double early = 0, late = 0;
 		for (int n = 0; n < 1000; n++) {
-			var three = Loot.three(Loot.From.STATUE, false, 0, List.of(), 0, random);
+			var three = Loot.three(Loot.From.MACHINE, false, 0, List.of(), 0, random);
 			assertEquals(3, three.stream().map(Loot.Had::item).distinct().count());
 			early += three.stream().mapToInt(h -> h.item().tier()).average().orElseThrow();
-			late += Loot.three(Loot.From.STATUE, false, 14, List.of(), 0, random).stream().mapToInt(h -> h.item().tier()).average().orElseThrow();
-			assertTrue(Loot.three(Loot.From.STATUE, false, 0, had, 0, random).stream().allMatch(h -> h.item().tier() > 1), "none they have");
-			assertTrue(Loot.three(Loot.From.STATUE, false, 0, List.of(), 6, random).stream().allMatch(h -> h.worth() >= 6), "nothing worse than what they'd give up");
+			late += Loot.three(Loot.From.MACHINE, false, 14, List.of(), 0, random).stream().mapToInt(h -> h.item().tier()).average().orElseThrow();
+			assertTrue(Loot.three(Loot.From.MACHINE, false, 0, had, 0, random).stream().allMatch(h -> h.item().tier() > 1), "none they have");
+			assertTrue(Loot.three(Loot.From.MACHINE, false, 0, List.of(), 6, random).stream().allMatch(h -> h.worth() >= 6), "nothing worse than what they'd give up");
 			assertTrue(Loot.three(Loot.From.MACHINE, true, 0, had, 0, random).stream().allMatch(Loot.Had::enhanced));
 		}
-		assertEquals(1.3, early / 1000, 0.05);
-		assertEquals(2.3, late / 1000, 0.05);
+		assertEquals(1.8, early / 1000, 0.05);
+		assertEquals(2.8, late / 1000, 0.05);
 	}
 
 	@Test

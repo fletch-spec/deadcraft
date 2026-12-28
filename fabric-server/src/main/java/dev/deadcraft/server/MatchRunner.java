@@ -159,19 +159,24 @@ public final class MatchRunner {
 	/** Someone punched a machine or a statue. */
 	void punched(ServerPlayer player, net.minecraft.world.entity.Entity box) {
 		if (!canBreak(player, box)) return;
-		if (!Props.isMachine(box)) player.sendOverlayMessage(Component.literal("Statues break from a distance: throw or shoot something at it.").withStyle(ChatFormatting.GOLD));
 		var broken = props.hit(player, box, server.getTickCount());
 		if (broken != null) reward(player, broken, Props.isPractice(box));
 	}
 
 	private void reward(ServerPlayer player, Props.Broken broken, boolean practice) {
-		if (practice) {
-			rolls.practice(player, broken.well() ? "Practice, perfect timing" : "Practice", Prize.items(Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), 0, random)));
+		if (!broken.machine()) {
+			if (!practice) Combat.souls(player, STATUE_SOULS);
+			var left = Supplies.leave(player, broken.at(), random);
+			if (!practice) MatchLog.add("statue", "player", player.getScoreboardName(), "left", left.getItem().getHoverName().getString());
 			return;
 		}
-		Combat.souls(player, broken.machine() ? MACHINE_SOULS : STATUE_SOULS);
-		rolls.offer(player, broken.well() ? "Perfect timing: enhanced" : broken.machine() ? "Sinner's Sacrifice" : "Golden statue", broken.machine() ? "machine" : "statue",
-			() -> Prize.items(Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), minutes(), random)));
+		var from = broken.well() ? Loot.From.TIMED : Loot.From.MACHINE;
+		if (practice) {
+			rolls.practice(player, broken.well() ? "Practice, perfect timing" : "Practice", Prize.roll(player, from, true, 0, random));
+			return;
+		}
+		Combat.souls(player, MACHINE_SOULS);
+		rolls.offer(player, broken.well() ? "Perfect timing: a better one" : "Sinner's Sacrifice", "machine", () -> Prize.roll(player, from, true, minutes(), random));
 	}
 
 	public Match match() {
@@ -448,7 +453,9 @@ public final class MatchRunner {
 		if (by != null) {
 			Combat.souls(by, KILL_SOULS + lost);
 			var killer = by;
-			if (!heroesOn) rolls.offer(by, "Taken from " + player.getScoreboardName(), "player", () -> Prize.items(Carried.of(player, killer, minutes(), random)));
+			// As it was when they fell: whoever doesn't come back has nothing any more by the time it's looked at.
+			var had = Prize.all(player);
+			if (!heroesOn) rolls.offer(by, "Taken from " + player.getScoreboardName(), "player", () -> Prize.taken(player, had, killer, minutes(), random));
 		}
 		if (back) {
 			player.closeContainer();

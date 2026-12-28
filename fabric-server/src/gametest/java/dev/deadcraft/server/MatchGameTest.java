@@ -79,6 +79,7 @@ public class MatchGameTest {
 	}
 
 	private net.minecraft.world.entity.projectile.Projectile snowball, arrow;
+	private net.minecraft.world.entity.Entity aimed;
 
 	private static int things(ServerPlayer player) {
 		int n = 0;
@@ -165,6 +166,7 @@ public class MatchGameTest {
 		SpellGameTest.clock(helper);
 		if (which.test("fights")) new FightGameTest(helper).fights(play);
 		if (which.test("back")) new BackGameTest(helper).back(play);
+		if (which.test("gear")) new GearGameTest(helper).gear(play);
 		if (which.test("haze")) new HazeGameTest(helper).fights(play);
 		if (which.test("creatures")) new CreaturesGameTest(helper).fights(play);
 		if (which.test("bosses")) new CreaturesGameTest(helper).bosses(play);
@@ -185,7 +187,9 @@ public class MatchGameTest {
 	public void matchesPlayFromLobbyToWinner(GameTestHelper helper) {
 		test = helper;
 		String only = System.getenv("DEADCRAFT_TESTS");
-		if (only != null && !only.isBlank()) {
+		boolean part = only != null && !only.isBlank();
+		// "match": the match below, without the rest after it.
+		if (part && !only.trim().equals("match")) {
 			var some = helper.startSequence();
 			others(helper, some, java.util.Set.of(only.trim().split("[ ,]+"))::contains);
 			some.thenSucceed();
@@ -314,10 +318,11 @@ public class MatchGameTest {
 				check(things(p[0]) == 0, "empty hands at the start: " + things(p[0]));
 				var statue = runner.props().box(false);
 				runner.punched(p[0], statue);
-				check(runner.props().standing() == standing, "a fist doesn't break a statue");
+				check(runner.props().standing() == standing - 1 && runner.rolls().open(p[0].getUUID()) == 0, "a fist breaks a statue, for no roll");
 				snowball = new net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball(level, p[0], new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SNOWBALL));
-				drop(snowball, statue);
-			}).thenWaitUntil(() -> check(runner.rolls().open(p[0].getUUID()) == 1, "a snowball breaks a statue, and whoever threw it gets the roll")).thenExecute(() -> {
+				drop(snowball, aimed = runner.props().box(false));
+			}).thenWaitUntil(() -> check(aimed.isRemoved(), "so does a snowball")).thenExecute(() -> {
+				runner.rolls().offer(p[0], "A roll", "machine", () -> Prize.items(Carried.roll(p[0], dev.deadcraft.server.match.Loot.From.MACHINE, true, 0, new java.util.Random(1))));
 				// The border has them, and what's thrown takes its time.
 				p[1].setHealth(p[1].getMaxHealth());
 				check(snowball.isRemoved(), "the snowball is gone");
@@ -327,12 +332,10 @@ public class MatchGameTest {
 				check(things(p[0]) == 1 && Carried.of(p[0]).size() == 1 && runner.rolls().open(p[0].getUUID()) == 0, "picked");
 				check(runner.take(p[0], 0, 0) != null, "only once");
 				arrow = new net.minecraft.world.entity.projectile.arrow.Arrow(level, p[0], new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW), new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW));
-				drop(arrow, runner.props().box(false));
-			}).thenWaitUntil(() -> check(runner.rolls().open(p[0].getUUID()) == 1, "so does an arrow")).thenExecute(() -> {
+				drop(arrow, aimed = runner.props().box(false));
+			}).thenWaitUntil(() -> check(aimed.isRemoved(), "so does an arrow")).thenExecute(() -> {
 				p[1].setHealth(p[1].getMaxHealth());
 				check(!arrow.isRemoved(), "which can be picked up");
-				type(p[0], "dhg pick 1");
-				check(runner.rolls().open(p[0].getUUID()) == 0, "picked again");
 				// It may be an axe, which is slower than the hits below: with a fist, then.
 				p[0].getInventory().setSelectedSlot(8);
 			}).thenIdle(12).thenExecute(() -> runner.punched(p[0], runner.props().box(true)))
@@ -414,7 +417,7 @@ public class MatchGameTest {
 				leave(p[0]);
 				leave(p[1]);
 			});
-		others(helper, play, name -> !LONG.contains(name));
+		if (!part) others(helper, play, name -> !LONG.contains(name));
 		play.thenSucceed();
 	}
 }

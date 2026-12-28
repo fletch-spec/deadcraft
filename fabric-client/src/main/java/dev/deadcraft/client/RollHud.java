@@ -162,10 +162,11 @@ final class RollHud {
 		}
 	}
 
-	/** Deadlock's pictures over the vanilla things that stand for its items in the hotbar. */
+	/** Deadlock's pictures over the vanilla things that stand for its items in the hotbar; and beside it all nine, and what armour they wear. */
 	static void hotbar(GuiGraphicsExtractor g) {
 		var player = Minecraft.getInstance().player;
 		if (player == null || player.isSpectator()) return;
+		if (FightHud.on()) worn(g, player);
 		for (int i = 0; i < 9; i++) {
 			var stack = player.getInventory().getItem(i);
 			var art = stack.isEmpty() ? null : RollArt.item(stack);
@@ -174,6 +175,39 @@ final class RollHud {
 			if (RollArt.enhanced(stack)) g.fill(x - 1, y - 1, x + 17, y + 17, ENHANCED);
 			g.blit(RenderPipelines.GUI_TEXTURED, art, x, y, 0, 0, 16, 16, 16, 16, 0xFFFFFFFF);
 		}
+	}
+
+	private static void worn(GuiGraphicsExtractor g, net.minecraft.world.entity.player.Player player) {
+		var bag = player.getInventory();
+		int n = 0, y = g.guiHeight() - 3 * CELL - 1, right = g.guiWidth() / 2 + 91 + 6, left = g.guiWidth() / 2 - 91 - 29 - 6 - 2 * CELL;
+		for (int i = 0; i < bag.getNonEquipmentItems().size() && n < 9; i++) if (RollArt.isItem(bag.getItem(i))) cell(g, bag.getItem(i), right + n % 3 * CELL, y + n++ / 3 * CELL);
+		for (; n < 9; n++) cell(g, net.minecraft.world.item.ItemStack.EMPTY, right + n % 3 * CELL, y + n / 3 * CELL);
+		var armour = new net.minecraft.world.entity.EquipmentSlot[] {net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET};
+		for (int i = 0; i < 4; i++) cell(g, player.getItemBySlot(armour[i]), left + i % 2 * CELL, y + CELL + i / 2 * CELL);
+		var weapon = player.getOffhandItem();
+		if (!weapon.is(net.minecraft.world.item.Items.BOW) && !weapon.is(net.minecraft.world.item.Items.CROSSBOW)) return;
+		int arrows = 0;
+		for (int i = 0; i < bag.getContainerSize(); i++) if (bag.getItem(i).is(net.minecraft.world.item.Items.ARROW)) arrows += bag.getItem(i).getCount();
+		text(g, arrows + (arrows == 1 ? " arrow" : " arrows"), g.guiWidth() / 2f - 91 - 18, g.guiHeight() - 31, 6, arrows == 0 ? 0xFFE8503A : 0xFFFFFFFF);
+	}
+
+	/** Of the small grids, pixels. */
+	private static final int CELL = 13;
+
+	private static void cell(GuiGraphicsExtractor g, net.minecraft.world.item.ItemStack stack, int x, int y) {
+		g.fill(x, y, x + CELL - 1, y + CELL - 1, 0xA0101318);
+		if (stack.isEmpty()) return;
+		var art = RollArt.item(stack);
+		if (art != null) {
+			if (RollArt.enhanced(stack)) g.fill(x, y, x + CELL - 1, y + CELL - 1, ENHANCED);
+			g.blit(RenderPipelines.GUI_TEXTURED, art, x + 1, y + 1, 0, 0, CELL - 3, CELL - 3, CELL - 3, CELL - 3, 0xFFFFFFFF);
+			return;
+		}
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		g.pose().scale((CELL - 1) / 16f, (CELL - 1) / 16f);
+		g.item(stack, 0, 0);
+		g.pose().popMatrix();
 	}
 
 	/** Under the crosshair: hit when the needle is in the bright part. */

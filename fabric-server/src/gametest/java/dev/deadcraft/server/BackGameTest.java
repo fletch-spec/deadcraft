@@ -81,8 +81,14 @@ final class BackGameTest {
 			check(b.gameMode() == GameType.SPECTATOR && !runner.match().isAlive(b.getUUID()) && runner.match().alive().size() == 2, "watching, but still in the match");
 			check(Combat.souls(b) == 850, "some souls lost: " + Combat.souls(b));
 			check(Combat.souls(a) == 200 + 150 + MatchRunner.KILL_SOULS, "and the other's: " + Combat.souls(a));
-			check(runner.rolls().open(a.getUUID()) == 1 && Carried.of(b).size() == had, "who chooses one of the items, which the fallen one keeps");
-			check(runner.take(a, 0, 0) == null && Loot.has(Carried.of(b), Carried.of(a).getFirst()), "the same as theirs: " + Carried.of(a));
+			check(runner.rolls().open(a.getUUID()) == 1 && Carried.of(b).size() == had, "who chooses one of the items");
+			var before = Carried.of(b);
+			check(runner.take(a, 0, 0) == null && Loot.has(before, Carried.of(a).getFirst()), "one of theirs: " + Carried.of(a));
+			had--;
+			check(Carried.of(b).size() == had && !Loot.has(Carried.of(b), Carried.of(a).getFirst()), "which they have no longer");
+			// What's tested from here on is there again.
+			if (!Carried.of(b).contains(item("health", true))) Carried.give(b, item("health", true));
+			had = Carried.of(b).size();
 		}).thenIdle(18).thenExecute(() -> check(b.isSpectator(), "not yet")).thenIdle(4).thenExecute(() -> {
 			check(b.gameMode() == GameType.ADVENTURE && runner.match().isAlive(b.getUUID()), "back");
 			check(Combat.health(b) == Combat.most(b) && Combat.most(b) > 1200, "with all their health: " + Combat.health(b) + " of " + Combat.most(b));

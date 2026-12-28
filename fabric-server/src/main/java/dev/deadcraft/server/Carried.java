@@ -16,7 +16,7 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * What a hero carries, and what that does for them. It lies in their inventory, and what lies there is what counts: whatever puts something in
- * or takes it out has nothing else to see to. As many count as the hotbar has places.
+ * or takes it out has nothing else to see to. Nine count, in the first row over the hotbar. Weapons and armour are {@link Gears}'.
  */
 final class Carried {
 	static final int MOST = 9;
@@ -30,6 +30,7 @@ final class Carried {
 	static void clear() {
 		counted.clear();
 		Lasting.clear();
+		Gears.clear();
 	}
 
 	static void left(ServerPlayer player) {
@@ -63,14 +64,12 @@ final class Carried {
 		return Loot.three(from, enhanced, minutes, had, least, random);
 	}
 
-	/** Up to three of the fallen one's that whoever took them out doesn't have, and others to make it three. The fallen one keeps theirs. */
-	static List<Had> of(ServerPlayer fallen, ServerPlayer by, double minutes, Random random) {
-		var mine = of(by);
-		var theirs = new ArrayList<>(of(fallen).stream().filter(h -> !Loot.has(mine, h)).toList());
-		java.util.Collections.shuffle(theirs, random);
-		var three = new ArrayList<>(theirs.subList(0, Math.min(3, theirs.size())));
-		for (var h : roll(by, Loot.From.PLAYER, false, minutes, random)) if (three.size() < 3 && three.stream().noneMatch(t -> t.item() == h.item())) three.add(h);
-		return three;
+	static void remove(ServerPlayer player, Had what) {
+		var bag = player.getInventory();
+		for (int i = 0; i < bag.getContainerSize(); i++) if (what.equals(DeadlockItems.of(bag.getItem(i)))) {
+			bag.setItem(i, ItemStack.EMPTY);
+			return;
+		}
 	}
 
 	/** As it's shown to someone who's to choose. */
@@ -103,16 +102,40 @@ final class Carried {
 		back(player, DeadlockItems.stack(what, null));
 	}
 
-	/** Into their pockets, or at their feet. */
+	/** Into their pockets, the hotbar last: that's for what's used up. Or at their feet. */
 	private static void back(ServerPlayer player, ItemStack stack) {
-		if (player.getInventory().add(stack)) return;
+		var bag = player.getInventory();
+		for (int i = net.minecraft.world.entity.player.Inventory.getSelectionSize(); i < bag.getNonEquipmentItems().size(); i++) if (bag.getItem(i).isEmpty()) {
+			bag.setItem(i, stack);
+			return;
+		}
+		if (bag.add(stack)) return;
 		var at = player.position();
 		player.level().addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(player.level(), at.x, at.y, at.z, stack));
 	}
 
+	/** Out of the hotbar, while there's room elsewhere. */
+	private static void tidy(ServerPlayer player) {
+		var bag = player.getInventory();
+		int free = net.minecraft.world.entity.player.Inventory.getSelectionSize();
+		for (int i = 0; i < net.minecraft.world.entity.player.Inventory.getSelectionSize(); i++) {
+			if (DeadlockItems.of(bag.getItem(i)) == null) continue;
+			while (free < bag.getNonEquipmentItems().size() && !bag.getItem(free).isEmpty()) free++;
+			if (free == bag.getNonEquipmentItems().size()) return;
+			bag.setItem(free, bag.getItem(i));
+			bag.setItem(i, ItemStack.EMPTY);
+		}
+	}
+
 	/** Whatever has changed in their pockets counts from now on. */
 	static void tick(MinecraftServer server) {
-		for (var player : server.getPlayerList().getPlayers()) count(player);
+		for (var player : server.getPlayerList().getPlayers()) {
+			if (HeroMoves.fighter(player) != null) {
+				Gears.tidy(player);
+				tidy(player);
+			}
+			count(player);
+		}
 	}
 
 	static void count(ServerPlayer player) {
@@ -121,7 +144,8 @@ final class Carried {
 		var had = of(player);
 		var all = Boost.values();
 		var sums = new double[all.length];
-		for (var b : all) sums[b.ordinal()] = Loot.join(b, Loot.sum(had, b), Lasting.sum(player, b));
+		var worn = Gears.worn(player);
+		for (var b : all) sums[b.ordinal()] = Loot.join(b, Loot.sum(had, b), Lasting.sum(player, b), Gears.sum(worn, b));
 		var before = counted.get(player.getUUID());
 		if (before != null && before.fighter == f && java.util.Arrays.equals(before.sums, sums)) return;
 		counted.put(player.getUUID(), new Counted(f, sums));

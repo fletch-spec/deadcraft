@@ -75,7 +75,25 @@ public final class PlayScreens implements ClientModInitializer {
 		then(5, () -> down(mc.options.keyPlayerList, false));
 		then(300, () -> say(mc, "dhg start"));
 		then(200, () -> say(mc, "dhg souls 3000"));
+		then(5, () -> {
+			gear(mc, "bow", "BOW", 1, 2);
+			gear(mc, "diamond_chestplate", "CHESTPLATE", 3, 1);
+			gear(mc, "golden_boots", "BOOTS", 2, 0);
+			gear(mc, "iron_helmet", "HELMET", 1, 0);
+			say(mc, "give @s arrow 12");
+			say(mc, "give @s apple 2");
+			say(mc, "give @s wind_charge 3");
+			for (var item : new String[] {"slime_ball upgrade_health", "iron_nugget upgrade_clip_size", "quartz upgrade_improved_spirit", "diamond upgrade_chonky", "feather upgrade_improved_stamina"})
+				say(mc, "give @s " + item.split(" ")[0] + "[custom_data={deadcraft_item:\"" + item.split(" ")[1] + "\"}]");
+		});
+		then(20, () -> {});
 		both(mc, "4-match");
+		then(1, () -> down(mc.options.keyUse, true));
+		then(3, () -> down(mc.options.keyUse, false));
+		then(20, () -> hide(mc, true));
+		then(1, () -> Screenshot.grab(mc.gameDirectory, "8-bow.png", mc.gameRenderer.mainRenderTarget(), 1, text -> {}));
+		then(1, () -> hide(mc, false));
+		then(1, () -> Screenshot.grab(mc.gameDirectory, "7-arrow.png", mc.gameRenderer.mainRenderTarget(), 1, text -> {}));
 		then(5, () -> down(mc.options.keyPlayerList, true));
 		both(mc, "5-tab");
 		then(5, () -> down(mc.options.keyPlayerList, false));
@@ -113,6 +131,11 @@ public final class PlayScreens implements ClientModInitializer {
 			mc.stop();
 		}
 		next = t + step.ticks;
+	}
+
+	/** One of ours, by the data that makes it that. */
+	private static void gear(Minecraft mc, String item, String sort, int quality, int enchant) {
+		say(mc, "give @s " + item + "[custom_data={deadcraft_gear:\"" + sort + "\",deadcraft_quality:" + quality + ",deadcraft_enchant:" + enchant + "}" + (enchant > 0 ? ",enchantment_glint_override=true" : "") + "]");
 	}
 
 	/** What F1 does. */

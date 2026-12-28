@@ -88,6 +88,8 @@ public final class Bots {
 	private static final long LOOKS_NS = 8_000_000;
 	/** And for getting to know a new map. */
 	private static final long LEARNS_NS = 6_000_000;
+	/** From how hurt they eat or drink something. */
+	private static final double HEALS_AT = 0.6;
 	private static final int MOST_STEPS = 12, MOVES = HeroMove.AHEAD | HeroMove.BACK | HeroMove.LEFT | HeroMove.RIGHT;
 
 	/** What it's sent goes nowhere. */
@@ -356,6 +358,7 @@ public final class Bots {
 		if (hero == null || f == null) return;
 		pick(b, runner, tick);
 		double health = Combat.health(p);
+		uses(b, f, health / Combat.most(p));
 		if (health < b.health - 1) b.hurtAt = tick;
 		b.health = health;
 		boolean carries = f.has(dev.deadcraft.fight.Effect.LADEN);
@@ -492,6 +495,22 @@ public final class Bots {
 		if (chance(b, strength.leads)) for (int i = 0; i < choices.size(); i++) if (choices.get(i).worth(b.player) > choices.get(best).worth(b.player)) best = i;
 		runner.take(b.player, 0, best);
 		b.picks = -1;
+	}
+
+	/** What they carry to use up, when they're hurt; and what's in their off hand, at someone they have in their sights. */
+	private static void uses(Bot b, Fighter f, double health) {
+		var p = b.player;
+		if (health < HEALS_AT && b.random.nextInt(10) == 0) for (var what : new net.minecraft.world.item.Item[] {health < HEALS_AT - 0.2 ? net.minecraft.world.item.Items.POTION : net.minecraft.world.item.Items.APPLE, net.minecraft.world.item.Items.APPLE, net.minecraft.world.item.Items.POTION}) if (use(p, what)) return;
+		boolean body = b.target != null || b.mark != null && b.mark.thing() != null;
+		if (!body || !b.sees || !b.clear || !b.firing || b.off > 5 || f.has(dev.deadcraft.fight.Effect.INVISIBLE) || !chance(b, 0.15)) return;
+		if (Gears.shoot(p) || b.target == null) return;
+		if (b.target.distanceTo(p) < 14) use(p, net.minecraft.world.item.Items.SNOWBALL);
+	}
+
+	private static boolean use(ServerPlayer p, net.minecraft.world.item.Item what) {
+		var bag = p.getInventory();
+		for (int i = 0; i < bag.getContainerSize(); i++) if (bag.getItem(i).is(what)) return Supplies.use(p, bag.getItem(i));
+		return false;
 	}
 
 	/** A machine takes four blows; the last one at the right moment, if they're any good. */

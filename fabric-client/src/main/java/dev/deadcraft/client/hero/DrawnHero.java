@@ -5,7 +5,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
@@ -30,7 +32,7 @@ final class DrawnHero implements AutoCloseable {
 
 	final HeroAssets assets;
 	final HeroAnimator animator;
-	private final int pelvis, head;
+	private final int pelvis, head, leftHand;
 	private HeroGpu.Instance instance;
 	/** Made only if needed. Not shared: what it posed is drawn later in the frame. */
 	private HeroCpu cpu;
@@ -50,6 +52,7 @@ final class DrawnHero implements AutoCloseable {
 		animator = new HeroAnimator(assets.model, assets.data);
 		pelvis = assets.model.node("pelvis");
 		head = assets.model.node("head");
+		leftHand = assets.model.node("hand_L");
 		if (assets.mesh != null && HeroGpu.working()) {
 			try {
 				instance = new HeroGpu.Instance(assets.mesh);
@@ -173,9 +176,26 @@ final class DrawnHero implements AutoCloseable {
 		}
 		if (!gpu && cpu == null) cpu = new HeroCpu(assets.model);
 		if (!gpu) cpu.submit(poseStack, collector, assets.renderTypes, state.lightCoords, red, matrices);
+		offHand(state, poseStack, collector);
 		drawNanos += System.nanoTime() - t1;
 		poseStack.popPose();
 		frames++;
+	}
+
+	/** The second weapon, in the left hand and pointing ahead, whatever the hand does. */
+	private void offHand(LivingEntityRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
+		if (leftHand < 0 || !(state instanceof ArmedEntityRenderState armed) || armed.leftHandItemState.isEmpty()) return;
+		float[] w = animator.lastWorld();
+		int b = leftHand * 12;
+		poseStack.pushPose();
+		poseStack.translate(w[b + 3], w[b + 7], w[b + 11]);
+		float scale = 1 / HeroRenderer.modelScale();
+		poseStack.scale(scale, scale, scale);
+		// As Minecraft holds it, with the arm hanging down.
+		poseStack.rotateDegrees(Axis.XP, 90);
+		poseStack.translate(0, 0.125f, 0);
+		armed.leftHandItemState.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+		poseStack.popPose();
 	}
 
 	/**

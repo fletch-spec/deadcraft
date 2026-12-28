@@ -30,9 +30,11 @@ final class BotGoals {
 	private static final int LATER = 60 * Match.SECOND;
 	/** From how far off a statue is shot at, blocks. */
 	private static final double SHOOTS = 16;
+	/** What something to use up is worth, as souls; and how far they look for what lies on the ground. */
+	private static final double SUPPLY = 45, LOOKS = 26;
 
 	enum Kind {
-		HUNT, FLEE, INSIDE, STATUE, MACHINE, CAMP, BOSS, URN, BRING, PICKUP;
+		HUNT, FLEE, INSIDE, STATUE, MACHINE, CAMP, BOSS, URN, BRING, PICKUP, THING;
 
 		/** Whether it goes on while someone is there to fight. */
 		boolean first() {
@@ -52,6 +54,12 @@ final class BotGoals {
 	}
 
 	private BotGoals() {}
+
+	/** What a weapon or a piece of armour is worth to them, as souls: by how much better it is than theirs. */
+	private static double gain(ServerPlayer p, dev.deadcraft.server.match.Gear g) {
+		if (g == null || !Gears.useful(p, g)) return 0;
+		return Math.max(0, new Gears.Offered(g).worth(p)) * 30;
+	}
 
 	/** Seconds from where they are to there. */
 	private static double travel(ServerPlayer p, Vec3 to) {
@@ -116,7 +124,7 @@ final class BotGoals {
 		double souls = Combat.souls(p) >= Arms.souls(Arms.LEVEL_MOST) ? PLENTY : 1, item = Carried.of(p).size() < Carried.MOST ? ITEM : BETTER, dps = dps(p, f);
 		int level = Combat.level(p);
 		for (var s : runner.props().all()) {
-			double worth = s.machine() ? item * 1.35 + MatchRunner.MACHINE_SOULS * souls : item + MatchRunner.STATUE_SOULS * souls;
+			double worth = s.machine() ? item * 1.35 + MatchRunner.MACHINE_SOULS * souls : SUPPLY + MatchRunner.STATUE_SOULS * souls;
 			add(all, b, runner, tick, s.machine() ? Kind.MACHINE : Kind.STATUE, s.id(), null, s.front(), worth, s.machine() ? 4 : 1, s.machine() ? 0 : SHOOTS);
 		}
 		var camps = life.camps();
@@ -124,10 +132,15 @@ final class BotGoals {
 			double far = travel(p, camps.middle(i)), all1 = camps.health(i, (int) (far * Match.SECOND));
 			// Not one that's too much for them as they are.
 			if (all1 <= 0 || health < 0.45 || all1 > 600 && health < 0.6 || all1 > 1500 && level < 4) continue;
-			add(all, b, runner, tick, Kind.CAMP, i, null, camps.middle(i), camps.souls(i, (int) (far * Match.SECOND)) * souls, all1 / dps, camps.radius(i));
+			add(all, b, runner, tick, Kind.CAMP, i, null, camps.middle(i), camps.souls(i, (int) (far * Match.SECOND)) * souls + gain(p, camps.piece(i)), all1 / dps, camps.radius(i));
 		}
 		if (life.pickups() != null) for (var one : life.pickups().all())
 			add(all, b, runner, tick, Kind.PICKUP, one.at().hashCode(), null, one.at(), one.kind() == Pickups.Kind.HEALTH ? 40 + 500 * (1 - health) : 70, 0, 0);
+		for (var thing : p.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p.getBoundingBox().inflate(LOOKS, 8, LOOKS))) {
+			var gear = Gears.of(thing.getItem());
+			double worth = gear != null ? gain(p, gear) : DeadlockItems.of(thing.getItem()) != null ? 0 : SUPPLY;
+			if (worth > 0) add(all, b, runner, tick, Kind.THING, thing.getId(), null, thing.position(), worth, 0, 0);
+		}
 		var bosses = life.bosses();
 		if (bosses != null) for (int i = 0; i < bosses.all().size(); i++) {
 			var boss = bosses.all().get(i);
@@ -250,6 +263,7 @@ final class BotGoals {
 			case BOSS -> life.bosses() == null || !life.bosses().all().get(g.which).here() || Combat.health(p) < 0.3 * Combat.most(p);
 			case URN -> life.urn() == null || life.urn().lies() == null || life.urn().lies().distanceTo(g.at) > 2;
 			case BRING -> life.urn() == null || life.urn().carrier() != p;
+			case THING -> p.level().getEntity(g.which) == null;
 			case PICKUP, FLEE -> Math.hypot(p.getX() - g.at.x, p.getZ() - g.at.z) < 1;
 			case INSIDE -> Math.hypot(p.getX() - g.at.x, p.getZ() - g.at.z) < 3;
 			case HUNT -> !runner.match().isAlive(g.whom) || runner.safe(g.whom);

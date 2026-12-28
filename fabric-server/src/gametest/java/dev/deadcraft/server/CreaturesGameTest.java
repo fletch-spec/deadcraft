@@ -765,6 +765,7 @@ final class CreaturesGameTest {
 				log("creatures: camp {} against one Haze of level {}: {} s, {} of her health, {} souls, {} of {} shots hit for {}", n + 1, 3 + n, String.format("%.1f", (ticks - began) / 20.0), String.format("%.2f", taken[0]), souls(0) - had[0], pilots.get(0).hits, HeroMoves.fighter(p(0)).shots - had[1], Math.round(pilots.get(0).did));
 				check(souls(0) - had[0] >= (int) (Camps.MORE_SOULS * new int[] {129, 255, 378}[n]), "souls for it: " + (souls(0) - had[0]));
 				check(taken[0] > 0.02, "it hurt");
+				if (n == 0) check(life().camps().piece(0) == null && pieces() == 1, "one of them leaves the camp's own piece: " + pieces());
 			});
 		}
 		play.thenExecute(() -> {
@@ -772,6 +773,19 @@ final class CreaturesGameTest {
 			stand(p(0), at(0, 0, 0));
 		}).thenIdle(20).thenExecute(() -> check(life().camps().bodies(0).isEmpty(), "it isn't back at once"));
 		until(play, Camps.BACK + 20, "all three are back after some minutes", () -> life().camps().bodies(0).size() == 3 && life().camps().bodies(1).size() == 3 && life().camps().bodies(2).size() == 2);
+		play.thenExecute(() -> {
+			check(life().camps().have(0) == 2, "two have the camp's piece now: " + life().camps().have(0));
+			for (var body : life().camps().bodies(0)) Combat.damage(body, new Combat.Blow(p(0), 99_999, Combat.Kind.BULLET, false, body.position(), p(0).position()));
+			check(life().camps().bodies(0).isEmpty() && pieces() == 1, "but leave nothing: " + pieces());
+		});
+	}
+
+	/** How many of the first camp's own piece there are, on the ground or in someone's hand. */
+	private int pieces() {
+		int n = 0;
+		for (var e : server.overworld().getAllEntities()) if (e instanceof net.minecraft.world.entity.item.ItemEntity i && Gears.of(i.getItem()) != null) n++;
+		for (var p : pilots) if (Gears.worn(p.player, dev.deadcraft.server.match.Gear.Place.HAND) != null) n++;
+		return n;
 	}
 
 	private void crates(GameTestSequence play) {

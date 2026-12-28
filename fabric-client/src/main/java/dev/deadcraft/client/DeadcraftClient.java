@@ -77,6 +77,13 @@ public final class DeadcraftClient implements ClientModInitializer {
 			HeroMovement.clear();
 			Fights.clear();
 		}));
+		// The server does it; here it's only said that the button was pressed.
+		net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) -> {
+			var stack = player.getItemInHand(hand);
+			boolean ours = level.isClientSide() && HeroMovement.fighting() && (hand == net.minecraft.world.InteractionHand.OFF_HAND && dev.deadcraft.net.Uses.weapon(stack) || dev.deadcraft.net.Uses.supply(stack));
+			if (!ours) return net.minecraft.world.InteractionResult.PASS;
+			return player.getCooldowns().isOnCooldown(stack) ? net.minecraft.world.InteractionResult.FAIL : net.minecraft.world.InteractionResult.SUCCESS;
+		});
 		GuideScreen.register();
 		DashKey.register();
 		FightKeys.register();

@@ -1,6 +1,7 @@
 package dev.deadcraft.server;
 
 import dev.deadcraft.server.Combat.Kind;
+import dev.deadcraft.server.match.Gear;
 import dev.deadcraft.server.match.Layout.Place;
 import dev.deadcraft.server.match.Match;
 import java.util.ArrayList;
@@ -37,6 +38,9 @@ final class Camps {
 	private static final int LOST = 8 * Match.SECOND;
 	/** From the swing to the blow: time to step back. */
 	private static final int WINDS_UP = 7;
+	/** So many have the camp's piece once it has been left; with a weapon they do so much more, and with armour take so much less. */
+	private static final int HAVE_IT = 2;
+	private static final double WITH_IT = 1.25;
 
 	/** Deadlock's souls for each, times that: a match has nobody else to farm, and is half as long. */
 	static final double MORE_SOULS = 2;
@@ -74,6 +78,9 @@ final class Camps {
 		final List<One> all = new ArrayList<>();
 		/** So they don't all look around in the same tick. */
 		final int turn;
+		/** One of them has it the first time and leaves it; later more of them have it, and leave nothing. Null for none. */
+		final Gear piece;
+		boolean left;
 		ServerPlayer target;
 		int fell = -1;
 		/** When somebody was last hurt; and whom they gave up on, until when. */
@@ -90,6 +97,8 @@ final class Camps {
 				double a = Math.toRadians(p.yaw() + 360.0 * i / sorts.size()), far = Math.min(2, radius / 2);
 				all.add(new One(this, sorts.get(i), middle.add(-Math.sin(a) * far, 0, Math.cos(a) * far)));
 			}
+			piece = Gear.PIECES.get(p.more().getOrDefault("piece", ""));
+			if (piece != null) all.stream().filter(o -> o.sort != CRAWLER).findFirst().ifPresent(o -> o.has = true);
 		}
 
 		void tick() {
@@ -97,6 +106,7 @@ final class Camps {
 			// Together again, also if only some of them fell and nobody came for the rest.
 			if (fell >= 0 && life.now - fell >= BACK && target == null) {
 				fell = -1;
+				if (left) for (var one : all) one.has = one.sort != CRAWLER && all.stream().filter(o -> o != one && o.has).count() < HAVE_IT;
 				for (var one : all) if (one.fallen) {
 					one.fallen = false;
 					one.health = 1;
@@ -149,6 +159,8 @@ final class Camps {
 		/** As a share, for when it's back in the world. */
 		double health = 1;
 		int next, strikes = -1, back, path;
+		/** The camp's piece. */
+		boolean has;
 
 		One(Camp camp, Sort sort, Vec3 home) {
 			this.camp = camp;
@@ -172,6 +184,16 @@ final class Camps {
 			body.speed(sort.speed);
 			if (sort.scale != 1) body.getAttribute(Attributes.SCALE).setBaseValue(sort.scale);
 			if (sort.holds != null) body.holds(new ItemStack(sort.holds));
+			if (has) {
+				var stack = Gears.stack(camp.piece);
+				if (armed()) body.holds(stack);
+				else body.setItemSlot(Gears.slot(camp.piece.sort().place), stack);
+				// By its name one knows who leaves it.
+				if (!camp.left) {
+					body.setCustomName(stack.getHoverName());
+					body.setCustomNameVisible(true);
+				}
+			}
 			var at = life.level.noCollision(body, body.getDimensions(body.getPose()).makeBoundingBox(home)) ? home : camp.middle;
 			float yaw = (float) Math.toDegrees(Math.atan2(camp.middle.x - at.x, at.z - camp.middle.z)) + 180;
 			body.snapTo(at, yaw, 0);
@@ -184,13 +206,26 @@ final class Camps {
 		public float takes(Beast beast, ServerPlayer by, float amount) {
 			// Whoever shoots them is found.
 			camp.fought(by);
-			return amount;
+			return has && !armed() ? (float) (amount / WITH_IT) : amount;
+		}
+
+		/** Whether the piece it has is a weapon. */
+		private boolean armed() {
+			return camp.piece.sort().place == Gear.Place.HAND;
+		}
+
+		private double damage() {
+			return sort.damage * (has && armed() ? WITH_IT : 1);
 		}
 
 		@Override
 		public void died(Beast beast, ServerPlayer by) {
 			fallen = true;
 			camp.fell = life.now;
+			if (has && !camp.left) {
+				camp.left = true;
+				Gears.drop(life.level, beast.position(), camp.piece);
+			}
 			if (by != null) Combat.souls(by, (int) Math.round(MORE_SOULS * sort.souls * (1 + MORE_A_MINUTE * life.now / (60.0 * Match.SECOND))));
 		}
 
@@ -220,7 +255,7 @@ final class Camps {
 			if (strikes >= 0 && --strikes < 0 && far < reach + 0.7 && Math.abs(target.getY() - b.getY()) < 2.5) {
 				var f = HeroMoves.fighter(target);
 				boolean parried = f != null && f.parrying();
-				if (MapLife.hurt(target, sort.damage, Kind.MELEE, b.getEyePosition(), null)) camp.fought(target);
+				if (MapLife.hurt(target, damage(), Kind.MELEE, b.getEyePosition(), null)) camp.fought(target);
 				if (parried) Combat.effect(b, dev.deadcraft.fight.Effect.STUN, 1, dev.deadcraft.fight.Arms.PARRY_STUN);
 			}
 			if (beside && life.now >= next && strikes < 0) {
@@ -245,7 +280,7 @@ final class Camps {
 			var way = Spells.middle(target).subtract(from).normalize().add(life.random.nextGaussian() * 0.03, life.random.nextGaussian() * 0.02, life.random.nextGaussian() * 0.03).normalize();
 			life.sound(from, SoundEvents.SKELETON_SHOOT, 1, 0.9);
 			life.add(new Bolt(EntityTypes.ARROW, life.level, from.add(way.scale(0.6)), way.scale(1.5), 25, 0.15, life.heroes, (hero, at) -> {
-				if (hero != null && MapLife.hurt(hero, sort.damage, Kind.BULLET, from, null)) camp.fought(hero);
+				if (hero != null && MapLife.hurt(hero, damage(), Kind.BULLET, from, null)) camp.fought(hero);
 			}));
 		}
 
@@ -296,6 +331,16 @@ final class Camps {
 	/** Those standing in that camp now. */
 	List<Beast> bodies(int camp) {
 		return camps.get(camp).all.stream().filter(o -> !o.fallen && o.body != null && o.body.isAlive()).map(o -> o.body).toList();
+	}
+
+	/** For tests: how many of those standing there have its piece. */
+	int have(int camp) {
+		return (int) camps.get(camp).all.stream().filter(o -> !o.fallen && o.has).count();
+	}
+
+	/** The piece somebody could still get there; null for none. */
+	Gear piece(int camp) {
+		return camps.get(camp).left ? null : camps.get(camp).piece;
 	}
 
 	Vec3 middle(int camp) {

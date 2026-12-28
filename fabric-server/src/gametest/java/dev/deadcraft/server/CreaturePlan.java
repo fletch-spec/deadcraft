@@ -34,7 +34,7 @@ final class CreaturePlan implements Plan {
 			for (int k = -2; k <= 2; k++) for (int y = 0; y < 3; y++) blocks.put(new Pos(x - 10, y, z + k), Kind.GLASS);
 			for (int k = 0; k < 3; k++) log(x + 4 + k, 0, z - 11);
 		}
-		place("camp", 0, -36, Map.of("strength", "1", "radius", "10"));
+		place("camp", 0, -36, Map.of("strength", "1", "radius", "10", "piece", "Room Service"));
 		place("camp", -36, 0, Map.of("strength", "2", "radius", "10"));
 		place("camp", 36, 0, Map.of("strength", "3", "radius", "10"));
 		tree(5, -40);

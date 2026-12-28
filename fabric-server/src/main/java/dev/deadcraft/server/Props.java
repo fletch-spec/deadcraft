@@ -46,7 +46,7 @@ import net.minecraft.world.phys.Vec3;
 final class Props {
 	private static final double SAME_PLACE = 7;
 	/** Of every so many places, one is a machine and the rest are statues. */
-	private static final int MACHINE_EVERY = 3;
+	private static final int MACHINE_EVERY = 2;
 	/** The share of broken ones that come back halfway through. */
 	private static final double COME_BACK = 0.3;
 	/** More of them go in the open, up to so many, this far from any other. */
@@ -108,8 +108,8 @@ final class Props {
 		}
 	}
 
-	/** {@code well}: the last hit was timed. */
-	record Broken(boolean machine, boolean well) {}
+	/** {@code well}: the last hit was timed. {@code at}: its foot. */
+	record Broken(boolean machine, boolean well, net.minecraft.world.phys.Vec3 at) {}
 
 	private final ArenaWorld arena;
 	private final Random random;
@@ -342,18 +342,15 @@ final class Props {
 		return ((Box) entity).prop.machine;
 	}
 
-	/** Someone punched a machine. Returns what broke, or null. */
+	/** Someone punched a machine or a statue. Returns what broke, or null. */
 	Broken hit(ServerPlayer player, Entity entity, int now) {
 		var prop = ((Box) entity).prop;
 		boolean strong = player.getAttackStrengthScale(0.5f) >= FULL_STRENGTH;
 		player.resetAttackStrengthTicker();
 		if (prop.broken || !props.contains(prop)) return null;
+		if (!prop.machine) return broken(prop, false, now);
 		if (!strong) {
 			sound(prop, SoundEvents.ANVIL_LAND, 0.15f, 1.9f);
-			return null;
-		}
-		if (!prop.machine) {
-			sound(prop, SoundEvents.ANVIL_LAND, 0.3f, 1.6f);
 			return null;
 		}
 		int late = Math.clamp(player.connection.latency(), 0, 250) / 50;
@@ -387,7 +384,7 @@ final class Props {
 			prop.at.getX() + 0.5, prop.at.getY() + 1, prop.at.getZ() + 0.5, 60, 0.4, 0.7, 0.4, 0.1);
 		sound(prop, prop.machine ? SoundEvents.TOTEM_USE : SoundEvents.DECORATED_POT_SHATTER, 0.8f, 1);
 		if (well) sound(prop, SoundEvents.PLAYER_LEVELUP, 1, 1.2f);
-		return new Broken(prop.machine, well);
+		return new Broken(prop.machine, well, net.minecraft.world.phys.Vec3.atBottomCenterOf(prop.at));
 	}
 
 	private void sound(Prop prop, SoundEvent sound, float volume, float pitch) {

@@ -272,7 +272,7 @@ final class Hits {
 		var saw = saw(r);
 		float yaw = r.press().yaw();
 		var origin = new Vec3(h.x / B, h.y / B + 1, h.z / B);
-		double amount = f.arms.melee(heavy, Combat.level(from)) * (1 + f.boost(Boost.MELEE_DAMAGE));
+		double amount = f.arms.melee(heavy, Combat.level(from)) * (1 + f.boost(Boost.MELEE_DAMAGE) + Gears.falls(from, -h.vy / B));
 		boolean any = false;
 		for (var p : others(from)) {
 			var body = body(p, saw.get(p.getId()), 0);
@@ -283,7 +283,9 @@ final class Hits {
 				Combat.parried(from, p, at, origin);
 				return;
 			}
-			any |= Combat.damage(p, new Combat.Blow(from, amount, Combat.Kind.MELEE, false, at, origin)) > 0;
+			if (!(Combat.damage(p, new Combat.Blow(from, amount, Combat.Kind.MELEE, false, at, origin)) > 0)) continue;
+			any = true;
+			Gears.struck(from, p);
 		}
 		double a = Math.toRadians(yaw);
 		var ahead = new Vec3(-Math.sin(a), 0, Math.cos(a));

@@ -36,10 +36,10 @@ final class CityNorth {
 		graves(c);
 		c.start(0, HILL, -118);
 		c.place("district", 0, HILL, -80, "name", "Cathedral Hill", "radius", 60);
-		c.place("camp", 0, HILL, -40, "strength", 3, "radius", 8);
-		c.place("camp", 34, HILL, -72, "strength", 2, "radius", 9);
-		c.place("camp", -36, HILL, -118, "strength", 1, "radius", 9);
-		c.place("camp", 0, -8, -77, "strength", 3, "radius", 9);
+		c.place("camp", 0, HILL, -40, "strength", 3, "radius", 8, "piece", "Thou Shalt Not");
+		c.place("camp", 34, HILL, -72, "strength", 2, "radius", 9, "piece", "Gravedigger's Overtime");
+		c.place("camp", -36, HILL, -118, "strength", 1, "radius", 9, "piece", "Vow of Silence");
+		c.place("camp", 0, -8, -77, "strength", 3, "radius", 9, "piece", "Rude Awakening");
 		c.place("urn", 34, HILL, -118);
 		c.machine(0, HILL + 1, -93);
 		c.machine(-19, BELLS, -53);

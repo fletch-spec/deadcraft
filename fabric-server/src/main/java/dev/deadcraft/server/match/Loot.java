@@ -36,9 +36,9 @@ public final class Loot {
 
 	public enum ChestKind { OUTER, CENTRE }
 
-	/** Where a roll comes from, by the tier it gives at the beginning of a match, on average. */
+	/** Where a roll comes from, by the tier it gives at the beginning of a match, on average. TIMED: a machine broken with a well timed blow. */
 	public enum From {
-		STATUE(1.3), MACHINE(2.1), PLAYER(2.2), URN(2.8), BOSS(3.4);
+		MACHINE(1.8), TIMED(2.5), PLAYER(2.2), URN(2.8), BOSS(3.4);
 
 		final double tier;
 
@@ -134,13 +134,15 @@ public final class Loot {
 	public static List<Had> three(From from, boolean enhanced, double minutes, List<Had> had, int least, RandomGenerator random) {
 		var three = new ArrayList<Had>();
 		while (three.size() < 3) {
-			int tier = (int) Math.floor(from.tier + minutes / BETTER_AFTER + random.nextDouble());
-			tier = Math.clamp(tier, 1, TIERS);
-			var one = one(tier, enhanced, had, least, three, random);
+			var one = one(tier(from, minutes, random), enhanced, had, least, three, random);
 			if (one == null) break;
 			three.add(one);
 		}
 		return three;
+	}
+
+	public static int tier(From from, double minutes, RandomGenerator random) {
+		return Math.clamp((int) Math.floor(from.tier + minutes / BETTER_AFTER + random.nextDouble()), 1, TIERS);
 	}
 
 	/** One of that tier; or if there's none left, of the next ones up, and then down. */
@@ -209,7 +211,7 @@ public final class Loot {
 		return (d < 0 ? "-" : "+") + Math.round(Math.abs(d) * 100) + "%";
 	}
 
-	private static String plain(double d) {
+	static String plain(double d) {
 		double a = Math.abs(Math.round(d * 100) / 100.0);
 		return (d < 0 ? "-" : "+") + (a == Math.rint(a) ? String.valueOf((long) a) : String.valueOf(a));
 	}
