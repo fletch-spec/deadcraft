@@ -23,8 +23,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * What there is to do on a map besides fighting one another, from "Go!" to the end of the match: {@link Camps}, {@link Bosses}, the {@link Urn},
- * {@link Crates} and {@link Pickups}, wherever the map's {@link dev.deadcraft.server.match.Layout} says. A map without such places has none.
+ * What there is to do on a map besides fighting one another, from "Go!" to the end of the match: {@link Camps}, {@link Bosses} in their
+ * {@link Stages} with their {@link Followers}, the {@link Urn}, {@link Crates} and {@link Pickups}, wherever the map's {@link dev.deadcraft.server.match.Layout} says. A map without such places has none.
  *
  * <p>All of it is entities that are never saved, and no block is ever changed: when the match ends, however it ends, the world is as it was.
  */
@@ -46,6 +46,8 @@ final class MapLife {
 
 	private Camps camps;
 	private Bosses bosses;
+	private Stages stages;
+	private Followers followers;
 	private Urn urn;
 	private Crates crates;
 	private Pickups pickups;
@@ -64,6 +66,8 @@ final class MapLife {
 		var map = arena.layout();
 		camps = new Camps(this, map.places("camp"));
 		bosses = new Bosses(this, map.places("boss"));
+		stages = new Stages(this, bosses.all());
+		followers = new Followers(this);
 		urn = new Urn(this, map.places("urn"), map.places("dropoff"));
 		crates = new Crates(this, map.places("crate"));
 		pickups = new Pickups(this, map.places("pickup"));
@@ -89,6 +93,8 @@ final class MapLife {
 		for (var p : level.players()) if (runner.match().isAlive(p.getUUID()) && p.isAlive() && !p.isSpectator()) heroes.add(p);
 		camps.tick();
 		bosses.tick();
+		stages.tick();
+		followers.tick();
 		urn.tick();
 		crates.tick();
 		pickups.tick();
@@ -117,6 +123,14 @@ final class MapLife {
 
 	Bosses bosses() {
 		return on ? bosses : null;
+	}
+
+	Stages stages() {
+		return on ? stages : null;
+	}
+
+	Followers followers() {
+		return on ? followers : null;
 	}
 
 	Camps camps() {

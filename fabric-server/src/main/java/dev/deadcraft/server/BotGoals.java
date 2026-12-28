@@ -30,9 +30,17 @@ final class BotGoals {
 	private static final int LATER = 60 * Match.SECOND;
 	/** From how far off a statue is shot at, blocks. */
 	private static final double SHOOTS = 16;
+	/** What killing a boss is worth besides its souls and its item: what makes one stronger for good, and that the match goes on. */
+	private static final double FOR_GOOD = 350;
+	/** From that level on they go for one; and it's worth twice as much, and then three times, every so many ticks it's been there. */
+	private static final int BOSS_LEVEL = 3, BOSS_WAITS = 100 * Match.SECOND;
+	/** How many of the others they count on to come as well, and what each of them does of what they'd do themselves. */
+	private static final double COME_TOO = 0.6, HELPS = 0.8;
+	/** A follower that's this near is dealt with, blocks; and what being rid of it is worth, in souls, besides those it gives. */
+	private static final double BOTHERS = 20, RID = 60;
 
 	enum Kind {
-		HUNT, FLEE, INSIDE, STATUE, MACHINE, CAMP, BOSS, URN, BRING, PICKUP;
+		HUNT, FLEE, INSIDE, STATUE, MACHINE, CAMP, BOSS, URN, BRING, PICKUP, FOLLOWER;
 
 		/** Whether it goes on while someone is there to fight. */
 		boolean first() {
@@ -81,7 +89,7 @@ final class BotGoals {
 	static double careful(MatchRunner runner) {
 		var match = runner.match();
 		if (match.comingBack() || match.closed()) return 0;
-		return Math.clamp(1.35 - (runner.sinceGo() - match.rules().shrinkStart()) / (double) Math.max(1, match.rules().shrinkEnd() - match.rules().shrinkStart()), 0, 1);
+		return Math.clamp(1.35 - (match.closing() - match.rules().shrinkStart()) / (double) Math.max(1, match.rules().shrinkEnd() - match.rules().shrinkStart()), 0, 1);
 	}
 
 	/** Once in a while, and whenever the last one is over. */
@@ -131,11 +139,14 @@ final class BotGoals {
 		var bosses = life.bosses();
 		if (bosses != null) for (int i = 0; i < bosses.all().size(); i++) {
 			var boss = bosses.all().get(i);
-			if (!boss.here() || level < 6 || health < 0.6) continue;
-			// Whoever is at it already does a part of it, and may be had cheaply too.
+			if (!boss.here() || level < BOSS_LEVEL || health < 0.5) continue;
+			// Whoever is at it already does a part of it; and nothing goes on until it's dead, so others will come.
 			long there = life.heroes.stream().filter(o -> o != p && boss.within(o)).count();
-			add(all, b, runner, tick, Kind.BOSS, i, null, boss.middle, boss.souls() * souls + 2.2 * item + 150 * there, boss.toGo() / (dps * (1 + 0.8 * there)), boss.half);
+			double with = Math.max(there, COME_TOO * (life.heroes.size() - 1)), worth = boss.souls() * souls + 2.2 * item + FOR_GOOD + 150 * there;
+			add(all, b, runner, tick, Kind.BOSS, i, null, boss.middle, worth * (1 + (life.now - boss.came) / (double) BOSS_WAITS), boss.toGo() / (dps * (1 + HELPS * with)), boss.half);
 		}
+		var bother = life.followers() == null ? null : life.followers().nearest(p, BOTHERS);
+		if (bother != null) add(all, b, runner, tick, Kind.FOLLOWER, bother.getId(), null, bother.position(), Followers.souls(life.now) * souls + RID, bother.getHealth() * 10 / dps, 9);
 		var urn = life.urn();
 		if (urn != null && urn.lies() != null && urn.dropoff() != null) add(all, b, runner, tick, Kind.URN, 0, null, urn.lies(), 700 * souls + 1.3 * item, travel(urn.dropoff(), urn.lies()), 0);
 		if (runner.match().fighting()) for (UUID id : runner.match().alive()) {
@@ -248,12 +259,26 @@ final class BotGoals {
 			case STATUE, MACHINE -> runner.props().all().stream().noneMatch(s -> s.id() == g.which);
 			case CAMP -> life.camps() == null || life.camps().health(g.which, 0) <= 0;
 			case BOSS -> life.bosses() == null || !life.bosses().all().get(g.which).here() || Combat.health(p) < 0.3 * Combat.most(p);
+			case FOLLOWER -> follower(b, runner) == null;
 			case URN -> life.urn() == null || life.urn().lies() == null || life.urn().lies().distanceTo(g.at) > 2;
 			case BRING -> life.urn() == null || life.urn().carrier() != p;
 			case PICKUP, FLEE -> Math.hypot(p.getX() - g.at.x, p.getZ() - g.at.z) < 1;
 			case INSIDE -> Math.hypot(p.getX() - g.at.x, p.getZ() - g.at.z) < 3;
 			case HUNT -> !runner.match().isAlive(g.whom) || runner.safe(g.whom);
 		};
+	}
+
+	/** The one they're after; null once it's gone. */
+	private static Beast follower(Bot b, MatchRunner runner) {
+		var followers = runner.life().followers();
+		return followers == null ? null : followers.bodies().stream().filter(f -> f.getId() == b.goal.which).findFirst().orElse(null);
+	}
+
+	/** Whether that other has come for the boss as they have, and leaves them alone: then there's something better to do than to fight. */
+	static boolean together(Bot b, MatchRunner runner, ServerPlayer other) {
+		if (b.goal == null || b.goal.kind != Kind.BOSS || runner.life().bosses() == null) return false;
+		var boss = runner.life().bosses().all().get(b.goal.which);
+		return boss.here() && boss.within(other) && b.player.getLastHurtByPlayer() != other;
 	}
 
 	/** What to shoot at, or to hit, for what they're after; null when it isn't there yet. */
@@ -278,6 +303,10 @@ final class BotGoals {
 			case BOSS -> {
 				var body = life.bosses().all().get(g.which).body();
 				yield body == null ? null : new Mark(body, Spells.middle(body), body.getBbWidth() / 2, null);
+			}
+			case FOLLOWER -> {
+				var body = follower(b, runner);
+				yield body == null ? null : new Mark(body, Spells.middle(body), 0, null);
 			}
 			default -> null;
 		};

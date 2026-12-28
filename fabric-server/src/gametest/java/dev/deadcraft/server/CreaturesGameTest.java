@@ -412,7 +412,11 @@ final class CreaturesGameTest {
 		match(play, Hero.HAZE, Hero.ABRAMS, Hero.SEVEN);
 		var states = new java.util.HashMap<BlockPos, BlockState>();
 		int[] at = {-1, -1, -1}, next = {0}, since = new int[3];
+		var bosses = new java.util.ArrayList<Bosses.Boss>();
 		play.thenExecute(() -> {
+			bosses.addAll(life().bosses().all());
+			// Not while they're at the camps.
+			for (var b : bosses) b.from = Integer.MAX_VALUE;
 			for (int i = 0; i < 3; i++) fresh(i, 12);
 			var level = server.overworld();
 			for (var kind : List.of("camp", "boss")) for (var place : arena.layout().places(kind)) {
@@ -456,17 +460,14 @@ final class CreaturesGameTest {
 			}
 			return !busy;
 		});
-		var bosses = new java.util.ArrayList<Bosses.Boss>();
 		play.thenExecute(() -> {
 			log("creatures: {} camps beaten in the city by minute {}", camps, life().now / MapLife.minutes(1));
-			bosses.addAll(life().bosses().all());
 			check(bosses.size() == 4, "four bosses");
 		});
 		for (int k = 0; k < 4; k++) {
 			int which = k;
 			play.thenExecute(() -> {
 				var b = bosses.get(which);
-				b.from = Math.min(b.from, life().now);
 				for (int i = 0; i < 3; i++) {
 					fresh(i, 12);
 					stand(p(i), b.middle.add(3 * i - 3, 0, 5));
@@ -475,6 +476,7 @@ final class CreaturesGameTest {
 			});
 			until(play, 20 * 150, "a boss is beaten in its square", () -> {
 				var b = bosses.get(which);
+				b.from = Math.min(b.from, life().now);
 				for (int i = 0; i < 3; i++) {
 					var one = pilots.get(i);
 					one.count();
@@ -520,26 +522,32 @@ final class CreaturesGameTest {
 		end(play);
 	}
 
-	/** Everything a map has at its own times, for as long as it takes until the last boss has fallen, with three who do all of it by themselves. */
+	/** Everything a map has, one stage after another, for as long as it takes until the last boss has fallen, with three who do all of it by themselves. */
 	void round(GameTestSequence play) {
 		start(play);
 		play.thenExecute(() -> build(new CreaturePlan(true, 0, 0)));
 		match(play, Hero.HAZE, Hero.WRAITH, Hero.SEVEN);
 		int[] next = {0, 1, 2}, urns = new int[1];
+		boolean[] carried = new boolean[1];
 		play.thenExecute(() -> {
 			for (int i = 0; i < 3; i++) fresh(i, 1);
 		});
-		until(play, MapLife.minutes(16), "every boss has come and gone", () -> {
+		until(play, MapLife.minutes(20), "every boss has come and gone", () -> {
 			int now = life().now;
 			if (now % MapLife.minutes(2) == 0) log("creatures: minute {}: levels {}, {}, {}", now / MapLife.minutes(1), Combat.level(p(0)), Combat.level(p(1)), Combat.level(p(2)));
 			for (int i = 0; i < 3; i++) plan(i, next);
-			if (life().urn().carrier() != null) urns[0] = Math.max(urns[0], now);
+			// One that's neither carried nor lying about has been brought in.
+			if (life().urn().carrier() != null) carried[0] = true;
+			else if (carried[0]) {
+				carried[0] = false;
+				if (life().urn().lies() == null) urns[0]++;
+			}
 			for (var b : life().bosses().all()) if (now == b.from - 5) check(b.body() == null, "not before its time");
-			return life().bosses().all().stream().allMatch(b -> b.fallen) && now > MapLife.minutes(13);
+			return life().bosses().all().stream().allMatch(b -> b.fallen) && urns[0] == 3;
 		});
 		play.thenExecute(() -> {
 			log("creatures: after {} minutes: {}, {} and {} souls", life().now / MapLife.minutes(1), souls(0), souls(1), souls(2));
-			check(urns[0] > MapLife.minutes(12), "three urns were carried");
+			check(life().bosses().all().stream().noneMatch(Bosses.Boss::fading), "none of them had to go by itself");
 			for (int i = 0; i < 3; i++) check(Combat.level(p(i)) >= 6, "levels to be had: " + Combat.level(p(i)));
 		});
 		over(play, "a whole round");

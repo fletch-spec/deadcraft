@@ -18,7 +18,7 @@ final class Gaoler extends Bosses.Walker {
 	private int nextSmash, nextShriek;
 
 	Gaoler(MapLife life, Place p) {
-		super(life, p, "The Warden", 6, 3400, 600, BossEvent.BossBarColor.BLUE);
+		super(life, p, "The Warden", 3400, 600, BossEvent.BossBarColor.BLUE);
 	}
 
 	@Override

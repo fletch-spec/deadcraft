@@ -21,8 +21,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Four bosses of Minecraft's, each at home in a square of the map, each there from its minute on and only once. They go for whoever is in the
- * square or just outside it, turn back at its edge, and heal when nobody is there. How each fights is a {@link Boss} of its own.
+ * Four bosses of Minecraft's, each at home in a square of the map, one after another ({@link Stages}) and each only once. They go for whoever is
+ * in the square or just outside it, turn back at its edge, and heal when nobody is there. One that nobody kills loses its strength in the end.
+ * How each fights is a {@link Boss} of its own, and what's to be had for it is here and in {@link Spoils}.
  */
 final class Bosses {
 	static final List<String> NAMES = List.of("captain", "warden", "wither", "dragon");
@@ -31,6 +32,7 @@ final class Bosses {
 
 	private final MapLife life;
 	private final List<Boss> bosses = new ArrayList<>();
+	private final Spoils spoils = new Spoils();
 
 	Bosses(MapLife life, List<Place> places) {
 		this.life = life;
@@ -50,6 +52,12 @@ final class Bosses {
 		};
 	}
 
+	/** The boss of Minecraft's that is, by the order they come in; behind the others if it's none. */
+	static int turn(Place p) {
+		int i = NAMES.indexOf(p.more().getOrDefault("name", ""));
+		return i < 0 ? NAMES.size() : i;
+	}
+
 	private Boss make(Place p) {
 		return switch (p.more().getOrDefault("name", "")) {
 			case "captain" -> new Captain(life, p);
@@ -63,7 +71,7 @@ final class Bosses {
 		};
 	}
 
-	/** At once. */
+	/** At once, and in no stage. */
 	void add(Place p) {
 		var boss = make(p);
 		if (boss == null) return;
@@ -73,6 +81,7 @@ final class Bosses {
 
 	void tick() {
 		for (var b : bosses) b.tick();
+		spoils.tick(life);
 	}
 
 	void clear() {
@@ -106,6 +115,11 @@ final class Bosses {
 		static final double OUTSIDE = 10;
 		private static final double HEALS = 0.04;
 		private static final int FORGETS = 8 * Match.SECOND;
+		/** So long after it came it loses strength by itself, and is gone so long after that: nobody has to kill it for the match to go on. */
+		static final int STAYS = 4 * 60 * Match.SECOND, FADES = 45 * Match.SECOND;
+		/** Whoever did this share of what all of them did to it did their part; and at least that much of the whole, if it wasn't they alone who brought it down. */
+		private static final double FAIR = 0.15, LEAST = 0.05;
+		private static final int NEVER = Integer.MAX_VALUE;
 
 		final MapLife life;
 		final String name;
@@ -114,12 +128,21 @@ final class Bosses {
 		final ServerBossEvent bar;
 		private final int souls;
 		private final double alone;
-		int from;
+		/** What its place calls it: "warden". */
+		final String key;
+		/** When it comes, which {@link Stages} says, and when it did. */
+		int from = NEVER, came;
 		boolean out, fallen;
+		/** Whose blow was the last; null for nobody's. */
+		ServerPlayer by;
+		/** The share it loses each tick, once it does. */
+		private double fades;
 		/** Heroes' damage it takes altogether, and the share it has left. */
 		private double most;
 		double left = 1;
 		private final Map<UUID, Integer> hurtBy = new HashMap<>();
+		/** The share of it that each has taken since it was last whole. */
+		private final Map<UUID, Double> did = new HashMap<>();
 		ServerPlayer target;
 		private int chosen, lonely;
 		/** Doing something that has to end first, until then. */
@@ -128,16 +151,16 @@ final class Bosses {
 
 		private record Later(int at, Runnable what) {}
 
-		/** {@code minute}: when it comes; {@code health}: against one player, in heroes' damage; {@code souls}: for each who fought it. */
-		Boss(MapLife life, Place p, String name, double minute, double health, int souls, BossEvent.BossBarColor colour) {
+		/** {@code health}: against one player, in heroes' damage; {@code souls}: for each who fought it. */
+		Boss(MapLife life, Place p, String name, double health, int souls, BossEvent.BossBarColor colour) {
 			this.life = life;
 			this.name = name;
+			key = p.more().getOrDefault("name", "");
 			this.souls = souls;
 			alone = health;
 			middle = life.at(p);
 			half = p.number("half", 16);
 			high = p.number("high", 20);
-			from = MapLife.minutes(minute);
 			bar = new ServerBossEvent(UUID.randomUUID(), Component.literal(name), colour, BossEvent.BossBarOverlay.NOTCHED_10);
 		}
 
@@ -189,7 +212,9 @@ final class Bosses {
 			if (!out) {
 				if (life.now < from) return;
 				out = true;
-				most = alone * (1 + EACH * (Math.max(1, life.heroes.size()) - 1));
+				came = life.now;
+				// Those waiting to be back will be there too.
+				most = alone * (1 + EACH * (Math.max(1, life.runner.match().alive().size()) - 1));
 				life.announce(name + " is here.", ChatFormatting.DARK_PURPLE, cry(), 0.8f);
 			}
 			if (life.now % 10 == 0) {
@@ -203,7 +228,8 @@ final class Bosses {
 				bar.setProgress((float) Math.clamp(left, 0, 1));
 				choose();
 			}
-			if (body() == null) return;
+			if (life.now - came >= STAYS) fade();
+			if (fallen || body() == null) return;
 			for (var l : List.copyOf(later)) if (l.at <= life.now) {
 				later.remove(l);
 				l.what.run();
@@ -226,9 +252,34 @@ final class Bosses {
 		}
 
 		private void heal() {
-			if (left >= 1) return;
+			if (left >= 1 || fading()) return;
 			left = Math.min(1, left + HEALS / Match.SECOND);
-			body().setHealth((float) (left * WHOLE));
+			if (left >= 1) did.clear();
+			shows((float) (left * WHOLE));
+		}
+
+		/** Its body's health, of all of its bodies. */
+		void shows(float health) {
+			body().setHealth(health);
+		}
+
+		boolean fading() {
+			return fades > 0;
+		}
+
+		/** Weaker with every tick, whether or not anyone is there, until it's gone. */
+		private void fade() {
+			if (!fading()) {
+				fades = left / FADES;
+				life.announce(name + " is losing its strength.", ChatFormatting.DARK_PURPLE, cry(), 0.6f);
+			}
+			left = Math.max(0, left - fades);
+			if (left > 1e-9) {
+				if (body() != null) shows(Math.max(0.5f, (float) (left * WHOLE)));
+				return;
+			}
+			if (body() != null) body().kill(life.level);
+			died(null);
 		}
 
 		boolean within(ServerPlayer p) {
@@ -258,6 +309,7 @@ final class Bosses {
 			}
 			hurtBy.put(by.getUUID(), life.now);
 			double share = amount * 10 / most;
+			did.merge(by.getUUID(), Math.min(share, left), Double::sum);
 			left = Math.max(0, left - share);
 			return (float) (share * WHOLE);
 		}
@@ -265,15 +317,26 @@ final class Bosses {
 		public void died(ServerPlayer by) {
 			if (fallen) return;
 			fallen = true;
+			this.by = by;
 			left = 0;
 			later.clear();
 			bar.removeAllPlayers();
 			life.announce(by == null ? name + " has fallen." : by.getScoreboardName() + " has brought down " + the() + ".", ChatFormatting.GOLD, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1);
-			for (var p : life.heroes) if (life.now - hurtBy.getOrDefault(p.getUUID(), -LATELY * Match.SECOND - 1) <= LATELY * Match.SECOND) Combat.souls(p, souls);
-			if (by != null && life.heroes.contains(by)) life.runner.rolls().offer(by, "From " + the(), "boss", () -> Prize.items(Carried.roll(by, dev.deadcraft.server.match.Loot.From.BOSS, true, life.now / (60.0 * Match.SECOND), life.random)));
+			var theirs = fair();
+			MatchLog.add("boss", "name", key, "by", by == null ? "" : by.getScoreboardName(), "fading", fading(), "parts", theirs.size(), "seconds", life.now / Match.SECOND, "lasted", (life.now - came) / Match.SECOND);
+			// What it lost by itself earns nobody anything: then it's for those who did their part, and not for whoever came for the end.
+			for (var p : life.heroes) if (fading() ? theirs.contains(p.getUUID()) : life.now - hurtBy.getOrDefault(p.getUUID(), -LATELY * Match.SECOND - 1) <= LATELY * Match.SECOND) Combat.souls(p, souls);
+			for (var id : theirs) life.bosses().spoils.owe(id, key, the());
+			if (by != null && life.heroes.contains(by) && (!fading() || theirs.contains(by.getUUID()))) life.runner.rolls().offer(by, "From " + the(), "boss", () -> Prize.items(Carried.roll(by, dev.deadcraft.server.match.Loot.From.BOSS, true, life.now / (60.0 * Match.SECOND), life.random)));
 		}
 
-		private String the() {
+		/** Who did their part of it: also whoever is down just now. */
+		private List<UUID> fair() {
+			double all = did.values().stream().mapToDouble(d -> d).sum(), best = did.values().stream().mapToDouble(d -> d).max().orElse(0);
+			return did.entrySet().stream().filter(e -> (e.getValue() >= FAIR * all || e.getValue() == best) && (!fading() || e.getValue() >= LEAST)).map(Map.Entry::getKey).toList();
+		}
+
+		String the() {
 			return name.startsWith("The ") ? "the " + name.substring(4) : name;
 		}
 
@@ -305,8 +368,8 @@ final class Bosses {
 		Beast body;
 		private int path;
 
-		Walker(MapLife life, Place p, String name, double minute, double health, int souls, BossEvent.BossBarColor colour) {
-			super(life, p, name, minute, health, souls, colour);
+		Walker(MapLife life, Place p, String name, double health, int souls, BossEvent.BossBarColor colour) {
+			super(life, p, name, health, souls, colour);
 		}
 
 		@Override

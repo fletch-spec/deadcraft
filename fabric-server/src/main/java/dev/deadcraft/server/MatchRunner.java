@@ -353,26 +353,26 @@ public final class MatchRunner {
 		return stack;
 	}
 
-	/** One of the bosses' squares, or the middle of a map that has none. */
+	/** The square of the boss that comes last, or the middle of a map that has none. */
 	private Last last() {
 		var layout = arena.layout();
 		var bosses = layout.places("boss");
 		if (bosses.isEmpty()) return new Last(null, arena.origin().getX() + layout.borderX(), arena.origin().getZ() + layout.borderZ(), layout.lastCircle());
-		var one = bosses.get(random.nextInt(bosses.size()));
+		var one = bosses.stream().max(java.util.Comparator.comparingInt(Bosses::turn)).get();
 		var at = arena.at(one.at());
 		return new Last(Bosses.called(one), at.getX() + 0.5, at.getZ() + 0.5, 2 * one.number("half", 12) + ROUND_IT);
 	}
 
 	/** Where the border closes; null before it's told. */
 	Last lastCircle() {
-		return last != null && sinceGo() >= match.rules().shrinkStart() - TOLD_BEFORE ? last : null;
+		return last != null && match.closing() >= match.rules().shrinkStart() - TOLD_BEFORE && !(match.rules().staged() && match.comingBack()) ? last : null;
 	}
 
-	/** How far inside the border that will be, blocks, so many seconds from now; negative for outside. */
+	/** How far inside the border that will be, blocks, so many seconds from now; negative for outside. Until it's known when it closes, as it is now. */
 	double inside(double x, double z, double seconds) {
 		var rules = match.rules();
 		var layout = arena.layout();
-		double t = sinceGo() + seconds * Match.SECOND, size = layout.borderSize(), mx = arena.origin().getX() + layout.borderX(), mz = arena.origin().getZ() + layout.borderZ();
+		double t = match.closing() < 0 ? -1 : match.closing() + seconds * Match.SECOND, size = layout.borderSize(), mx = arena.origin().getX() + layout.borderX(), mz = arena.origin().getZ() + layout.borderZ();
 		double shut = Math.clamp((t - rules.shrinkStart()) / Math.max(1, rules.shrinkEnd() - rules.shrinkStart()), 0, 1), gone = rules.goneStart() <= 0 ? 0 : Math.clamp((t - rules.goneStart()) / Math.max(1, rules.goneEnd() - rules.goneStart()), 0, 1);
 		if (last != null) {
 			double room = Math.max(0, (size - last.size()) / 2);
@@ -504,7 +504,7 @@ public final class MatchRunner {
 	}
 
 	/** In a camp's ground, or a boss's square. */
-	private boolean dangerous(net.minecraft.world.phys.Vec3 at) {
+	boolean dangerous(net.minecraft.world.phys.Vec3 at) {
 		for (var kind : List.of("camp", "boss")) for (var p : arena.layout().places(kind)) {
 			var there = net.minecraft.world.phys.Vec3.atBottomCenterOf(arena.at(p.at()));
 			double r = p.number(kind.equals("camp") ? "radius" : "half", 10) + BACK_CLEAR;
@@ -535,7 +535,7 @@ public final class MatchRunner {
 		if (over >= 0 && over % 10 == 0) for (var player : List.copyOf(server.getPlayerList().getPlayers()))
 			if (match.phase() == Phase.RUNNING && match.isAlive(player.getUUID())) player.hurtServer(arena.level(), arena.level().damageSources().outOfBorder(), 1 + over / 100f);
 		safe.values().removeIf(until -> server.getTickCount() >= until);
-		if (match.rules().comeBack() > 0 && sinceGo() == match.rules().shrinkStart() - TOLD_BEFORE)
+		if (match.rules().comeBack() > 0 && !match.rules().staged() && sinceGo() == match.rules().shrinkStart() - TOLD_BEFORE)
 			say(Component.literal("In a minute deaths are final, and the border begins to close on " + where() + ".").withStyle(ChatFormatting.RED));
 		if (match.phase() == Phase.COUNTDOWN) {
 			pedestals.forEach((id, spot) -> {
@@ -595,7 +595,8 @@ public final class MatchRunner {
 				launch();
 				life.start();
 				MatchLog.add("start", "players", names.size(), "map", arena.layout().name());
-				if (match.rules().comeBack() > 0) say(Component.literal("Until minute " + match.rules().comeBack() / (60 * Match.SECOND) + " whoever falls comes back, later each time and with fewer souls. Then a death is final.").withStyle(ChatFormatting.GRAY));
+				if (match.rules().staged()) say(Component.literal("Bosses come one after another. Until the last of them has fallen, whoever falls comes back, later each time and with fewer souls. Then a death is final, and the border closes.").withStyle(ChatFormatting.GRAY));
+				else if (match.rules().comeBack() > 0) say(Component.literal("Until minute " + match.rules().comeBack() / (60 * Match.SECOND) + " whoever falls comes back, later each time and with fewer souls. Then a death is final.").withStyle(ChatFormatting.GRAY));
 				int grace = match.rules().grace() / Match.SECOND;
 				if (grace > 0) say(Component.literal("Nobody can be hurt by another player for " + grace + " seconds.").withStyle(ChatFormatting.GRAY));
 			}
@@ -718,6 +719,13 @@ public final class MatchRunner {
 		boolean on = match.phase() == Phase.RUNNING;
 		bar.setVisible(on);
 		if (!on) return;
+		var stages = life.stages();
+		if (match.rules().staged() && match.comingBack() && stages != null) {
+			bar.setName(Component.literal(match.alive().size() + " left  |  " + stages.says()));
+			bar.setColor(BossEvent.BossBarColor.YELLOW);
+			bar.setProgress((float) stages.left());
+			return;
+		}
 		int left = match.secondsLeft();
 		String clock = String.format("%d:%02d", left / 60, left % 60);
 		String what = !match.shrinking() ? (match.comingBack() ? "Last life in " : "Border closes in ") + clock : match.going() ? left > 0 ? "Last circle closing, " + clock + " left" : "No circle left"
