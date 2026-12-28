@@ -10,6 +10,8 @@ import dev.deadcraft.server.match.Loot;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.Random;
 import java.util.Map;
 import java.util.UUID;
@@ -53,6 +55,8 @@ public final class Gears {
 
 	/** Who draws a bow, and since which tick. */
 	private static final Map<UUID, Integer> draws = new HashMap<>();
+	/** Whose blows are with their weapon; all others' are with the fists. */
+	private static final Set<UUID> blades = new HashSet<>();
 	/** Drawn for this long an arrow does twice the damage, ticks; and how near something has to lie to be taken with the key, blocks. */
 	private static final int DRAWN = 20;
 	private static final double REACH = 1.8;
@@ -61,6 +65,7 @@ public final class Gears {
 
 	static void clear() {
 		draws.clear();
+		blades.clear();
 	}
 
 	// ---- as items ----------------------------------------------------------------------------
@@ -175,6 +180,7 @@ public final class Gears {
 
 	/** Someone walks over one. What makes theirs better is taken as they go; in place of something else only with the key for it ({@link #take}). Whether it's ours at all. */
 	public static boolean touched(ServerPlayer player, ItemEntity item) {
+		if (Supplies.touched(player, item)) return true;
 		var g = of(item.getItem());
 		if (g == null) return false;
 		if (item.hasPickUpDelay() || player.isSpectator() || HeroMoves.fighter(player) == null) return true;
@@ -290,16 +296,39 @@ public final class Gears {
 
 	// ---- in a fight --------------------------------------------------------------------------
 
+	/** The right mouse button, with a sword, an axe or a mace: the melee that comes with it is struck with that, and everyone sees it in the hand. */
+	static void blade(ServerPlayer player) {
+		var g = worn(player, Place.HAND);
+		if (g == null || g.sort().shoots() || player.isSpectator()) return;
+		blades.add(player.getUUID());
+		player.swing(net.minecraft.world.InteractionHand.OFF_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+	}
+
+	/** The melee key: as in Deadlock. */
+	static void fists(ServerPlayer player) {
+		blades.remove(player.getUUID());
+	}
+
+	private static boolean bladed(ServerPlayer player) {
+		return blades.contains(player.getUUID());
+	}
+
+	/** What their weapon would add to a blow, if this one isn't struck with it. */
+	static double sheathed(ServerPlayer player) {
+		var g = worn(player, Place.HAND);
+		return g == null || bladed(player) ? 0 : g.adds(Boost.MELEE_DAMAGE);
+	}
+
 	/** How much more a blow does, by how fast they're falling, blocks a second. */
 	static double falls(ServerPlayer player, double speed) {
 		var g = worn(player, Place.HAND);
-		return g == null ? 0 : g.falls(speed);
+		return g == null || !bladed(player) ? 0 : g.falls(speed);
 	}
 
 	/** A blow of theirs has hit that. */
 	static void struck(ServerPlayer player, LivingEntity whom) {
 		var g = worn(player, Place.HAND);
-		if (g != null && g.splits() > 0) Combat.effect(whom, Effect.BULLET_WEAK, g.splits(), Gear.SPLIT_FOR);
+		if (g != null && bladed(player) && g.splits() > 0) Combat.effect(whom, Effect.BULLET_WEAK, g.splits(), Gear.SPLIT_FOR);
 	}
 
 	/** Shoots or throws what's in their off hand, to where they aim. Whether it did. */
@@ -307,7 +336,7 @@ public final class Gears {
 		return shoot(player, 0);
 	}
 
-	/** The melee key, with a bow or a crossbow. */
+	/** The right mouse button, with a bow or a crossbow. */
 	static void draw(ServerPlayer player) {
 		draws.put(player.getUUID(), player.level().getServer().getTickCount());
 	}

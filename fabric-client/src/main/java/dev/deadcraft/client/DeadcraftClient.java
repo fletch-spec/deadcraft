@@ -86,6 +86,11 @@ public final class DeadcraftClient implements ClientModInitializer {
 			var stack = player.getItemInHand(hand);
 			boolean ours = level.isClientSide() && HeroMovement.fighting() && (hand == net.minecraft.world.InteractionHand.OFF_HAND && dev.deadcraft.net.Uses.weapon(stack) || dev.deadcraft.net.Uses.supply(stack));
 			if (!ours) return net.minecraft.world.InteractionResult.PASS;
+			// Drawn and let go by our own word for it.
+			if (hand == net.minecraft.world.InteractionHand.OFF_HAND && !stack.is(net.minecraft.world.item.Items.TRIDENT) && dev.deadcraft.net.Uses.weapon(stack)) {
+				FightKeys.clicked();
+				return net.minecraft.world.InteractionResult.FAIL;
+			}
 			return player.getCooldowns().isOnCooldown(stack) ? net.minecraft.world.InteractionResult.FAIL : net.minecraft.world.InteractionResult.SUCCESS;
 		});
 		GuideScreen.register();

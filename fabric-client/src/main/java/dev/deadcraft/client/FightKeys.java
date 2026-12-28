@@ -2,7 +2,6 @@ package dev.deadcraft.client;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import dev.deadcraft.net.Payloads;
-import dev.deadcraft.client.hero.ArenaProps;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.deadcraft.fight.Press;
 import java.io.IOException;
@@ -111,32 +110,54 @@ public final class FightKeys {
 			if (attack) held |= Press.FIRE;
 		}
 		if (!here) {
-			drawing = false;
+			drawing = striking = clicked = false;
 			return tapped = 0;
 		}
-		if (bow(mc)) {
-			boolean pulls = (held & Press.MELEE) != 0, tap = (tapped & Press.MELEE) != 0;
-			held &= ~Press.MELEE;
-			tapped &= ~Press.MELEE;
-			if (!drawing && (pulls || tap)) tell(Payloads.Pick.DRAW);
-			if (!pulls && (drawing || tap)) tell(Payloads.Pick.LOOSE);
-			drawing = pulls;
-		} else drawing = false;
+		uses(mc);
+		if (striking) held |= Press.MELEE;
 		return held | tapped;
 	}
 
-	private static boolean drawing;
+	/** The right mouse button is down: drawing a bow, or striking with a blade. {@code clicked}: pressed since the last step, maybe let go already. */
+	private static boolean drawing, striking, clicked, blade;
 
-	/** Whether they're drawing their bow. */
+	/** Whether their second weapon is in the hand. */
 	public static boolean drawing() {
-		return drawing;
+		return drawing || striking;
 	}
 
-	/** Whether the melee key is the bow's: not in front of a machine, which wants blows. */
-	private static boolean bow(Minecraft mc) {
+	/** Minecraft would use what's in the other hand. */
+	static void clicked() {
+		clicked = true;
+	}
+
+	/** The second weapon goes by the right mouse button, unless there's something to use up in the main hand or a button under the crosshair. */
+	private static void uses(Minecraft mc) {
 		var other = mc.player.getOffhandItem();
-		return HeroMovement.fighting() && dev.deadcraft.net.Uses.weapon(other) && !other.is(net.minecraft.world.item.Items.TRIDENT)
-			&& ArenaProps.standing().stream().noneMatch(p -> p.machine() && net.minecraft.world.phys.Vec3.atCenterOf(p.at()).distanceTo(mc.player.position()) < 3.5);
+		boolean button = mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
+			&& mc.level.getBlockState(hit.getBlockPos()).getBlock() instanceof net.minecraft.world.level.block.ButtonBlock;
+		boolean ours = HeroMovement.fighting() && !mc.player.isSpectator() && gear(other) && !other.is(net.minecraft.world.item.Items.TRIDENT)
+			&& !dev.deadcraft.net.Uses.supply(mc.player.getMainHandItem()) && (!button || drawing || striking);
+		boolean down = ours && mc.options.keyUse.isDown(), begins = ours && !drawing && !striking && (down || clicked), bow = dev.deadcraft.net.Uses.weapon(other);
+		clicked = false;
+		if (begins && bow) tell(Payloads.Pick.DRAW);
+		if ((begins || drawing) && !down) tell(Payloads.Pick.LOOSE);
+		if (begins && !bow) {
+			tell(Payloads.Pick.BLADE);
+			blade = true;
+			tapped |= Press.MELEE;
+		} else if (blade && !striking && (tapped & Press.MELEE) != 0) {
+			tell(Payloads.Pick.FISTS);
+			blade = false;
+		}
+		drawing = down && bow;
+		striking = down && !bow;
+	}
+
+	/** One of the match's weapons or pieces of armour. */
+	private static boolean gear(net.minecraft.world.item.ItemStack stack) {
+		var data = stack.get(DataComponents.CUSTOM_DATA);
+		return data != null && data.copyTag().contains("deadcraft_gear");
 	}
 
 	private static void tell(int what) {
@@ -146,10 +167,7 @@ public final class FightKeys {
 	/** The inventory's key takes what lies at one's feet, if there's a weapon or a piece of armour there. Before Minecraft has it. */
 	static void take(Minecraft mc) {
 		if (mc.player == null || mc.level == null || mc.gui.screen() != null || !HeroMovement.fighting() || mc.player.isSpectator()) return;
-		if (mc.level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, mc.player.getBoundingBox().inflate(1.8, 1, 1.8), i -> {
-			var data = i.getItem().get(DataComponents.CUSTOM_DATA);
-			return data != null && data.copyTag().contains("deadcraft_gear");
-		}).isEmpty()) return;
+		if (mc.level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, mc.player.getBoundingBox().inflate(1.8, 1, 1.8), i -> gear(i.getItem())).isEmpty()) return;
 		while (mc.options.keyInventory.consumeClick()) tell(Payloads.Pick.TAKE);
 	}
 

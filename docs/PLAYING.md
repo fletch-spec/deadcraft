@@ -1,4 +1,4 @@
-# Playing Deadcraft (v1.0.0-beta.1)
+# Playing Deadcraft (v1.0.0-beta.2)
 
 You're a Deadlock hero in a Minecraft city at night: their movement, gun, melee and four abilities, against up to five others, bots or friends. Mobs, four bosses, an urn, and items of both games. The last one standing wins, after about 20 minutes.
 
@@ -32,9 +32,9 @@ The first time, a screen with the six heroes opens. Pick one there; `F8` opens i
 | `Left Ctrl` | crouch; in a dash or down stairs, slide |
 | `Space` | jump, again in the air, or off a wall. Held at a ledge: climb it |
 | Left mouse | shoot |
-| Right mouse | throw a trident, shoot a bow, or use what you're holding |
+| Right mouse | use the weapon in your other hand: strike with a sword, axe or mace (held: a heavy one), shoot a bow or crossbow (held for a second: twice the damage), throw a trident. With food, a potion or snowballs in your hand: use that |
 | `R` | reload |
-| `Q` | melee: a tap is light, held is a heavy one that lunges. A sword, axe or mace makes it hurt more. With a bow or crossbow it shoots instead: held for a second, twice the damage |
+| `Q` | melee: a tap is light, held is a heavy one that lunges. |
 | `F` | parry. Whoever's melee you parry is stunned |
 | `1` to `4` | your abilities. While a choice of three is open: pick |
 | `5` to `9`, wheel | the hotbar |
@@ -49,8 +49,8 @@ All of them can be changed under Options, Controls. The ring around the crosshai
 ### A match
 
 1. **Souls** make you stronger. Camps of mobs, crates, the urn, bosses, and whoever you defeat give them. They bring levels, up to 16, and levels bring your abilities and their upgrades by themselves.
-2. **Golden statues** break by a shot or a blow and drop something to use: apples, potions, arrows, snowballs, wind charges.
-3. **Machines** (Sinner's Sacrifice) take four melee hits and give you a choice of three. After the third hit a needle sweeps across a bar: land the last one in the light and it's better still.
+2. **Golden statues** break by a shot or a blow and drop something: apples, potions, arrows, snowballs, or a little more health, gun damage or spirit for the rest of the match.
+3. **Machines** (Sinner's Sacrifice, small and red on the map) take four melee hits and give you a choice of three. After the third hit a needle sweeps across a bar: land the last one in the light and it's better still.
 4. **Items** are Deadlock's and Minecraft's mixed. Nine of Deadlock's count at once. Of Minecraft's you have one weapon, on your back until you use it, and one of each piece of armour. A better one takes the old one's place, and two equal ones become the next better: iron, gold, diamond, netherite. Nothing wears out.
 5. **Camps** come back after four minutes. One mob in each has a piece with a name of its own, and drops it once in a match.
 6. **Bosses** are the four stages: the Illager Captain, the Warden, the Wither, the Ender Dragon. The first comes at minute 3, each of the others a minute after the one before is gone. Everyone who did a fair part chooses more health, spirit or gun damage for good. While one lives, its followers hunt those who stay away. A boss nobody fights weakens after four minutes.

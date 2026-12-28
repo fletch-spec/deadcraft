@@ -42,6 +42,8 @@ final class HeroNews {
 				case Payloads.Pick.TAKE -> Gears.take(context.player());
 				case Payloads.Pick.DRAW -> Gears.draw(context.player());
 				case Payloads.Pick.LOOSE -> Gears.loose(context.player());
+				case Payloads.Pick.BLADE -> Gears.blade(context.player());
+				case Payloads.Pick.FISTS -> Gears.fists(context.player());
 				default -> DhgServer.runner().take(context.player(), pick.id(), pick.index());
 			}
 		});

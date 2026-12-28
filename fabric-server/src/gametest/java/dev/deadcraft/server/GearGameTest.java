@@ -32,7 +32,7 @@ final class GearGameTest {
 	private MatchRunner runner;
 	private ServerPlayer a, b;
 	private int ticks, before;
-	private double health, first;
+	private double health, first, most;
 
 	GearGameTest(GameTestHelper test) {
 		this.test = test;
@@ -126,6 +126,14 @@ final class GearGameTest {
 			Gears.give(a, new Gear(Sort.AXE, 3, 0));
 			stand(b, at(0, 1.6));
 			health = Combat.health(b);
+			// The melee key is the fists', the right mouse button the weapon's.
+			double adds = Gears.worn(a, Place.HAND).adds(dev.deadcraft.fight.Boost.MELEE_DAMAGE);
+			check(adds > 0 && Gears.sheathed(a) == adds, "fists: nothing more for an axe on the back");
+			Gears.blade(a);
+			check(Gears.sheathed(a) == 0, "with the axe");
+			Gears.fists(a);
+			check(Gears.sheathed(a) == adds, "fists again");
+			Gears.blade(a);
 			steps(a, 2, 0);
 			steps(a, 1, Press.MELEE);
 		}).thenIdle(1).thenExecute(() -> steps(a, 40, 0)).thenIdle(2).thenExecute(() -> {
@@ -181,16 +189,16 @@ final class GearGameTest {
 			check(a.getMainHandItem().getCount() == 4, "one snowball thrown");
 		}).thenIdle(12).thenExecute(() -> {
 			check(Combat.health(b) < Combat.most(b) && HeroMoves.fighter(b).has(Effect.SLOW), "it slows them");
-			hold(a, new ItemStack(Items.WIND_CHARGE, 3));
-			use(a, InteractionHand.MAIN_HAND);
-			health = 0;
-		}).thenIdle(1);
-		for (int i = 0; i < 12; i++) play.thenExecute(() -> {
-			steps(b, 3, 0);
-			health = Math.max(health, b.getY() - at(0, 0).y);
-		}).thenIdle(1);
-		play.thenExecute(() -> {
-			check(health > 0.6, "a wind charge throws them up: " + health);
+			// What a statue leaves to make one stronger counts at once, adds up, and is kept.
+			most = Combat.most(a);
+			for (int i = 0; i < 2; i++) for (var boon : Supplies.Boon.values()) {
+				var lies = new ItemEntity(a.level(), a.getX(), a.getY(), a.getZ(), boon.stack());
+				check(Supplies.touched(a, lies) && lies.isRemoved(), "taken: " + boon);
+			}
+			Lasting.fell(a);
+		}).thenIdle(2).thenExecute(() -> {
+			check(Combat.most(a) == most + 40 && Lasting.sum(a, dev.deadcraft.fight.Boost.SPIRIT) == 4 && Math.abs(Lasting.sum(a, dev.deadcraft.fight.Boost.BULLET_DAMAGE) - 0.04) < 1e-9, "two of each: " + most + " " + Combat.most(a));
+			check(!Supplies.touched(a, new ItemEntity(a.level(), a.getX(), a.getY(), a.getZ(), new ItemStack(Items.APPLE))), "an apple is for the pockets");
 			Combat.damage(a, new Combat.Blow(b, 400, Combat.Kind.ABILITY, false, a.position(), b.position()));
 			health = Combat.health(a);
 			hold(a, Supplies.potion());
@@ -214,7 +222,7 @@ final class GearGameTest {
 			check(runner.props().standing() == before - 1 && runner.rolls().open(a.getUUID()) == 0, "a blow breaks a statue, and there's no roll for it");
 			check(Combat.souls(a) == souls + MatchRunner.STATUE_SOULS, "souls for it");
 			var left = a.level().getEntitiesOfClass(ItemEntity.class, new AABB(where, where).inflate(3));
-			check(left.size() == 1 && (dev.deadcraft.net.Uses.supply(left.getFirst().getItem()) || left.getFirst().getItem().is(Items.ARROW)), "something to use up lies there: " + left);
+			check(left.size() == 1 && (dev.deadcraft.net.Uses.supply(left.getFirst().getItem()) || left.getFirst().getItem().is(Items.ARROW) || left.getFirst().hasCustomName()), "something lies there: " + left);
 			// Machines: one of three, all of them enhanced, of both kinds.
 			var random = new java.util.Random(4);
 			int gear = 0, items = 0;
@@ -241,7 +249,7 @@ final class GearGameTest {
 			check(helmet >= 0 && runner.take(a, 0, helmet) == null, "the helmet");
 			check(new Gear(Sort.HELMET, 2, 1).equals(Gears.worn(a, Place.HEAD)) && Gears.worn(b, Place.HEAD) == null && Carried.of(b).size() == 2, "is theirs now, and the rest isn't");
 		}).thenWaitUntil(() -> check(runner.match().isAlive(b.getUUID()) && !b.isSpectator(), "back")).thenExecute(() -> {
-			check(Carried.of(b).size() == 2 && Gears.worn(b, Place.HEAD) == null, "with the rest");
+			check(Carried.of(b).size() == 2 && Gears.worn(b, Place.HEAD) == null, "with the rest: " + Carried.of(b) + " " + Gears.worn(b) + " " + runner.match().phase());
 			runner.match().stop();
 		}).thenWaitUntil(() -> check(runner.match().phase() == Phase.LOBBY, "over")).thenExecute(() -> {
 			check(Gears.worn(a).isEmpty(), "nothing carried over");

@@ -191,17 +191,25 @@ final class DrawnHero implements AutoCloseable {
 	/** A bow stays in the hand this long after a shot, ns. */
 	private static final long SHOWN = 700_000_000L;
 	private long shotAt;
+	/** It was in a blow at the last draw. */
+	private boolean struck;
 
-	/** The second weapon: across the back, clear of the gun; in the hand that strikes during a melee; and a bow in the left one while it's used. */
+	/** The second weapon: across the back, clear of the gun; while it's used, in the hand that strikes, or a bow in the left one. Deadlock's own melee leaves it there. */
 	private void offHand(LivingEntityRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
 		if (leftHand < 0 || back < 0 || !(state instanceof ArmedEntityRenderState armed) || armed.leftHandItemState.isEmpty()) return;
 		if (draws || armed.currentSwing != null && armed.currentSwing.hand() == net.minecraft.world.InteractionHand.OFF_HAND) shotAt = lastNanos;
 		String strikes = animator.melee();
 		boolean bow = lastNanos - shotAt < SHOWN && shotAt != 0;
+		// For as long as the blow lasts.
+		if (bow && strikes != null) shotAt = lastNanos;
+		else if (struck && !draws) bow = false;
+		// Over: on the back again, or the next blow with the fists would have it too.
+		if (!bow) shotAt = 0;
+		struck = bow && strikes != null;
 		float[] w = animator.lastWorld();
 		float scale = 1 / HeroRenderer.modelScale();
 		poseStack.pushPose();
-		if (strikes != null || bow) {
+		if (bow) {
 			// Every hero strikes with the left hand but for the second of two quick blows, by their clips.
 			int b = (strikes != null && strikes.endsWith("quick_2") && rightHand >= 0 ? rightHand : leftHand) * 12;
 			poseStack.translate(w[b + 3], w[b + 7], w[b + 11]);

@@ -162,6 +162,7 @@ final class SmallMap {
 			g.pose().popMatrix();
 			border(mc);
 			g.disableScissor();
+			machines(all);
 			if (all) names(mc);
 			for (var m : Marks.now()) mark(mc, m, all);
 			arrow(Math.clamp(x(me.getX()), left, left + wide), Math.clamp(y(me.getZ()), top, top + deep), me.getYRot(), all ? 1.3f : 1);
@@ -191,6 +192,22 @@ final class SmallMap {
 
 		private static int edge(float at, int from, int size) {
 			return (int) Math.clamp(at, from - 2, from + size + 2);
+		}
+
+		/** Every Sinner's Sacrifice that stands: a small one-armed bandit, red with a golden window. On the small map only those on it. */
+		private void machines(boolean all) {
+			for (var p : ArenaProps.standing()) {
+				if (!p.machine()) continue;
+				float x = x(p.at().getX() + 0.5), y = y(p.at().getZ() + 0.5);
+				if (x < left + 2 || x > left + wide - 2 || y < top + 3 || y > top + deep - 3) continue;
+				g.pose().pushMatrix();
+				g.pose().translate(x, y);
+				if (!all) g.pose().scale(0.7f, 0.7f);
+				g.fill(-3, -4, 3, 4, 0xFF101318);
+				g.fill(-2, -3, 2, 3, 0xFFD8425A);
+				g.fill(-1, -2, 1, 0, 0xFFFFD75A);
+				g.pose().popMatrix();
+			}
 		}
 
 		/** The districts'; where two are on top of one another, the upper one's. */

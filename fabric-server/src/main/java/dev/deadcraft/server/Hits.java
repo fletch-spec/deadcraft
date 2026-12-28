@@ -272,7 +272,7 @@ final class Hits {
 		var saw = saw(r);
 		float yaw = r.press().yaw();
 		var origin = new Vec3(h.x / B, h.y / B + 1, h.z / B);
-		double amount = f.arms.melee(heavy, Combat.level(from)) * (1 + f.boost(Boost.MELEE_DAMAGE) + Gears.falls(from, -h.vy / B));
+		double amount = f.arms.melee(heavy, Combat.level(from)) * (1 + f.boost(Boost.MELEE_DAMAGE) - Gears.sheathed(from) + Gears.falls(from, -h.vy / B));
 		boolean any = false;
 		for (var p : others(from)) {
 			var body = body(p, saw.get(p.getId()), 0);
