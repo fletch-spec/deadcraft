@@ -367,6 +367,8 @@ public final class Bots {
 			if (other == null || other == p || !runner.match().isAlive(id) || runner.safe(id) || !runner.match().fighting()) continue;
 			double far = other.distanceTo(p);
 			if (far >= SEES_FAR || Stealth.hides(other, p) || Shots.ray(paths, eyes, seen(other, SEES).middle(arms(other))) <= 1) continue;
+			// Someone they see but can't get at: only when they can be hit from here.
+			if (BotGoals.unreachable(b, id) && Shots.ray(paths, Shots.from(hero, b.yaw, paths), seen(other, SEES).middle(arms(other))) <= 1) continue;
 			// Rather the same as before.
 			double how = far - (other == b.target ? 6 : 0);
 			if (how >= least) continue;
@@ -377,7 +379,10 @@ public final class Bots {
 		boolean hurt = tick - b.hurtAt < 40;
 		double careful = BotGoals.careful(runner);
 		// Who's far off and leaves them alone is no reason to stop what they're at.
-		if (best != null && best != b.target && !hurt && (best.distanceTo(p) > FIGHTS || b.random.nextDouble() < careful && BotGoals.odds(p, best) < 0.7) && (b.goal == null || !best.getUUID().equals(b.goal.whom()))) best = null;
+		if (best != null && best != b.target && !hurt && (best.distanceTo(p) > FIGHTS || b.random.nextDouble() < careful && BotGoals.odds(p, best) < 0.7) && (b.goal == null || !best.getUUID().equals(b.goal.whom()))) {
+			best = null;
+			sees = false;
+		}
 		var hunted = b.goal == null || b.goal.whom() == null ? null : p.level().getServer().getPlayerList().getPlayer(b.goal.whom());
 		if (best != null) {
 			b.threat = best;
@@ -416,11 +421,16 @@ public final class Bots {
 		BotGoals.Shots look = (at, wide) -> Shots.ray(paths, eyes, Spells.units(at)) > 1 - wide * B / Math.max(1, Spells.units(at).minus(eyes).length());
 		b.mark = b.target != null && sees || carries ? null : BotGoals.mark(b, runner, look);
 		b.clear = false;
-		if (b.target != null && sees) b.clear = Shots.ray(paths, Shots.from(hero, b.yaw, paths), seen(best, SEES).middle(arms(best))) > 1;
+		if (b.target != null && sees) {
+			var from = Shots.from(hero, b.yaw, paths);
+			var to = seen(best, SEES).middle(arms(best));
+			b.clear = Shots.ray(paths, from, to) > 1 && !stopped(p, from, to);
+		}
 		else if (b.mark != null) {
 			sees = b.mark.at().distanceTo(p.getEyePosition()) < SEES_FAR && look.see(b.mark.at(), b.mark.wide());
 			var from = Shots.from(hero, b.yaw, paths);
-			b.clear = sees && Shots.ray(paths, from, Spells.units(b.mark.at())) > 1 - b.mark.wide() * B / Math.max(1, Spells.units(b.mark.at()).minus(from).length());
+			b.clear = sees && Shots.ray(paths, from, Spells.units(b.mark.at())) > 1 - b.mark.wide() * B / Math.max(1, Spells.units(b.mark.at()).minus(from).length())
+				&& (b.mark.thing() == null || !stopped(p, from, Spells.units(b.mark.at())));
 		}
 		b.sees = sees;
 		if (b.target != null) {
@@ -455,8 +465,8 @@ public final class Bots {
 		}
 		BotCasts.think(b, hero, f);
 		plan(b, runner, tick);
-		// Stood there for long with somewhere to go: off in any direction, and a jump. Not where there's nothing below.
-		if (b.goal == null || b.target != null || near(b) || Math.hypot(p.getX() - b.stoodX, p.getZ() - b.stoodZ) > 2) {
+		// Stood there for long, whatever they were after: off in any direction, and a jump. Not where there's nothing below.
+		if (b.target != null || near(b) || Math.hypot(p.getX() - b.stoodX, p.getZ() - b.stoodZ) > 2) {
 			b.stoodX = p.getX();
 			b.stoodZ = p.getZ();
 			b.stoodAt = tick;
@@ -498,6 +508,14 @@ public final class Bots {
 		b.meleeFor = 4;
 	}
 
+	/** Whether a statue or a machine would take the shot: bullets meet more of them than there are blocks, and a machine never breaks of it. */
+	private static boolean stopped(ServerPlayer p, Shots.Point from, Shots.Point to) {
+		var a = new Vec3(from.x() / B, from.y() / B, from.z() / B);
+		var c = new Vec3(to.x() / B, to.y() / B, to.z() / B);
+		double wide = arms(p).gun().radius() / B;
+		return !p.level().getEntities(p, new net.minecraft.world.phys.AABB(a, c).inflate(1), e -> Props.isProp(e) && e.getBoundingBox().inflate(wide).clip(a, c).isPresent()).isEmpty();
+	}
+
 	/** Whether a block and a half to that side the one they're after would be out of sight, or there's a wall. */
 	private static boolean blind(Bot b, Shots.Point eyes, int side) {
 		double a = Math.toRadians(b.yaw), x = Math.cos(a) * side * 1.5 * B, z = Math.sin(a) * side * 1.5 * B;
@@ -511,6 +529,7 @@ public final class Bots {
 		if (b.walk.search(LOOKS / Math.max(1, bots.size()), LOOKS_NS / Math.max(1, bots.size()))) return;
 		var hero = HeroMoves.move(p);
 		if (hero == null || !hero.grounded) return;
+		if (b.walk.nowhere() && b.goal != null && b.goal.kind() != BotGoals.Kind.BRING && !near(b)) BotGoals.bar(b, tick);
 		Vec3 to = b.goal == null ? null : switch (b.goal.kind()) {
 			case HUNT -> b.target == null ? b.goal.at() : b.last;
 			// Those in a camp move about; and only once they're near.

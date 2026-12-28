@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -24,16 +25,18 @@ final class Rolls {
 	private static final class Roll {
 		final int id;
 		final String title, from;
-		final List<Loot.Had> choices;
+		final Supplier<List<Loot.Had>> rolls;
+		List<Loot.Had> choices;
 		int opened = -1, until;
 		boolean attacked;
 		/** Nothing is given. */
 		boolean practice;
 
-		Roll(int id, String title, String from, List<Loot.Had> choices) {
+		Roll(int id, String title, String from, Supplier<List<Loot.Had>> rolls, List<Loot.Had> choices) {
 			this.id = id;
 			this.title = title;
 			this.from = from;
+			this.rolls = rolls;
 			this.choices = choices;
 		}
 	}
@@ -46,18 +49,20 @@ final class Rolls {
 		this.random = random;
 	}
 
-	/** {@code from}: what earned it, for the log. */
-	void offer(ServerPlayer player, String title, String from, List<Loot.Had> choices) {
+	/** {@code from}: what earned it, for the log. {@code rolls}: again when its turn comes, if it had to wait: by then they may have what it was. */
+	void offer(ServerPlayer player, String title, String from, Supplier<List<Loot.Had>> rolls) {
+		var choices = rolls.get();
 		if (choices.isEmpty()) return;
 		var queue = waiting.computeIfAbsent(player.getUUID(), id -> new ArrayDeque<>());
-		queue.add(new Roll(nextId++, title, from, choices));
+		queue.add(new Roll(nextId++, title, from, rolls, choices));
 		if (queue.size() == 1) open(player, queue.peek());
 	}
 
 	/** One to try, in the lobby. */
 	void practice(ServerPlayer player, String title, List<Loot.Had> choices) {
+		if (choices.isEmpty()) return;
 		var queue = waiting.computeIfAbsent(player.getUUID(), id -> new ArrayDeque<>());
-		var roll = new Roll(nextId++, title, "practice", choices);
+		var roll = new Roll(nextId++, title, "practice", () -> choices, choices);
 		roll.practice = true;
 		queue.add(roll);
 		if (queue.size() == 1) open(player, roll);
@@ -104,7 +109,11 @@ final class Rolls {
 		else MatchLog.add("pick", "player", player.getScoreboardName(), "from", roll.from, "got", choice.item().name(), "enhanced", choice.enhanced(),
 			"of", String.join(", ", roll.choices.stream().map(h -> h.item().name()).toList()), "automatic", automatic, "attacked", roll.attacked,
 			"seconds", (player.level().getServer().getTickCount() - roll.opened) / (double) Match.SECOND);
-		if (!queue.isEmpty()) open(player, queue.peek());
+		if (queue.isEmpty()) return;
+		var next = queue.peek();
+		var now = next.rolls.get();
+		if (!now.isEmpty()) next.choices = now;
+		open(player, next);
 	}
 
 	/** Another player hurt them: the clock runs from the first hit. */

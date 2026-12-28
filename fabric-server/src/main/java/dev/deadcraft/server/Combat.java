@@ -51,6 +51,8 @@ public final class Combat {
 		final Arms arms;
 		double health, most;
 		int souls, level = 1;
+		/** The level that {@code most} was reckoned with. */
+		int counted = 1;
 		/** What stands before their health, each until its time. */
 		final List<double[]> barriers = new ArrayList<>();
 		double slept = -99;
@@ -111,6 +113,7 @@ public final class Combat {
 			life = new Life(player, Arms.of(hero.fileName()));
 			if (before != null) life.souls = before.souls;
 			life.level = Arms.level(life.souls);
+			life.counted = life.level;
 			life.most = most(life);
 			// Another hero in the middle of it all is as hurt as the one before.
 			life.health = life.most * (player.isAlive() ? player.getHealth() / player.getMaxHealth() : 1);
@@ -127,11 +130,12 @@ public final class Combat {
 		return f == null ? most : most * (1 + f.boost(Boost.HEALTH)) + f.boost(Boost.MORE_HEALTH);
 	}
 
-	/** Their level or what adds to their health has changed. What's added they have at once. */
+	/** Their level or what adds to their health has changed. What a level adds they have at once; with an item they're as hurt as before, or taking it out and back would heal. */
 	private static void grow(Life l) {
-		double most = most(l);
+		double most = most(l), more = Math.max(0, l.arms.health(l.level) - l.arms.health(l.counted));
+		l.counted = l.level;
 		if (most == l.most) return;
-		l.health = Math.clamp(l.health + most - l.most, 1, most);
+		l.health = Math.clamp(l.health * (most - more) / l.most + more, Math.min(1, l.health), most);
 		l.most = most;
 		show(l);
 	}

@@ -96,7 +96,8 @@ final class WraithGameTest extends SpellGameTest {
 			check(Combat.health(a) - before >= 120 + 1 * spirit(), "heals her more: " + (Combat.health(a) - before));
 			for (int i = 0; i < 3; i++) cast(0);
 			WraithSpells.always = null;
-		}).thenIdle(12).thenExecute(() -> cast(0)).thenIdle(12).thenExecute(() -> {
+			// A little more than the time between two cards, which is 12 ticks to a hair.
+		}).thenIdle(14).thenExecute(() -> cast(0)).thenIdle(12).thenExecute(() -> {
 			about(fighter(a).chargesLeft(0), 1, 0, "one left");
 			bullets(33);
 			about(fighter(a).chargesLeft(0), 2, 0, "after 33 bullets");

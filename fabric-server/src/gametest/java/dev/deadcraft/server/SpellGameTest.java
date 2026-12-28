@@ -175,7 +175,9 @@ abstract class SpellGameTest {
 			check(no == null, "a match of stand-ins: " + no);
 			on = true;
 			EachTick.run(this::drive);
-		}).thenWaitUntil(() -> check(runner.match().phase() == Phase.RUNNING && HeroMoves.moves(a) && HeroMoves.moves(b) && HeroMoves.moves(c), "begun")).thenIdle(2);
+		}).thenWaitUntil(() -> check(runner.match().phase() == Phase.RUNNING && HeroMoves.moves(a) && HeroMoves.moves(b) && HeroMoves.moves(c), "begun")).thenIdle(2)
+			// Minecraft lets nothing hurt whoever has just joined, for three seconds.
+			.thenWaitUntil(() -> { for (var p : new ServerPlayer[] {a, b, c}) check(p.tickCount > 64, "new here"); });
 		tests(play);
 		play.thenExecute(() -> {
 			on = false;

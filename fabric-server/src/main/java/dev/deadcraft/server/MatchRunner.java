@@ -168,7 +168,7 @@ public final class MatchRunner {
 		}
 		Combat.souls(player, broken.machine() ? MACHINE_SOULS : STATUE_SOULS);
 		rolls.offer(player, broken.well() ? "Perfect timing: enhanced" : broken.machine() ? "Sinner's Sacrifice" : "Golden statue", broken.machine() ? "machine" : "statue",
-			Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), minutes(), random));
+			() -> Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), minutes(), random));
 	}
 
 	public Match match() {
@@ -444,7 +444,8 @@ public final class MatchRunner {
 		MatchLog.add("out", "player", player.getScoreboardName(), "by", by == null ? "" : by.getScoreboardName(), "how", source.getMsgId(), "back", back, "souls", Combat.souls(player), "seconds", sinceGo() / Match.SECOND, "ping", player.connection.latency());
 		if (by != null) {
 			Combat.souls(by, KILL_SOULS + lost);
-			if (!heroesOn) rolls.offer(by, "Taken from " + player.getScoreboardName(), "player", Carried.of(player, by, minutes(), random));
+			var killer = by;
+			if (!heroesOn) rolls.offer(by, "Taken from " + player.getScoreboardName(), "player", () -> Carried.of(player, killer, minutes(), random));
 		}
 		if (back) {
 			player.closeContainer();
@@ -475,7 +476,7 @@ public final class MatchRunner {
 	private TestArena.Spot backAt(ServerPlayer player) {
 		var layout = arena.layout();
 		var spots = new ArrayList<>(layout.pedestals());
-		for (var kind : List.of("crate", "pickup", "urn")) for (var p : layout.places(kind)) spots.add(new TestArena.Spot(p.at().x(), p.at().y(), p.at().z(), p.yaw()));
+		for (var kind : List.of("crate", "pickup")) for (var p : layout.places(kind)) spots.add(new TestArena.Spot(p.at().x(), p.at().y(), p.at().z(), p.yaw()));
 		var others = server.getPlayerList().getPlayers().stream().filter(p -> p != player && match.isAlive(p.getUUID())).toList();
 		var border = arena.level().getWorldBorder();
 		TestArena.Spot best = spots.getFirst();
@@ -525,6 +526,10 @@ public final class MatchRunner {
 		}
 		for (Event event : match.tick()) on(event);
 		arena.moveBorder();
+		// The border has no height, and a last block of width: after it nowhere is safe, and more so with every second, so that it does end.
+		int over = match.over();
+		if (over >= 0 && over % 10 == 0) for (var player : List.copyOf(server.getPlayerList().getPlayers()))
+			if (match.phase() == Phase.RUNNING && match.isAlive(player.getUUID())) player.hurtServer(arena.level(), arena.level().damageSources().outOfBorder(), 1 + over / 100f);
 		safe.values().removeIf(until -> server.getTickCount() >= until);
 		if (match.rules().comeBack() > 0 && sinceGo() == match.rules().shrinkStart() - TOLD_BEFORE)
 			say(Component.literal("In a minute deaths are final, and the border begins to close on " + where() + ".").withStyle(ChatFormatting.RED));

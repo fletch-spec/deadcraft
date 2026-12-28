@@ -87,6 +87,26 @@ final class BackGameTest {
 			check(b.gameMode() == GameType.ADVENTURE && runner.match().isAlive(b.getUUID()), "back");
 			check(Combat.health(b) == Combat.most(b) && Combat.most(b) > 1200, "with all their health: " + Combat.health(b) + " of " + Combat.most(b));
 			check(Carried.of(b).size() == had && Combat.souls(b) == 850, "their items and the rest of their souls");
+			// Out and back in again heals nobody.
+			b.hurtServer(b.level(), b.level().damageSources().generic(), 1);
+			b.setHealth(b.getMaxHealth() * 0.4f);
+			double share = Combat.health(b) / Combat.most(b), most = Combat.most(b);
+			var bag = b.getInventory();
+			int at = 0;
+			while (!item("health", true).equals(DeadlockItems.of(bag.getItem(at)))) at++;
+			var held = bag.removeItemNoUpdate(at);
+			for (int i = 0; i < 2; i++) {
+				Carried.count(b);
+				Combat.souls(b, 0);
+				if (i == 0) check(Combat.most(b) < most, "it doesn't count while it's out: " + Combat.most(b));
+				check(Math.abs(Combat.health(b) / Combat.most(b) - share) < 0.02, "as hurt as before: " + Combat.health(b) / Combat.most(b) + " and " + share);
+				if (i == 0) bag.setItem(at, held);
+			}
+			// On the cursor it's theirs still.
+			b.containerMenu.setCarried(bag.removeItemNoUpdate(at));
+			Carried.give(b, item("health", false));
+			check(Carried.of(b).size() == had && Carried.of(b).contains(item("health", true)) && b.containerMenu.getCarried().isEmpty(), "not one more, nor a worse one: " + Carried.of(b));
+			Combat.heal(b, Combat.most(b));
 			check(hurt(100) == 0, "nobody can hurt them yet");
 			check(runner.arena().inBorder(b) && !test.getLevel().getBlockState(b.blockPosition().below()).isAir(), "on the ground: " + b.position());
 			ticks += 0;
@@ -104,7 +124,12 @@ final class BackGameTest {
 			}).thenIdle(3).thenExecute(() -> {
 				check(Combat.most(b) == Arms.of("atlas").health(1), "and nothing of it counts: " + Combat.most(b));
 				souls = 0;
-			}).thenWaitUntil(() -> check(runner.match().going(), "the last circle closes")).thenWaitUntil(() -> {
+			}).thenWaitUntil(() -> check(runner.match().going(), "the last circle closes")).thenExecute(() -> {
+				// Both in its very middle, where the border never comes.
+				var border = test.getLevel().getWorldBorder();
+				var from = runner.arena().origin();
+				for (var p : new net.minecraft.server.level.ServerPlayer[] {a, b}) runner.arena().send(p, new dev.deadcraft.server.match.TestArena.Spot((int) Math.floor(border.getCenterX()) - from.getX(), p.blockPosition().getY() - from.getY(), (int) Math.floor(border.getCenterZ()) - from.getZ(), 0));
+			}).thenWaitUntil(() -> {
 				check(++souls < 1200, "it ends by itself");
 				check(runner.match().phase() == Phase.LOBBY, "over");
 			}).thenExecute(() -> {

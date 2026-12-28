@@ -184,10 +184,14 @@ public final class HeroMoves {
 			hero.vz = speed.z;
 		}
 		hero.held = mover.held;
-		if (before != null) hero.stamina = Math.min(hero.stamina, before.hero.stamina + (now() - mover.stopped) * hero.feel.get("staminaRegen"));
+		if (before != null) {
+			hero.moreStamina = before.hero.moreStamina;
+			hero.staminaPace = before.hero.staminaPace;
+			hero.stamina = Math.min(hero.mostStamina(), before.hero.stamina + (now() - mover.stopped) * hero.feel.get("staminaRegen") * hero.staminaPace);
+		}
 		if (before != null) mover.count();
 		mover.referee = before == null ? new Referee(hero) : new Referee(hero, before);
-		if (!there || !slow || mover.held || hero.stamina < hero.feel.get("stamina")) mover.referee.changed();
+		if (!there || !slow || mover.held || hero.stamina < hero.mostStamina() || hero.moreStamina != 0) mover.referee.changed();
 		// Their game may not have had the floor yet that's under them here.
 		if (hero.standUp(mover.solids.look(player))) mover.referee.changed();
 		// What's in the magazine and what's been cast stays so, however often they begin.

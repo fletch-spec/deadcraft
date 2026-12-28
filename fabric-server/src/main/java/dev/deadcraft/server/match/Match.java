@@ -188,6 +188,11 @@ public final class Match {
 		return Math.max(0, (at - time + SECOND - 1) / SECOND);
 	}
 
+	/** Ticks since the last circle was gone; -1 before that. */
+	public int over() {
+		return phase == Phase.RUNNING && rules.goneStart != 0 && time >= rules.goneEnd ? time - rules.goneEnd : -1;
+	}
+
 	/** Whether the border has started to close. */
 	public boolean shrinking() {
 		return phase == Phase.RUNNING && time >= rules.shrinkStart;

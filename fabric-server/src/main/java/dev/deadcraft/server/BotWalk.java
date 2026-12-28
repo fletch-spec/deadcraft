@@ -28,6 +28,9 @@ final class BotWalk {
 	private int[] trick;
 	/** On the run up to a jump that will do. */
 	private boolean go;
+	private int nowhere;
+	/** Whether they were in the air when last asked. */
+	private boolean aloft;
 	/** As it was the step before: the same when there's no more to come. */
 	private double stamina;
 
@@ -41,6 +44,13 @@ final class BotWalk {
 		search = paths.new Search(from, goal, paths.barred);
 	}
 
+	/** Whether there turned out to be no way there from where they are, time and again. */
+	boolean nowhere() {
+		if (nowhere < 3) return false;
+		nowhere = 0;
+		return true;
+	}
+
 	/** Looks for it a little longer. Whether that's still going on. */
 	boolean search(int most, long nanoseconds) {
 		if (search == null) return false;
@@ -48,13 +58,14 @@ final class BotWalk {
 		if (search.path == null) return true;
 		found = search.path;
 		search = null;
+		nowhere = found.isEmpty() ? nowhere + 1 : 0;
 		return false;
 	}
 
 	/** Onto the new way, from wherever along it they've got to by now; or not at all, if they've gone elsewhere. */
 	private void join(HeroMove h) {
-		// On the edge of the block they stand on they're further from its middle; but while they still move it may be behind them already.
-		boolean still = Math.hypot(h.vx, h.vz) < 30 && Math.hypot(begins.ux() - h.x, begins.uz() - h.z) < 1.4 * B && Math.abs(begins.uy() - h.y) < 40;
+		// On a window sill the way begins on the ground before it. On the edge of the block they stand on they're further from its middle; but while they still move it may be behind them already.
+		boolean still = Math.hypot(h.vx, h.vz) < 30 && Math.hypot(begins.ux() - h.x, begins.uz() - h.z) < 1.4 * B && begins.uy() - h.y < 40 && h.y - begins.uy() < 1.3 * B;
 		int at = still || near(h, begins) ? 0 : -1;
 		for (int i = 0; i < found.size(); i++) if (near(h, found.get(i).to())) {
 			// Not quite there: first there, or they'd cut a corner that may go round a hole.
@@ -79,10 +90,15 @@ final class BotWalk {
 		return (search != null ? "looking for a way, " : "") + (leg < path.size() ? "at " + leg + " of " + path.size() + (jumps() ? ", to jump" : "") + ", stuck " + stuck : "nowhere to go") + ", " + gaveUp + " places given up";
 	}
 
+	/** Nowhere to go any more; but a jump that's begun is finished, or they'd come down in between. */
 	void stop() {
-		path = List.of();
 		search = null;
 		found = null;
+		if ((aloft || go) && jumps()) {
+			path = path.subList(0, leg + 1);
+			return;
+		}
+		path = List.of();
 		leg = 0;
 		next();
 	}
@@ -132,6 +148,7 @@ final class BotWalk {
 
 	/** The keys for the next step, looking straight at {@link #to}; -1 when there's nowhere to go. */
 	int keys(HeroMove h) {
+		aloft = !h.grounded;
 		if (found != null && h.grounded) join(h);
 		// A dash passes some of them by.
 		if (h.grounded) for (int i = Math.min(path.size() - 1, leg + DASHES + 2); i > leg; i--) {
@@ -211,7 +228,9 @@ final class BotWalk {
 	/** The keys that keep them from going over an edge they didn't mean to, looking along {@code yaw}; 0 when they aren't about to. */
 	int hold(HeroMove h, float yaw) {
 		double speed = Math.hypot(h.vx, h.vz);
-		if (!h.grounded || go || speed < 60 || paths.floor((h.x + h.vx * 0.2) / B, h.y / B, (h.z + h.vz * 0.2) / B, BotPaths.DROP)) return 0;
+		// However slowly: they'd creep over it.
+		double ahead = Math.max(0.2, 14 / Math.max(1, speed));
+		if (!h.grounded || go || speed < 12 || paths.floor((h.x + h.vx * ahead) / B, h.y / B, (h.z + h.vz * ahead) / B, BotPaths.DROP)) return 0;
 		return along(Math.toDegrees(Math.atan2(h.vx, -h.vz)) - yaw);
 	}
 

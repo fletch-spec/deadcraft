@@ -150,7 +150,21 @@ final class BotGoals {
 		Goal best = null;
 		for (var g : all) if (best == null || g.worth * (g.same(now) ? KEEP : 1) > best.worth * (best.same(now) ? KEEP : 1)) best = g;
 		if (best != null && best.same(now)) best = new Goal(best.kind, best.which, best.whom, best.at, best.worth, now.until);
-		b.goal = best != null ? best : inside(b, runner, tick);
+		if (best == null) b.barred.clear();
+		b.goal = best != null ? best : elsewhere(b, runner, tick);
+	}
+
+	/** With nothing to be had: to some other part of the map, or they'd stand about until something comes back. */
+	private static Goal elsewhere(Bot b, MatchRunner runner, int tick) {
+		var places = new ArrayList<Vec3>();
+		for (var kind : List.of("crate", "pickup")) for (var at : runner.arena().layout().places(kind)) places.add(runner.life().at(at));
+		places.removeIf(at -> at.distanceTo(b.player.position()) < 25 || runner.inside(at.x, at.z, travel(b.player, at) + 20) < 8);
+		return places.isEmpty() ? inside(b, runner, tick) : new Goal(Kind.INSIDE, 1, null, places.get(b.random.nextInt(places.size())), 0, tick + 20 * Match.SECOND);
+	}
+
+	/** Whether they've found that there's no way to that one. */
+	static boolean unreachable(Bot b, UUID whom) {
+		return b.barred.containsKey(new Goal(Kind.HUNT, 0, whom, Vec3.ZERO, 0, 0).key());
 	}
 
 	private static double travel(Vec3 from, Vec3 to) {

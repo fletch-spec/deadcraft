@@ -96,10 +96,15 @@ final class BotPaths implements Solids {
 		for (int[] b : blocks) {
 			var cube = cubes.get(pack(b[0] >> 4, b[1] >> 4, b[2] >> 4));
 			if (cube != null) cube[(b[1] & 15) << 8 | (b[2] & 15) << 4 | b[0] & 15] = null;
-			columns.remove((long) b[0] << 32 | b[2] & 0xFFFFFFFFL);
-			for (int x = -FAR - 1; x <= FAR + 1; x++) for (int z = -FAR - 1; z <= FAR + 1; z++) near.add(pack(b[0] + x, 0, b[2] + z));
+			var had = columns.remove((long) b[0] << 32 | b[2] & 0xFFFFFFFFL);
+			if (had != null) for (var s : had) ways.remove(s.key());
+			for (int x = -FAR - 1; x <= FAR + 1; x++) for (int z = -FAR - 1; z <= FAR + 1; z++) near.add((long) (b[0] + x) << 32 | (b[2] + z) & 0xFFFFFFFFL);
 		}
-		ways.keySet().removeIf(k -> near.contains(k & ~0xFFFL));
+		// By column: to look through all the ways there are would take milliseconds.
+		for (long k : near) {
+			var there = columns.get(k);
+			if (there != null) for (var s : there) ways.remove(s.key());
+		}
 	}
 
 	private final java.util.ArrayDeque<Spot> toLearn = new java.util.ArrayDeque<>();

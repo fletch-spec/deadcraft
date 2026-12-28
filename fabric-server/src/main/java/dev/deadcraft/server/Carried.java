@@ -79,16 +79,31 @@ final class Carried {
 
 	/** In place of the same one if they have it, or of the worst of theirs if they can carry no more. */
 	static void give(ServerPlayer player, Had what) {
-		var instead = worst(of(player), what);
+		// What's on the cursor or in the small grid is theirs too.
+		var menu = player.inventoryMenu;
 		var bag = player.getInventory();
+		if (DeadlockItems.of(player.containerMenu.getCarried()) != null) {
+			var held = player.containerMenu.getCarried();
+			player.containerMenu.setCarried(ItemStack.EMPTY);
+			back(player, held);
+		}
+		for (int i = 0; i < menu.getCraftSlots().getContainerSize(); i++)
+			if (DeadlockItems.of(menu.getCraftSlots().getItem(i)) != null) back(player, menu.getCraftSlots().removeItemNoUpdate(i));
+		// A roll that waited may be for something they've had better since.
+		if (Loot.has(of(player), what)) return;
+		var instead = worst(of(player), what);
 		for (int i = 0; i < bag.getContainerSize(); i++) {
 			var there = DeadlockItems.of(bag.getItem(i));
 			if (there == null || there.item() != what.item() && there != instead && !there.equals(instead)) continue;
 			bag.setItem(i, DeadlockItems.stack(what, null));
 			return;
 		}
-		var stack = DeadlockItems.stack(what, null);
-		if (bag.add(stack)) return;
+		back(player, DeadlockItems.stack(what, null));
+	}
+
+	/** Into their pockets, or at their feet. */
+	private static void back(ServerPlayer player, ItemStack stack) {
+		if (player.getInventory().add(stack)) return;
 		var at = player.position();
 		player.level().addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(player.level(), at.x, at.y, at.z, stack));
 	}

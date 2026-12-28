@@ -10,6 +10,20 @@ import org.junit.jupiter.api.Test;
 
 class LootTest {
 	@Test
+	void everyKindIsAsLikely() {
+		var random = new java.util.Random(7);
+		var of = new int[Loot.Slot.values().length];
+		int alike = 0, rolls = 6000;
+		for (int i = 0; i < rolls; i++) {
+			var three = Loot.three(Loot.From.STATUE, false, i % 16, List.of(), 0, random);
+			for (var h : three) of[h.item().slot().ordinal()]++;
+			if (three.stream().map(h -> h.item().slot()).distinct().count() == 1) alike++;
+		}
+		for (int n : of) assertTrue(n > 0.27 * 3 * rolls && n < 0.4 * 3 * rolls, "a third each: " + java.util.Arrays.toString(of));
+		assertTrue(alike < 0.13 * rolls, "seldom three of a kind: " + alike);
+	}
+
+	@Test
 	void everyItemIsDistinct() {
 		var ids = new HashSet<String>();
 		var icons = new HashSet<String>();

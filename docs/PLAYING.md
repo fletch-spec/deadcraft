@@ -57,13 +57,15 @@ What players send with F6 and F7 is in `deadcraft-feedback.json` in the same fol
 
 `/dhg play heroes` goes back to v0.1's game: chests of Deadlock items. `/dhg play minecraft` returns to this one. Everyone is a hero in both.
 
+`/dhg map city` plays in a city at night, built in a few seconds in the lobby. A match there is longer, about 15 to 20 minutes: mobs in camps, four bosses, an urn to carry home and crates give souls, and souls give levels, up to 16, and your four abilities (`1` to `4`). If you fall in the first 8 minutes you're back after a few seconds, with 15% fewer souls. After that a fall is final, and the border closes on one of the bosses' places. `M` shows the map.
+
 Matches are on Floating Islands, a map that comes with Deadcraft; the first start takes a few seconds longer while it's built. `/dhg map own` switches to the map you downloaded, and `/dhg map islands` goes back. On a downloaded map you are thrown into the air with wings at the start: press jump while falling to glide, and the first landing can't hurt you.
 
 Matches are at night, in fog: everyone sees equally far. `/dhg night off` makes it day, and `/dhg night on` night again. The world remembers the map and the light you chose. Both are changed in the lobby, not during a match.
 
 The first time v0.2.5 or later starts, it puts dash on `Left Shift` and crouch on `Left Ctrl`, as in Deadlock, unless you had chosen your own keys. Change them under Options, Controls.
 
-`/dhg bots 3` adds three players the computer plays, up to 6 altogether, and `/dhg bots 0` sends them away. In the lobby only. They're ready when you are, so you can play a match alone.
+`/dhg bots 3` adds three players the computer plays, up to 6 altogether, and `/dhg bots 0` sends them away. `/dhg bots 3 easy` or `hard` makes them worse or better. In the lobby only. They're ready when you are, so you can play a match alone.
 
 `/dhg start` starts without waiting for everyone; `/dhg stop` ends a match. Closing the world ends the game for everyone.
 

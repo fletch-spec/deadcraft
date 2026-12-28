@@ -215,6 +215,11 @@ public final class PlayWhole implements ClientModInitializer {
 		var f = HeroMovement.fighter();
 		if (h == null || f == null) return;
 		var eyes = mc.player.getEyePosition();
+		// As it is now: what was chosen is as it was then.
+		if (prop != null && ArenaProps.standing(prop.at()).isEmpty()) {
+			prop = null;
+			goal = null;
+		}
 		// Whoever can be shot, heroes first.
 		Vec3 at = null;
 		double far = SHOOTS;

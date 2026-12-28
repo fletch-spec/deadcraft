@@ -138,6 +138,7 @@ class MatchTest {
 		assertEquals(List.of(5, 4, 1, 1), next);
 		assertTrue(events.contains(new Event.GoneStarted(20)));
 		assertTrue(match.going());
+		assertTrue(match.over() >= 0, "nowhere is safe any more");
 		assertEquals(0, match.secondsLeft());
 	}
 

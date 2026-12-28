@@ -144,7 +144,12 @@ public final class Loot {
 		for (int k = 0; k < TIERS * 2; k++) {
 			int t = k < TIERS ? tier + k : tier - (k - TIERS) - 1;
 			var left = ITEMS.stream().filter(i -> i.tier == t).map(i -> new Had(i, enhanced)).filter(h -> h.worth() >= least && besides.stream().noneMatch(b -> b.item == h.item) && !has(had, h)).toList();
-			if (!left.isEmpty()) return left.get(random.nextInt(left.size()));
+			if (left.isEmpty()) continue;
+			// Its kind first, each as likely: there are far more of some than of others.
+			var kinds = left.stream().map(h -> h.item().slot()).distinct().toList();
+			var kind = kinds.get(random.nextInt(kinds.size()));
+			var those = left.stream().filter(h -> h.item().slot() == kind).toList();
+			return those.get(random.nextInt(those.size()));
 		}
 		return null;
 	}

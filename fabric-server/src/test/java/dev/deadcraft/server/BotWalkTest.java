@@ -26,6 +26,60 @@ class BotWalkTest {
 		}, plan.layout().from().y(), plan.layout().to().y());
 	}
 
+	/** In a match they change their minds on the way, in the middle of a jump too, and look elsewhere: 200 minutes of that. Before they finished a jump they'd begun, 50 fell. */
+	@Test
+	void changingTheirMindsTheyStayOnTheIslands() {
+		var plan = new Islands();
+		var starts = plan.layout().pedestals();
+		var chests = plan.layout().chests();
+		int moves = HeroMove.AHEAD | HeroMove.BACK | HeroMove.LEFT | HeroMove.RIGHT, each = 34;
+		var falls = new java.util.concurrent.atomic.AtomicInteger();
+		Arrays.stream(Hero.values()).parallel().forEach(hero -> {
+			var paths = paths(plan);
+			for (int i = 0; i < each; i++) {
+				var random = new java.util.Random(i * 31 + hero.ordinal());
+				var start = starts.get(i % starts.size());
+				var h = new HeroMove(Feel.of(hero.fileName()));
+				var f = new Fighter(hero.fileName(), 1);
+				h.place((start.x() + 0.5) * 64, start.y() * 64, (start.z() + 0.5) * 64);
+				var walk = new BotWalk(paths);
+				BotPaths.Spot goal = null;
+				int planned = 0, change = 0;
+				float look = 0;
+				for (int n = 0; n < 64 * 60; n++) {
+					if (n >= change) {
+						var to = chests.get(random.nextInt(chests.size())).pos();
+						goal = paths.spot(to.x() + 1.5, to.y(), to.z() + 0.5);
+						change = n + 64 + random.nextInt(64 * 5);
+						planned = -999;
+						if (random.nextInt(3) == 0) walk.stop();
+					}
+					if (!walk.search(300, Long.MAX_VALUE / 4) && h.grounded && n - planned > (walk.to() == null ? 32 : 96)) {
+						var from = paths.spot(h.x / 64, h.y / 64, h.z / 64);
+						if (from != null) walk.go(from, goal);
+						planned = n;
+					}
+					int way = walk.keys(h), keys = Math.max(0, way);
+					var to = walk.to();
+					if (n % 128 == 0) look = random.nextInt(360) - 180;
+					float yaw = to == null ? look : BotPaths.yaw(h, to.ux(), to.uz());
+					if (n / 128 % 2 == 1 && way >= 0 && !walk.jumps() && h.grounded) {
+						keys = way & ~HeroMove.AHEAD | ((way & HeroMove.AHEAD) == 0 ? 0 : BotWalk.along(yaw - look));
+						yaw = look;
+					}
+					int hold = walk.hold(h, yaw);
+					if (hold != 0) keys = keys & ~(moves | HeroMove.JUMP | HeroMove.JUMP_PRESSED) | hold;
+					Fighter.step(f, h, new Press(yaw, keys), paths, Fighter.Near.NOBODY);
+					if (h.y / 64 < -12) {
+						falls.incrementAndGet();
+						break;
+					}
+				}
+			}
+		});
+		assertTrue(falls.get() <= 4, falls + " fell");
+	}
+
 	/** Seconds it took; -1 if it fell off, -2 if it never got there. */
 	static double walk(BotPaths paths, Hero as, double x, double y, double z, double tx, double ty, double tz, int seconds, StringBuilder log) {
 		var h = new HeroMove(Feel.of(as.fileName()));

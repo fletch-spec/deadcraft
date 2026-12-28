@@ -270,7 +270,7 @@ final class Bosses {
 			bar.removeAllPlayers();
 			life.announce(by == null ? name + " has fallen." : by.getScoreboardName() + " has brought down " + the() + ".", ChatFormatting.GOLD, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1);
 			for (var p : life.heroes) if (life.now - hurtBy.getOrDefault(p.getUUID(), -LATELY * Match.SECOND - 1) <= LATELY * Match.SECOND) Combat.souls(p, souls);
-			if (by != null && life.heroes.contains(by)) life.runner.rolls().offer(by, "From " + the(), "boss", Carried.roll(by, dev.deadcraft.server.match.Loot.From.BOSS, true, life.now / (60.0 * Match.SECOND), life.random));
+			if (by != null && life.heroes.contains(by)) life.runner.rolls().offer(by, "From " + the(), "boss", () -> Carried.roll(by, dev.deadcraft.server.match.Loot.From.BOSS, true, life.now / (60.0 * Match.SECOND), life.random));
 		}
 
 		private String the() {

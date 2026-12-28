@@ -614,7 +614,8 @@ public final class Fighter {
 
 	/** What items add. */
 	public void boost(Boost b, double share) {
-		boosts[b.ordinal()] = Math.max(-0.9, share);
+		// Shares never take all of it; plain amounts are what they are.
+		boosts[b.ordinal()] = b.plain() ? share : Math.max(-0.9, share);
 		if (b == Boost.MAGAZINE) ammo = Math.min(ammo, magazine());
 	}
 

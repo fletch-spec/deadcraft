@@ -146,7 +146,7 @@ final class Urn {
 		int souls = SOULS[Math.clamp(n - 1, 0, SOULS.length - 1)];
 		gone();
 		Combat.souls(by, souls);
-		life.runner.rolls().offer(by, "The Soul Urn", "urn", Carried.roll(by, dev.deadcraft.server.match.Loot.From.URN, false, life.now / (60.0 * Match.SECOND), life.random));
+		life.runner.rolls().offer(by, "The Soul Urn", "urn", () -> Carried.roll(by, dev.deadcraft.server.match.Loot.From.URN, false, life.now / (60.0 * Match.SECOND), life.random));
 		life.announce(by.getScoreboardName() + " has brought in the Soul Urn: " + souls + " souls.", ChatFormatting.GOLD, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.2f);
 	}
 

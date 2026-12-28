@@ -20,6 +20,8 @@ final class MarkHud {
 	private static final double BOSS_THERE = 24, HURT_SEEN = 32;
 	private static final double BEAM_HIGH = 48, BEAM_WIDE = 0.35;
 	private static final Map<String, Item> BOSSES = Map.of("The Illager Captain", Items.CROSSBOW, "The Warden", Items.SCULK_SHRIEKER, "The Wither", Items.WITHER_SKELETON_SKULL, "The Ender Dragon", Items.DRAGON_HEAD);
+	/** Where marks have been put in this picture. */
+	private static final java.util.List<int[]> DRAWN = new java.util.ArrayList<>();
 	private static boolean failed;
 
 	private MarkHud() {}
@@ -28,6 +30,7 @@ final class MarkHud {
 		var mc = Minecraft.getInstance();
 		if (mc.player == null || mc.level == null) return;
 		creatures(g, mc);
+		DRAWN.clear();
 		for (var m : Marks.now()) {
 			// On one's own back it needs no telling where.
 			if (m.entity() == mc.player.getId()) continue;
@@ -63,6 +66,12 @@ final class MarkHud {
 		// Not on the ammunition either.
 		if (x > w - 100) y = Math.min(y, h - 101);
 		int ix = (int) Math.round(x), iy = (int) Math.round(y);
+		// Two at one place, as the last circle and its boss: one under the other, or both could not be read.
+		for (int i = 0; i < DRAWN.size(); i++) if (Math.abs(DRAWN.get(i)[0] - ix) < 50 && Math.abs(DRAWN.get(i)[1] - iy) < 38 && iy + 38 < bottom + 26) {
+			iy = DRAWN.get(i)[1] + 38;
+			i = -1;
+		}
+		DRAWN.add(new int[] {ix, iy});
 		g.fill(ix - 9, iy - 9, ix + 9, iy + 9, colour);
 		g.fill(ix - 8, iy - 8, ix + 8, iy + 8, 0xFF000000 | BACK);
 		g.fakeItem(new ItemStack(icon(m)), ix - 8, iy - 8);
