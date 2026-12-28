@@ -171,6 +171,7 @@ public class MatchGameTest {
 		if (which.test("creatures")) new CreaturesGameTest(helper).fights(play);
 		if (which.test("bosses")) new CreaturesGameTest(helper).bosses(play);
 		if (which.test("round")) new CreaturesGameTest(helper).round(play);
+		if (which.test("stages")) new StagesGameTest(helper).stages(play);
 		if (which.test("incity")) new CreaturesGameTest(helper).inCity(play);
 		if (which.test("cost")) new CreaturesGameTest(helper).cost(play);
 		if (which.test("pace")) new CreaturesGameTest(helper).pace(play);

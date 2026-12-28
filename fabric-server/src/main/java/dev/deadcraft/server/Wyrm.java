@@ -36,7 +36,7 @@ final class Wyrm extends Bosses.Boss implements Drake.Mind {
 	private final Map<UUID, Integer> met = new HashMap<>();
 
 	Wyrm(MapLife life, Place p) {
-		super(life, p, "The Ender Dragon", 11, 4300, 900, BossEvent.BossBarColor.PINK);
+		super(life, p, "The Ender Dragon", 4300, 900, BossEvent.BossBarColor.PINK);
 	}
 
 	@Override

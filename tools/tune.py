@@ -23,6 +23,14 @@ for at in (4, 8, 12):
     now = [m['minutes'][at - 1] for m in matches if len(m['minutes']) >= at]
     if now:
         print(f"minute {at}: " + ', '.join(f"{h.lower()} {st.mean(one[h]['souls'] for one in now):.0f} souls, down {st.mean(one[h]['falls'] for one in now):.1f}" for h in heroes))
+for name in ('captain', 'warden', 'wither', 'dragon'):
+    down = [b for m in matches for b in m.get('bosses', []) if b['name'] == name]
+    if down:
+        by = collections.Counter(b['by'].lower() or 'nobody' for b in down)
+        print(f"{name}: in {len(down)} of {n}, came at {st.mean(b['came'] for b in down) / 60:.1f} min, lasted {st.mean(b['fell'] - b['came'] for b in down):.0f} s ({min(b['fell'] - b['came'] for b in down)} to {max(b['fell'] - b['came'] for b in down)}), "
+              f"weakened {sum(b['fading'] for b in down)} times; by " + ', '.join(f"{k} {v}" for k, v in by.most_common()))
+if any('followers' in m for m in matches):
+    print(f"followers that turned up: {st.mean(m.get('followers', 0) for m in matches):.0f} a match")
 hits = collections.Counter()
 for m in matches:
     hits.update(m.get('damage', {}))

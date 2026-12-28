@@ -372,6 +372,7 @@ public final class Bots {
 			if (far >= SEES_FAR || Stealth.hides(other, p) || Shots.ray(paths, eyes, seen(other, SEES).middle(arms(other))) <= 1) continue;
 			// Someone they see but can't get at: only when they can be hit from here.
 			if (BotGoals.unreachable(b, id) && Shots.ray(paths, Shots.from(hero, b.yaw, paths), seen(other, SEES).middle(arms(other))) <= 1) continue;
+			if (BotGoals.together(b, runner, other)) continue;
 			// Rather the same as before.
 			double how = far - (other == b.target ? 6 : 0);
 			if (how >= least) continue;
@@ -552,7 +553,7 @@ public final class Bots {
 		Vec3 to = b.goal == null ? null : switch (b.goal.kind()) {
 			case HUNT -> b.target == null ? b.goal.at() : b.last;
 			// Those in a camp move about; and only once they're near.
-			case CAMP, BOSS -> b.mark != null && b.goal.at().distanceTo(p.position()) < 24 ? within(b, runner) : b.goal.at();
+			case CAMP, BOSS, FOLLOWER -> b.mark != null && b.goal.at().distanceTo(p.position()) < 24 ? within(b, runner) : b.goal.at();
 			default -> b.goal.at();
 		};
 		if (to == null || near(b)) {
@@ -587,7 +588,7 @@ public final class Bots {
 		return switch (b.goal.kind()) {
 			case MACHINE -> Math.hypot(b.mark.at().x - b.player.getX(), b.mark.at().z - b.player.getZ()) < 1.9;
 			case STATUE -> far < 16;
-			case CAMP -> far < Math.min(good, 9);
+			case CAMP, FOLLOWER -> far < Math.min(good, 9);
 			case BOSS -> far < good * 1.3 && b.goal.at().subtract(b.player.position()).horizontalDistance() < pathsOf.life().bosses().all().get(b.goal.which()).half;
 			default -> false;
 		};

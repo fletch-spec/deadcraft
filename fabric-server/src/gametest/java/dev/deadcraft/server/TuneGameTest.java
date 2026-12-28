@@ -25,7 +25,7 @@ final class TuneGameTest {
 	private static final Path LINES = Path.of("tune.jsonl");
 	private static final int BOTS = 6;
 	/** What a match may take before it's called stuck: past the end of the last circle. */
-	private static final int MOST = 25 * 60 * 20;
+	private static final int MOST = 36 * 60 * 20;
 
 	private final GameTestHelper test;
 	private final MinecraftServer server;
@@ -34,11 +34,14 @@ final class TuneGameTest {
 	private final Map<UUID, Integer> souls = new HashMap<>();
 	private final Map<String, Integer> doing = new TreeMap<>();
 	private JsonArray minutes;
+	/** When which boss fell, and by whom. */
+	private JsonArray bosses;
+	private final java.util.Set<Bosses.Boss> down = new java.util.HashSet<>();
 	/** What each hero did to others, by kind. */
 	private final Map<String, Double> damage = new TreeMap<>();
 	/** Where each stands, and for how long they've hardly moved. */
 	private final Map<UUID, double[]> stands = new HashMap<>();
-	private int stuck, stuckest;
+	private int stuck, stuckest, followers;
 
 	TuneGameTest(GameTestHelper test) {
 		this.test = test;
@@ -81,6 +84,8 @@ final class TuneGameTest {
 			damage.clear();
 			stands.clear();
 			minutes = new JsonArray();
+			bosses = new JsonArray();
+			down.clear();
 			began = System.nanoTime();
 			check(DhgServer.runner().start() == null, "a match starts");
 		}).thenWaitUntil(() -> {
@@ -100,6 +105,16 @@ final class TuneGameTest {
 		quiet = hurt > 0 ? 0 : quiet + 1;
 		hurt = 0;
 		quietest = Math.max(quietest, quiet);
+		if (runner.life().followers() != null) followers = runner.life().followers().came();
+		if (runner.life().bosses() != null) for (var b : runner.life().bosses().all()) if (b.fallen && down.add(b)) {
+			var one = new JsonObject();
+			one.addProperty("name", b.key);
+			one.addProperty("came", b.came / 20);
+			one.addProperty("fell", went / 20);
+			one.addProperty("by", b.by == null ? "" : runner.hero(b.by).name());
+			one.addProperty("fading", b.fading());
+			bosses.add(one);
+		}
 		for (var p : server.getPlayerList().getPlayers()) {
 			if (!runner.match().isAlive(p.getUUID())) {
 				stands.remove(p.getUUID());
@@ -160,6 +175,8 @@ final class TuneGameTest {
 		damage.forEach((k, v) -> hits.addProperty(k, Math.round(v)));
 		o.add("damage", hits);
 		o.add("minutes", minutes);
+		o.add("bosses", bosses);
+		o.addProperty("followers", followers);
 		double took = (System.nanoTime() - began) / 1e9;
 		o.addProperty("took", Math.round(took));
 		try {

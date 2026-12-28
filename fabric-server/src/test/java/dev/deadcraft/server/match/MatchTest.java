@@ -142,6 +142,120 @@ class MatchTest {
 		assertEquals(0, match.secondsLeft());
 	}
 
+	/** In stages: back after 20, 30 and at most 35 ticks. Once told, or 1000 after the start, closing takes 80 ticks and the last circle goes from 100 to 120. */
+	private static final Match.Rules STAGED = new Match.Rules(40, 10, 500, 0, 80, 20, 1000, 20, 10, 100, 120, 35, true);
+
+	private static List<Event> run(Match match, int ticks) {
+		List<Event> all = new ArrayList<>();
+		for (int i = 0; i < ticks; i++) all.addAll(match.tick());
+		return all;
+	}
+
+	private static Match staged(int players) {
+		var match = new Match(STAGED);
+		match.start(players(players));
+		assertEquals(new Event.Started(), run(match, 41).getLast());
+		return match;
+	}
+
+	@Test
+	void inStagesEveryoneComesBackUntilTheLastOneIsOver() {
+		var match = staged(2);
+		var p = players(2);
+		var waits = new ArrayList<Integer>();
+		for (int i = 0; i < 4; i++) {
+			assertTrue(match.fall(p.get(0), p.get(1)));
+			for (var e : run(match, 40)) if (e instanceof Event.Fell f) waits.add(f.ticks());
+			assertTrue(match.isAlive(p.get(0)));
+		}
+		assertEquals(List.of(20, 30, 35, 35), waits, "longer each time, but not for ever");
+		run(match, 500);
+		assertTrue(match.comingBack());
+		assertFalse(match.shrinking() || match.closed() || match.going());
+		assertEquals(-1, match.closing(), "nobody knows yet when it closes");
+		assertEquals(0, match.secondsLeft());
+		assertEquals(-1, match.over());
+	}
+
+	@Test
+	void whenTheLastStageIsOverADeathIsFinalAndTheBordersTimesCountFromThere() {
+		var match = staged(3);
+		var p = players(3);
+		run(match, 300);
+		assertTrue(match.fall(p.get(0), null));
+		match.tick();
+		match.lastStageOver();
+		assertFalse(match.comingBack());
+		assertTrue(match.shrinking());
+		assertEquals(List.of(new Event.LastLives(), new Event.ShrinkStarted(80)), match.tick());
+		assertFalse(match.fall(p.get(1), p.get(2)), "final");
+		assertEquals(List.of(new Event.Eliminated(p.get(1), p.get(2), 3)), match.tick());
+		assertEquals(4, match.secondsLeft());
+		// Told again it's no later.
+		match.lastStageOver();
+		assertEquals(List.of(new Event.Back(p.get(0))), run(match, 78), "whoever was waiting is back once more");
+		assertTrue(match.closed());
+		assertFalse(match.going());
+		assertEquals(1, match.secondsLeft());
+		assertEquals(List.of(new Event.GoneStarted(20)), run(match, 21));
+		assertTrue(match.going());
+		assertEquals(-1, match.over());
+		run(match, 20);
+		assertTrue(match.over() >= 0, "nowhere is safe any more");
+		assertEquals(0, match.secondsLeft());
+	}
+
+	@Test
+	void aLastStageThatIsNeverOverDoesntKeepAMatchFromEnding() {
+		var match = staged(2);
+		var events = run(match, 1200);
+		assertTrue(events.containsAll(List.of(new Event.LastLives(), new Event.ShrinkStarted(80), new Event.GoneStarted(20))), "" + events);
+		assertEquals(1, events.stream().filter(e -> e instanceof Event.LastLives).count());
+		assertFalse(match.comingBack());
+		assertTrue(match.over() > 0);
+		// The same with the real times: in time for whatever bosses nobody kills take.
+		var real = new Match(Match.Rules.LONG);
+		real.start(players(2));
+		run(real, 10 * Match.SECOND + 1 + 34 * 60 * Match.SECOND);
+		assertTrue(real.over() >= 0);
+	}
+
+	@Test
+	void theNextMatchBeginsInItsFirstStageAgain() {
+		var match = staged(2);
+		match.lastStageOver();
+		run(match, 5);
+		match.stop();
+		match.tick();
+		match.lastStageOver();
+		match.start(players(2));
+		match.lastStageOver();
+		run(match, 60);
+		assertTrue(match.comingBack(), "only a running match can be told");
+	}
+
+	@Test
+	void byTheClockNothingIsToldAndTheOldTimesStay() {
+		var d = Match.Rules.DEFAULT;
+		assertFalse(d.staged());
+		var match = new Match(d);
+		match.start(players(2));
+		run(match, d.countdown() + 1);
+		assertFalse(match.comingBack(), "one life");
+		match.lastStageOver();
+		assertFalse(match.shrinking());
+		assertEquals(120, match.secondsLeft());
+		var events = run(match, 600 * Match.SECOND);
+		assertEquals(List.of(new Event.GraceOver(), new Event.ShrinkStarted(240 * Match.SECOND), new Event.Refill(), new Event.Refill(), new Event.GoneStarted(120 * Match.SECOND), new Event.Refill()), events);
+		assertEquals(1, match.over(), "ten minutes");
+		var lives = new Match(LIVES);
+		lives.start(players(2));
+		run(lives, 60);
+		lives.lastStageOver();
+		assertTrue(lives.comingBack());
+		assertEquals(100, LIVES.waits(8), "no most");
+	}
+
 	@Test
 	void aloneRunsUntilTheyFall() {
 		var p = players(1);

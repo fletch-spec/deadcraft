@@ -18,11 +18,14 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The soul urn: three times a match it appears somewhere, and whoever brings it to the drop-off far from there gets souls and an item. Whoever
+ * The soul urn: once in each of the first three stages of a match it appears somewhere, and whoever brings it to the drop-off far from there gets souls and an item. Whoever
  * carries it can only run, and everyone sees where they are.
  */
 final class Urn {
-	private static final int[] WHEN = {MapLife.minutes(4), MapLife.minutes(8), MapLife.minutes(12)}, SOULS = {500, 700, 900};
+	private static final int[] SOULS = {500, 700, 900};
+	/** So long after a stage's boss came; on a map without bosses at these times. */
+	static final int AFTER = 45 * Match.SECOND;
+	private static final int[] WHEN = {MapLife.minutes(4), MapLife.minutes(8), MapLife.minutes(12)};
 	/** Left lying this long, it's back where it appeared. */
 	static final int LIES = 30 * Match.SECOND;
 	/** Whoever dropped it can't touch it for a moment, or they'd have it again at once. */
@@ -58,7 +61,7 @@ final class Urn {
 	}
 
 	void tick() {
-		if (n < WHEN.length && life.now >= WHEN[n]) {
+		if (n < SOULS.length && (life.stages().count() == 0 ? life.now >= WHEN[n] : life.stages().since(n) >= AFTER)) {
 			// One still on somebody's back or lying about is the old one's bad luck; it's simply somewhere else now.
 			if (!places.isEmpty() && !dropoffs.isEmpty() && carrier == null) {
 				var free = places.stream().filter(p -> p != last || places.size() == 1).toList();

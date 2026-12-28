@@ -25,7 +25,7 @@ final class Captain extends Bosses.Walker {
 	private int nextBite, nextBolts, nextCharge = -1;
 
 	Captain(MapLife life, Place p) {
-		super(life, p, "The Illager Captain", 3, 2600, 450, BossEvent.BossBarColor.YELLOW);
+		super(life, p, "The Illager Captain", 2600, 450, BossEvent.BossBarColor.YELLOW);
 	}
 
 	@Override
@@ -53,6 +53,12 @@ final class Captain extends Bosses.Walker {
 	void unmake() {
 		super.unmake();
 		rider.discard();
+	}
+
+	@Override
+	void shows(float health) {
+		super.shows(health);
+		rider.setHealth(health);
 	}
 
 	/** Whichever of the two is hit, both are hurt. */

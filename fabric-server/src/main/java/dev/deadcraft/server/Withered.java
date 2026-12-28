@@ -19,7 +19,7 @@ final class Withered extends Bosses.Walker {
 	private double around;
 
 	Withered(MapLife life, Place p) {
-		super(life, p, "The Wither", 9, 3700, 750, BossEvent.BossBarColor.PURPLE);
+		super(life, p, "The Wither", 3700, 750, BossEvent.BossBarColor.PURPLE);
 	}
 
 	@Override
