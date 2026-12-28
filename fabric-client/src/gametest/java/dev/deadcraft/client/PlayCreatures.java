@@ -14,7 +14,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Looks at all there is to do on a map in a real client, on a floor of its own in the sky, and takes pictures
- * ({@code tools/play-together.ps1 -Alone -OwnMap -Jvm '-Ddeadcraft.play=creatures'}). -Ddeadcraft.playWhat=camps,things,urn,captain... for only some.
+ * ({@code tools/play-together.ps1 -Alone -Jvm '-Ddeadcraft.play=creatures'}). -Ddeadcraft.playWhat=camps,things,urn,captain... for only some.
  */
 public final class PlayCreatures implements ClientModInitializer {
 	private static final Logger LOG = LoggerFactory.getLogger("deadcraft-play");
@@ -40,6 +40,8 @@ public final class PlayCreatures implements ClientModInitializer {
 		}
 		t++;
 		if (mc.gui.screen() instanceof HeroScreen heroes) heroes.onClose();
+		// Its border is round where the floor goes.
+		if (t == 10) say(mc, "dhg arena build 0 150 0 force");
 		if (t == 20) say(mc, "dhg night " + System.getProperty("deadcraft.playNight", "off"));
 		if (t == 30) say(mc, "dhg hero haze");
 		if (t == 40) say(mc, "dhg bots 1");

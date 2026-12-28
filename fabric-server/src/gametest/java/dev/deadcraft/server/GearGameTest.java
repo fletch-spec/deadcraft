@@ -32,7 +32,7 @@ final class GearGameTest {
 	private MatchRunner runner;
 	private ServerPlayer a, b;
 	private int ticks, before;
-	private double health;
+	private double health, first;
 
 	GearGameTest(GameTestHelper test) {
 		this.test = test;
@@ -140,8 +140,12 @@ final class GearGameTest {
 			Gears.drop(a.level(), a.position(), new Gear(Sort.AXE, 3, 0)).setNoPickUpDelay();
 		}).thenIdle(12).thenExecute(() -> {
 			check(lying(3).isEmpty() && Gears.worn(a, Place.HAND).equals(new Gear(Sort.AXE, 4, 0)), "an equal one makes it better");
-			Gears.remove(a, Gears.worn(a, Place.HAND));
-			Gears.give(a, new Gear(Sort.BOW, 1, 2));
+			Gears.drop(a.level(), a.position(), new Gear(Sort.BOW, 1, 2)).setNoPickUpDelay();
+		}).thenIdle(12).thenExecute(() -> {
+			check(lying(3).size() == 1 && Gears.worn(a, Place.HAND).sort() == Sort.AXE, "another kind stays there");
+			Gears.take(a);
+			check(Gears.worn(a, Place.HAND).equals(new Gear(Sort.BOW, 1, 2)) && lying(3).size() == 1 && lying(3).getFirst().getItem().is(Items.NETHERITE_AXE), "until the key is pressed: then they change places");
+			lying(9).forEach(ItemEntity::discard);
 			stand(b, at(0, 6));
 			health = Combat.health(b);
 			use(a, InteractionHand.OFF_HAND);
@@ -157,6 +161,20 @@ final class GearGameTest {
 			double off = 1 - new Gear(Sort.CHESTPLATE, 4, 4).adds(dev.deadcraft.fight.Boost.BULLET_ARMOUR), did = new Gear(Sort.BOW, 1, 2).damage(1) * off * (1 + HeroMoves.fighter(b).amount(Effect.BULLET_WEAK));
 			check(Math.abs(health - Combat.health(b) - did) < 3, "an arrow hits: " + (health - Combat.health(b)) + ", not " + did);
 			check(a.level().getEntities((net.minecraft.world.entity.Entity) null, new AABB(a.position(), a.position()).inflate(40), e -> e instanceof Bolt).isEmpty(), "and is gone");
+			// With the melee key: drawn for a second it does twice that.
+			first = health - Combat.health(b);
+			Combat.heal(b, 9999);
+			Gears.loose(a);
+			check(Supplies.count(a, Items.ARROW) == 4, "not drawn, not shot");
+			a.getCooldowns().removeCooldown(a.getCooldowns().getCooldownGroup(a.getOffhandItem()));
+			Gears.draw(a);
+			health = Combat.health(b);
+		}).thenIdle(21).thenExecute(() -> {
+			Gears.loose(a);
+			check(Supplies.count(a, Items.ARROW) == 3, "shot when let go");
+		}).thenIdle(14).thenExecute(() -> {
+			double did = health - Combat.health(b);
+			check(did > first * 1.6 && did < first * 2.2, "a drawn one does about twice as much: " + did + " after " + first);
 			Combat.heal(b, 9999);
 			hold(a, new ItemStack(Items.SNOWBALL, 5));
 			use(a, InteractionHand.MAIN_HAND);

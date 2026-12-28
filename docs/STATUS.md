@@ -1,8 +1,27 @@
 # Status and handoff
 
-Last updated 2026-10-19 (security review: trust boundaries and CI, under the hard-won rules; before that, 2026-10-11, visual effects: 4 test rounds; the user has more feedback to give, not yet typed). Read this first when picking the Deadlock side back up.
+Last updated 2026-12-28, for 1.0. The first part is the game as it's played; from [The older way](#the-older-way-with-deadlock-running) on, the one with Deadlock running, which is paused.
 
-**Since 2026-12-26 the goal is Deadcraft Hunger Games:** [PLAN.md](PLAN.md) has the decisions, the stages and what is built, starting with v0.1 (heroes and fists, no Deadworks needed). It replaces the multiplayer steps below (one shared Deadlock server, not one each).
+## The game as it's played
+
+[V1.md](V1.md) has what was decided and what came of each stage, with figures. [CITY.md](CITY.md) is the map, [movement-test.md](movement-test.md) where the movement's numbers come from.
+
+**Who does what**
+- `fabric-shared`: `move/HeroMove` (64 steps a second), `fight/Fighter` (gun, melee, abilities, items as `Boost`s) and `<Hero>Skills` (what an ability does to its own hero). Both sides run the same code, so a player's own game is right about nearly everything before the server answers.
+- `fabric-server`: `HeroMoves` and `Referee` make each hero's steps from the keys sent; `Hits` flies bullets against where the others were on the picture the shooter saw, half a second back at most; everything that hurts, heals or pays goes through `Combat`; `<Hero>Spells` is what abilities do to others.
+- **The match:** `match/Match` knows only time and who is in; `MatchRunner` does what it says. `Stages` runs the four bosses (`Bosses`, and one class each), `Followers` and `Spoils` belong to them. `MapLife` puts camps, crates, pickups and animals out when a hero comes near. None of it is ever saved in the world.
+- **Things to carry:** `Loot` (Deadlock's items), `Gear` and `Gears` (Minecraft's weapons and armour), `Supplies` (things to use up), `Prize` for anything a roll can offer, `Lasting` for what's gained for good, `Carried` for what counts at the moment.
+- **Bots:** `BotGoals` (what to do), `BotPaths` and `BotWalk` (the way there), `BotCasts` (abilities). They press keys, and the server treats those like anyone's.
+- **Maps** are drawn by code (`match/City*`, `match/Islands`). A world is for matches if its folder has a file `deadcraft-match-world`: "Play Deadcraft" (`PlayButton`) and `Deadcraft-Setup.exe --server` put it there.
+- `fabric-client`: `HeroMovement` and `Fights` run the player's own hero, `Others` everyone else, `Shows` plays abilities' effects, `HeroScreen` (F8), `GuideScreen` (H), `SmallMap` (Tab).
+
+**Balance:** Deadlock's numbers stay as they are. What six heroes in a long match need besides is one small table, `match/Balance`. To see what a change does: `DEADCRAFT_TESTS=tune` with `runGameTest`, then `python tools/tune.py <the tune.jsonl it wrote>`.
+
+**Tests:** unit tests in both mods; whole matches and everything in them on a headless server (`fabric-server` `runGameTest`, by group with `DEADCRAFT_TESTS`); real clients with `tools/play-together.ps1` (`-First`, `-Fight`, `-Course`, `-Delay`).
+
+**When messages change,** `Payloads.VERSION` goes up: a client of another version is told which one the server has, and is sent nothing else.
+
+# The older way, with Deadlock running
 
 ## Where it stands
 

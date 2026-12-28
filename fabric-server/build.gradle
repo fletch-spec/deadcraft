@@ -49,8 +49,6 @@ tasks.named('runGameTest') {
 }
 
 processResources {
-	// The maps we know, by name, so an update reaches worlds made with an older file.
-	from('../tools/maps') { into 'deadcraft-maps' }
 	inputs.property 'version', project.version
 	filesMatching('fabric.mod.json') { expand 'version': project.version }
 }

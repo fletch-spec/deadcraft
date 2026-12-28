@@ -165,7 +165,7 @@ public final class PlayIslands implements ClientModInitializer {
 				if (in == 5) shot(mc, "8-fallen");
 				if (!mc.player.isSpectator() && in > 10) {
 					LOG.info("PLAY back in the lobby at {}, {} fps", mc.player.position(), mc.getFps());
-					say(mc, "dhg map own");
+					say(mc, "dhg map city");
 					next("own");
 				}
 			}

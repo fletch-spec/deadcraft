@@ -101,7 +101,10 @@ public final class HeroRenderer {
 	/** Called by Follow every frame while linked. Speeds in blocks per second, relative to facing. */
 	public static void setInput(HeroAnimator.Input in) {
 		input = in;
-		if (drawn != null) drawn.setInput(in);
+		if (drawn != null) {
+			drawn.setInput(in);
+			drawn.draws = dev.deadcraft.client.FightKeys.drawing();
+		}
 	}
 
 	private static HeroAnimator.Input input = new HeroAnimator.Input(0, 0, 0, true, 0, 0, HeroAnimator.Wall.NONE);

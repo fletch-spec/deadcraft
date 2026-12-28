@@ -129,7 +129,7 @@ public final class Bots {
 		// What for.
 		BotGoals.Goal goal;
 		final Map<String, Integer> barred = new java.util.HashMap<>();
-		int chosen = -999, picks = -1, struck;
+		int chosen = -999, decided = -999, picks = -1, struck;
 		/** The goal they're on their way to, how near they've come to it, and when that was. */
 		BotGoals.Goal gettingTo;
 		double nearest;
@@ -621,7 +621,8 @@ public final class Bots {
 			if (!busy || b.walk.jumps() || !h.grounded) {
 				if (busy && Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - b.yaw)) > 70) keys &= ~(Press.FIRE | Press.MELEE);
 				if (!busy) {
-					turn(b, yaw, 5);
+					// With nobody to fight they look round as anyone would, not at once at every corner: the feet go their own way.
+					turn(b, yaw, 5, 200, 0.08);
 					// Where there is nothing below, one in 25 of these ends there.
 					if (!abyss() && b.walk.straight(h) && (h.stamina >= h.mostStamina() || b.goal != null && b.goal.kind().first() && h.stamina >= 1.5) && b.random.nextInt(24) == 0) way |= HeroMove.DASH_PRESSED;
 				}
@@ -648,10 +649,15 @@ public final class Bots {
 	}
 
 	private static void turn(Bot b, double yaw, double pitch) {
-		double most = strength.turns * HeroMove.STEP;
+		turn(b, yaw, pitch, 999, 0.25);
+	}
+
+	/** {@code fast}: degrees a second, at most; {@code ease}: how much of the way in a step. */
+	private static void turn(Bot b, double yaw, double pitch, double fast, double ease) {
+		double most = Math.min(fast, strength.turns) * HeroMove.STEP;
 		b.off = Math.hypot(net.minecraft.util.Mth.wrapDegrees(yaw - b.yaw), pitch - b.pitch);
-		b.yaw = net.minecraft.util.Mth.wrapDegrees(b.yaw + (float) Math.clamp(net.minecraft.util.Mth.wrapDegrees(yaw - b.yaw) * 0.25, -most, most));
-		b.pitch = (float) Math.clamp(b.pitch + Math.clamp((pitch - b.pitch) * 0.25, -most, most), -89, 89);
+		b.yaw = net.minecraft.util.Mth.wrapDegrees(b.yaw + (float) Math.clamp(net.minecraft.util.Mth.wrapDegrees(yaw - b.yaw) * ease, -most, most));
+		b.pitch = (float) Math.clamp(b.pitch + Math.clamp((pitch - b.pitch) * ease, -most, most), -89, 89);
 	}
 
 	/** Looks at whom, or what, it's after, and uses the gun and the fists. The keys for those. */
@@ -682,7 +688,9 @@ public final class Bots {
 		// The gun is held to the right.
 		boolean strikes = b.target == null && b.mark.machine() != null;
 		double side = strikes ? 0 : Math.toDegrees(Math.atan2(35, across));
-		turn(b, Math.toDegrees(Math.atan2(-x, z)) - side * 0.9 + b.offYaw, -up + b.offPitch);
+		// A person they turn to at once; a creature or a statue in their own time.
+		boolean person = b.target != null;
+		turn(b, Math.toDegrees(Math.atan2(-x, z)) - side * 0.9 + b.offYaw, -up + b.offPitch, person ? 999 : 300, person ? 0.25 : 0.15);
 
 		int keys = 0;
 		if (b.target != null) {

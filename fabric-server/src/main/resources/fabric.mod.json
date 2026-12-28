@@ -3,7 +3,7 @@
   "id": "deadcraft-server",
   "version": "${version}",
   "name": "Deadcraft Hunger Games",
-  "description": "The Hunger Games match: lobby, countdown, chests of Deadlock items, shrinking border, winner.",
+  "description": "Matches of Deadlock heroes: movement, fighting, abilities, creatures, bosses, bots and maps.",
   "authors": ["Fletcher C."],
   "contact": { "sources": "https://github.com/fletch-spec/deadcraft" },
   "license": "MIT",

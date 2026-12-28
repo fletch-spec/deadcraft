@@ -76,7 +76,7 @@ jar { from('../LICENSE') { rename { "${it}_deadcraft" } } }
 
 // For tools/play-together.ps1: what to start several test clients with.
 tasks.register('playTogetherArgs') {
-	dependsOn 'gametestClasses', 'classes'
+	dependsOn 'gametestClasses', 'classes', 'configureLaunch'
 	def run = tasks.named('runClientGameTest')
 	def out = layout.buildDirectory.dir('play-together')
 	doLast {

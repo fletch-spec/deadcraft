@@ -332,6 +332,11 @@ public final class HeroAnimator {
 		return skin;
 	}
 
+	/** The clip of the blow they're at; null for none. */
+	public String melee() {
+		return action == Action.MELEE && !actionDone && !actionClip.startsWith("parry") ? actionClip : null;
+	}
+
 	public State state() {
 		return state;
 	}

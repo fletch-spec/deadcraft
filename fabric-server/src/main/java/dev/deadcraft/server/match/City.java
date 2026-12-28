@@ -83,7 +83,7 @@ public final class City implements Plan {
 
 	@Override
 	public Layout layout() {
-		var extras = new Layout.Extras(lobby.practice(), lobby.signs(), List.of(), null, true, List.copyOf(places));
+		var extras = new Layout.Extras(lobby.practice(), lobby.signs(), null, List.copyOf(places));
 		return new Layout(NAME, starts, chests, lobby.spot(), new Spot(0, 34, 26, 180), 0, 0, HALF * 2, 24, 10_000,
 			new Pos(-HALF, CityBlocks.BOTTOM, CityBlocks.NORTH), new Pos(HALF, CityBlocks.TOP, HALF), extras);
 	}

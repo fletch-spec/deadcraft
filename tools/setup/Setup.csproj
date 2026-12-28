@@ -10,7 +10,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Deadcraft.Setup</RootNamespace>
     <AssemblyName>Deadcraft-Setup</AssemblyName>
-    <Version>0.2.6</Version>
+    <Version>1.0.0-beta.1</Version>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
@@ -23,6 +23,5 @@
     <Compile Include="..\hero-export\*.cs" Exclude="..\hero-export\Program.cs" LinkBase="HeroExport" />
     <EmbeddedResource Include="..\..\fabric-client\build\libs\deadcraft-client-$(Version).jar" LogicalName="deadcraft-client.jar" />
     <EmbeddedResource Include="..\..\fabric-server\build\libs\deadcraft-server-$(Version).jar" LogicalName="deadcraft-server.jar" />
-    <EmbeddedResource Include="..\maps\*.json" LogicalName="maps/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

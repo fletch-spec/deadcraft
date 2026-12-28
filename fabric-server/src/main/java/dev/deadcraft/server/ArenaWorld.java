@@ -38,11 +38,11 @@ import net.minecraft.world.phys.AABB;
 
 /**
  * The arena as it stands in the overworld: the test arena, where a small file in the world folder says it was built,
- * or a match world, with {@link Layout#FILE} in its folder: the city, the islands, or the map it came with. Without either file this mod leaves the world and its
+ * or a match world, one made for that: the city or the islands. Without either this mod leaves the world and its
  * players alone.
  */
 public final class ArenaWorld {
-	private static final String FILE = "deadcraft-arena.properties", ISLANDS_FILE = "deadcraft-islands.properties", CITY_FILE = "deadcraft-city.properties";
+	private static final String FILE = "deadcraft-arena.properties", ISLANDS_FILE = "deadcraft-islands.properties", CITY_FILE = "deadcraft-city.properties", OLD_MAP = "deadcraft-map.json";
 	/** Clouds are at 192: these hang just above them. */
 	private static final int ISLANDS_AWAY = 4096, ISLANDS_Y = 214, ISLANDS_TRIES = 4;
 	/** As far away again as the islands are from everything. */
@@ -51,8 +51,7 @@ public final class ArenaWorld {
 	private final ServerLevel level;
 	private final BlockPos origin;
 	private final Layout arena;
-	private final boolean built;
-	/** What it was built from, until its picture is asked for; null for a map someone else built. */
+	/** What it was built from, until its picture is asked for; null from then on. */
 	private Plan plan;
 	private CompletableFuture<Payloads.Ground> ground;
 	/** The city, when some of it is there already: what stands where it goes is its own. */
@@ -60,7 +59,6 @@ public final class ArenaWorld {
 
 	private ArenaWorld(ServerLevel level, BlockPos origin, Layout arena, Plan plan) {
 		this.plan = plan;
-		built = plan != null;
 		this.level = level;
 		this.origin = origin;
 		this.arena = arena;
@@ -68,11 +66,6 @@ public final class ArenaWorld {
 
 	public Layout layout() {
 		return arena;
-	}
-
-	/** Built by us from code, not a map: chests stand wherever something should. */
-	boolean isBuilt() {
-		return built;
 	}
 
 	boolean isTestArena() {
@@ -211,22 +204,14 @@ public final class ArenaWorld {
 		return arena.name().equals(City.NAME);
 	}
 
-	/** Made for matches by Setup. */
+	/** Made for matches: by the game's own button, by Setup for a server, or by an earlier Setup from a map someone had downloaded. */
 	static boolean isMatchWorld(MinecraftServer server) {
-		return Files.exists(server.getWorldPath(LevelResource.ROOT).resolve(Layout.FILE));
+		var folder = server.getWorldPath(LevelResource.ROOT);
+		return Files.exists(folder.resolve(dev.deadcraft.net.Payloads.MATCH_WORLD)) || Files.exists(folder.resolve(OLD_MAP));
 	}
 
-	/** The map this world came with, or its test arena, or null. */
+	/** This world's test arena, or null. */
 	static ArenaWorld own(MinecraftServer server) {
-		Path map = server.getWorldPath(LevelResource.ROOT).resolve(Layout.FILE);
-		if (Files.exists(map)) {
-			try {
-				return new ArenaWorld(server.overworld(), BlockPos.ZERO, newest(Layout.read(Files.readString(map))), null);
-			} catch (IOException | IllegalArgumentException e) {
-				DhgServer.LOG.error("Deadcraft: can't use {}: {}", map, e.getMessage());
-				return null;
-			}
-		}
 		var p = read(file(server));
 		if (p == null) return null;
 		var plan = new TestArena();
@@ -367,24 +352,12 @@ public final class ArenaWorld {
 		}
 	}
 
-	/** Our own file for this map, if there is one: the world's may be from an older version. */
-	private static Layout newest(Layout map) throws IOException {
-		String name = "/deadcraft-maps/" + map.name().toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "_") + ".json";
-		try (var in = ArenaWorld.class.getResourceAsStream(name)) {
-			return in == null ? map : Layout.read(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
-		}
-	}
-
 	/** Makes the map's lobby say how our game is played. Once each time the world opens; harmless to repeat. */
 	void dressLobby() {
 		int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
-		for (var pos : arena.extras().clear()) {
-			if (level.getBlockEntity(at(pos)) instanceof BaseContainerBlockEntity box) box.clearContent();
-			level.setBlock(at(pos), Blocks.AIR.defaultBlockState(), flags);
-		}
 		for (var sign : arena.extras().signs()) {
 			var at = at(sign.at());
-			if (sign.turn() >= 0 && level.getBlockState(at).isAir())
+			if (level.getBlockState(at).isAir())
 				level.setBlock(at, Blocks.OAK_SIGN.defaultBlockState().setValue(net.minecraft.world.level.block.StandingSignBlock.ROTATION, sign.turn()), flags);
 			if (!(level.getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.SignBlockEntity there)) {
 				DhgServer.LOG.warn("Deadcraft: no sign at {}", at.toShortString());
@@ -411,7 +384,7 @@ public final class ArenaWorld {
 
 	/** Builds the arena round {@code origin}. Won't replace blocks that are already there unless {@code force}. */
 	static ArenaWorld build(MinecraftServer server, BlockPos origin, boolean force) throws CantBuild {
-		if (Files.exists(server.getWorldPath(LevelResource.ROOT).resolve(Layout.FILE))) throw new CantBuild("This world has a map to play on already.");
+		if (Files.exists(server.getWorldPath(LevelResource.ROOT).resolve(OLD_MAP))) throw new CantBuild("This world has a map in it already.");
 		ServerLevel level = server.overworld();
 		if (origin.getY() + TestArena.BOTTOM < level.getMinY() || origin.getY() + TestArena.TOP > level.getMaxY())
 			throw new CantBuild("The arena doesn't fit at that height.");
@@ -431,7 +404,7 @@ public final class ArenaWorld {
 
 	/** One of the lobby's buttons to get ready with. */
 	boolean isReadyButton(ServerLevel in, BlockPos at) {
-		return built && in == level && level.getBlockState(at).is(Blocks.STONE_BUTTON);
+		return in == level && level.getBlockState(at).is(Blocks.STONE_BUTTON);
 	}
 
 	/** What a plan's words mean, each read once. */
@@ -456,7 +429,7 @@ public final class ArenaWorld {
 		rules.set(GameRules.SPAWN_MOBS, false, server);
 		rules.set(GameRules.ADVANCE_TIME, false, server);
 		rules.set(GameRules.ADVANCE_WEATHER, false, server);  // rain costs the overlay a lot of frames
-		// Maps have their own machinery (Golden Gorge: command blocks that send players about, and monster spawners).
+		// Maps have their own machinery (command blocks, monster spawners), and so may a world someone builds an arena in.
 		rules.set(GameRules.COMMAND_BLOCKS_WORK, false, server);
 		rules.set(GameRules.SPAWNER_BLOCKS_WORK, false, server);
 		// Minecraft heals as fast as fists hurt; MatchRunner heals slowly instead.

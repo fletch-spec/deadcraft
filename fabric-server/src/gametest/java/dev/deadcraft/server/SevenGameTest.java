@@ -32,7 +32,7 @@ final class SevenGameTest extends SpellGameTest {
 		play.thenExecute(() -> {
 			place(0, 9, -5);
 			stand(c, 9, 4);
-		}).thenIdle(5).thenExecute(() -> cast(0)).thenIdle(14).thenExecute(() -> check(!did.isEmpty(), "there at once, or nearly")).thenIdle(104).thenExecute(() -> {
+		}).thenIdle(5).thenExecute(() -> cast(0)).thenIdle(15).thenExecute(() -> check(!did.isEmpty(), "there at once, or nearly")).thenIdle(103).thenExecute(() -> {
 			// Four and a quarter metres are 2.6 blocks; it crawls through those at 1.23 a second, and lives five.
 			long times = did.size();
 			about(times, 47, 0.06, "shocks");

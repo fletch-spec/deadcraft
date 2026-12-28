@@ -89,7 +89,7 @@ Asked for 2026-12-27; Golden Gorge is large, and nobody may pass it on. A main i
 **Decided 2026-12-27: only maps of our own from here on;** Golden Gorge goes. In this order:
 1. **Built, v0.2.4:** a match world starts on Floating Islands, unless someone chose `/dhg map own` in it.
 2. The installer makes the match world itself, so hosting needs no downloaded map.
-3. Once people have played the islands: take out what only a downloaded map needs (`MatchWorld`'s .zip reading, `tools/maps/golden_gorge.json`, its tests and its part of `PLAYING.md`).
+3. **Done for 1.0:** taken out what only a downloaded map needs (`MatchWorld`'s .zip reading, `tools/maps/golden_gorge.json`, its tests and its part of `PLAYING.md`).
 4. More maps, as further `Plan`s, and `/dhg map` with a name for each.
 
 All three need v0.2.3 on both sides, and dashing outside the islands v0.2.4 on the server. With v0.2.2 a player can still take part, but keeps their wings, can't dash and sees no fog; chat tells them so.

@@ -249,6 +249,7 @@ final class Animals {
 			if (Lasting.has(to, kind.key())) says += ", which you had already";
 			Lasting.set(to, kind.key(), kind.boost, kind.amount, true);
 		}
+		MatchLog.add("animal", "player", to.getScoreboardName(), "which", kind.key());
 		to.sendOverlayMessage(Component.literal(says).withStyle(ChatFormatting.AQUA));
 		life.sound(to.position(), SoundEvents.BEACON_POWER_SELECT, 0.8, 1.8);
 	}

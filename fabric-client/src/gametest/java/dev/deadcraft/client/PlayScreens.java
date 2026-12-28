@@ -30,7 +30,7 @@ public final class PlayScreens implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
-		if (System.getProperty("deadcraft.play", "").equals("screens")) ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+		if (System.getProperty("deadcraft.play", "").matches("screens|weapons")) ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 	}
 
 	private void then(int ticks, Runnable what) {
@@ -47,7 +47,52 @@ public final class PlayScreens implements ClientModInitializer {
 		}
 	}
 
+	/** Every hero with a weapon: on the back from both sides, two blows with it, a drawn bow. */
+	private void weapons(Minecraft mc) {
+		then(1, () -> {
+			mc.options.framerateLimit().set(120);
+			mc.options.inactivityFpsLimit().set(InactivityFpsLimit.MINIMIZED);
+			mc.getWindow().setWindowed(1280, 720);
+			say(mc, "gamerule send_command_feedback false");
+			hide(mc, true);
+		});
+		for (String hero : System.getProperty("deadcraft.playHeroes", "celeste,haze,infernus,abrams,seven,wraith").split(",")) {
+			then(20, () -> say(mc, "dhg hero " + hero));
+			then(5, () -> gear(mc, "diamond_sword", "SWORD", 3, 0));
+			then(50, () -> look(mc, 60, 8));
+			shot(mc, 20, hero + "-0back");
+			then(1, () -> mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT));
+			shot(mc, 6, hero + "-1front");
+			for (int i = 0; i < 2; i++) {
+				then(20, () -> down(FightKeys.MELEE, true));
+				then(2, () -> down(FightKeys.MELEE, false));
+				shot(mc, 3, hero + "-" + (2 + i) + "melee");
+			}
+			then(20, () -> gear(mc, "crossbow", "CROSSBOW", 1, 0));
+			then(20, () -> say(mc, "give @s arrow 9"));
+			// Another kind lies there until the key is pressed.
+			then(50, () -> click(mc.options.keyInventory));
+			then(10, () -> LOG.info("PLAY {} has {} and {}", hero, mc.player.getOffhandItem(), mc.gui.screen()));
+			shot(mc, 10, hero + "-4crossbow");
+			then(5, () -> down(FightKeys.MELEE, true));
+			shot(mc, 14, hero + "-5drawn");
+			then(1, () -> down(FightKeys.MELEE, false));
+			shot(mc, 5, hero + "-6shot");
+			then(1, () -> mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+		}
+		then(10, () -> LOG.info("PLAY done"));
+		then(1, mc::stop);
+	}
+
+	private void shot(Minecraft mc, int after, String name) {
+		then(after, () -> Screenshot.grab(mc.gameDirectory, "w-" + name + ".png", mc.gameRenderer.mainRenderTarget(), 1, text -> {}));
+	}
+
 	private void plan(Minecraft mc) {
+		if (System.getProperty("deadcraft.play", "").equals("weapons")) {
+			weapons(mc);
+			return;
+		}
 		String hero = System.getProperty("deadcraft.playHero", "celeste");
 		then(1, () -> {
 			mc.options.framerateLimit().set(120);

@@ -16,11 +16,13 @@ public static class Launcher
 	// The one the mod is built against, from Modrinth.
 	private const string FabricApi = "https://cdn.modrinth.com/data/P7dR8mSH/versions/v2j28coa/fabric-api-0.162.0%2B26.3.jar";
 	private const string FabricApiHash = "5ab70908952f1d2346d16b122ca31327f4055db59c279a1bc3c3c581ce359bb541cba15730f55b0727be7c7c4debc4a4412a183c228e0d4dea81c734f7b412ce";
-	private const string Profile = "deadcraft";
+	private const string FabricInstaller = "2.0.1", Profile = "deadcraft", World = "Deadcraft", JavaName = "java-runtime-epsilon";
+	/// <summary>The mod looks for a file of this name in a world: Payloads.MATCH_WORLD.</summary>
+	private const string MatchWorld = "deadcraft-match-world";
 
-	public static string Version => typeof(Launcher).Assembly.GetName().Version!.ToString(3);
+	public static string Version => (typeof(Launcher).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "1").Split('+')[0];
 
-	public static async Task Install(string? minecraft, string game, bool host)
+	public static async Task Install(string? minecraft, string game)
 	{
 		bool usual = minecraft == null;
 		minecraft ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
@@ -46,15 +48,22 @@ public static class Launcher
 		}
 		Console.WriteLine($"Fabric {FabricLoader} for Minecraft {Minecraft}: ready.");
 
+		await Mods(web, game, client: true);
+		Console.WriteLine($"Deadcraft {Version}: installed in {game}");
+
+		foreach (string list in lists) AddProfile(list, id, game);
+	}
+
+	/// <summary>Fabric API and ours into the mods folder there. The server's part is always among them: playing alone needs it too.</summary>
+	private static async Task Mods(HttpClient web, string game, bool client)
+	{
 		string mods = Path.Combine(game, "mods");
 		Directory.CreateDirectory(mods);
-		// Who has hosted before keeps hosting, on the same version as the rest.
-		host |= Directory.GetFiles(mods, "deadcraft-server-*.jar").Length > 0;
 		// Earlier versions of what we put here; mods the player added stay.
 		foreach (string old in Directory.GetFiles(mods, "*.jar").Where(f => Path.GetFileName(f) is var n && (n.StartsWith("deadcraft-client") || n.StartsWith("deadcraft-server"))))
 		{
 			try { File.Delete(old); }
-			catch (IOException) { throw new SetupException("Close Minecraft, then run this again."); }
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new SetupException(client ? "Close Minecraft, then run this again." : "Stop the server, then run this again."); }
 		}
 		if (!Directory.GetFiles(mods, "fabric-api-*.jar").Any())
 		{
@@ -62,12 +71,55 @@ public static class Launcher
 			if (Convert.ToHexStringLower(SHA512.HashData(api)) != FabricApiHash) throw new SetupException("The Fabric API download was damaged. Run this again.");
 			await File.WriteAllBytesAsync(Path.Combine(mods, "fabric-api-0.162.0+26.3.jar"), api);
 		}
-		Unpack("deadcraft-client.jar", Path.Combine(mods, $"deadcraft-client-{Version}.jar"));
-		if (host) Unpack("deadcraft-server.jar", Path.Combine(mods, $"deadcraft-server-{Version}.jar"));
-		Console.WriteLine($"Deadcraft {Version}{(host ? " (with hosting)" : "")}: installed in {game}");
-
-		foreach (string list in lists) AddProfile(list, id, game);
+		if (client) Unpack("deadcraft-client.jar", Path.Combine(mods, $"deadcraft-client-{Version}.jar"));
+		Unpack("deadcraft-server.jar", Path.Combine(mods, $"deadcraft-server-{Version}.jar"));
 	}
+
+	/// <summary>
+	/// A server of its own in <paramref name="folder"/>: Fabric's launcher, the mods, and a world that opens in the city. Run again, it updates the
+	/// mods and leaves the settings and the world as they are. Minecraft's EULA is for whoever runs it to read and accept: nothing here does.
+	/// </summary>
+	public static async Task Server(string folder)
+	{
+		using var web = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+		web.DefaultRequestHeaders.UserAgent.ParseAdd("deadcraft-setup/" + Version);
+		Directory.CreateDirectory(folder);
+		string jar = Path.Combine(folder, $"fabric-server-{Minecraft}-{FabricLoader}.jar");
+		if (!File.Exists(jar))
+		{
+			byte[] server = await web.GetByteArrayAsync($"https://meta.fabricmc.net/v2/versions/loader/{Minecraft}/{FabricLoader}/{FabricInstaller}/server/jar");
+			// A .jar is a .zip: anything else is an error page.
+			if (server.Length < 1000 || server[0] != 'P' || server[1] != 'K') throw new SetupException("Fabric's website sent something unexpected. Try again later.");
+			await File.WriteAllBytesAsync(jar, server);
+		}
+		await Mods(web, folder, client: false);
+		string settings = Path.Combine(folder, "server.properties"), world = Path.Combine(folder, World);
+		if (!File.Exists(settings)) File.WriteAllLines(settings, ServerSettings);
+		if (!Directory.Exists(world))
+		{
+			Directory.CreateDirectory(world);
+			File.WriteAllText(Path.Combine(world, MatchWorld), "Deadcraft: this world is for matches.\n");
+		}
+		// Java 25: the launcher's own, unless there's one installed. It has it once Minecraft 26.3 was played.
+		File.WriteAllText(Path.Combine(folder, "Start.cmd"), $"""
+			@echo off
+			cd /d "%~dp0"
+			set "JAVA=java"
+			for %%d in ("%LOCALAPPDATA%\Packages\Microsoft.4297127D64EC6_8wekyb3d8bbwe\LocalCache\Local\runtime" "%ProgramFiles(x86)%\Minecraft Launcher\runtime" "%APPDATA%\.minecraft\runtime") do (
+			  if exist "%%~d\{JavaName}\windows-x64\{JavaName}\bin\java.exe" set "JAVA=%%~d\{JavaName}\windows-x64\{JavaName}\bin\java.exe"
+			)
+			"%JAVA%" -Xmx4G -jar "{Path.GetFileName(jar)}" nogui
+			pause
+			""".ReplaceLineEndings("\r\n") + "\r\n");
+		Console.WriteLine($"Deadcraft {Version} server: ready in {folder}");
+	}
+
+	/// <summary>An empty world: the city stands high up in it, and nothing else is needed.</summary>
+	private static readonly string[] ServerSettings =
+	[
+		"level-name=" + World, "level-type=minecraft\\:flat", """generator-settings={"biome"\:"minecraft\:the_void","layers"\:[],"lakes"\:false,"features"\:false}""", "generate-structures=false",
+		"gamemode=adventure", "difficulty=normal", "spawn-protection=0", "allow-flight=true", "max-players=12", "view-distance=12", "simulation-distance=8", "motd=Deadcraft",
+	];
 
 	private static void AddProfile(string list, string version, string game)
 	{

@@ -28,8 +28,8 @@ final class HeroNews {
 			var player = context.player();
 			DhgServer.LOG.info("Deadcraft: {} has the client mod (version {}, files for {} heroes)", player.getScoreboardName(), hello.version(), hello.heroes());
 			if (hello.version() != Payloads.VERSION) {
-				player.sendSystemMessage(Component.literal("Your Deadcraft is " + (hello.version() < Payloads.VERSION ? "older" : "newer")
-					+ " than this server's, so you won't see heroes, machines or statues. Everyone needs the same version.").withStyle(ChatFormatting.RED));
+				player.sendSystemMessage(Component.literal("This server has Deadcraft " + version() + " and yours is " + (hello.version() < Payloads.VERSION ? "older" : "newer")
+					+ ", so you won't see heroes, machines or statues. Everyone needs " + version() + ": run its Setup.").withStyle(ChatFormatting.RED));
 				return;
 			}
 			listening.add(player.getUUID());
@@ -37,13 +37,24 @@ final class HeroNews {
 			if (DhgServer.runner() != null) DhgServer.runner().listening(player);
 		});
 		ServerPlayNetworking.registerGlobalReceiver(Payloads.Pick.TYPE, (pick, context) -> {
-			if (DhgServer.runner() != null) DhgServer.runner().take(context.player(), pick.id(), pick.index());
+			if (DhgServer.runner() == null) return;
+			switch (pick.id()) {
+				case Payloads.Pick.TAKE -> Gears.take(context.player());
+				case Payloads.Pick.DRAW -> Gears.draw(context.player());
+				case Payloads.Pick.LOOSE -> Gears.loose(context.player());
+				default -> DhgServer.runner().take(context.player(), pick.id(), pick.index());
+			}
 		});
+	}
+
+	/** This mod's own, as in Setup's name. */
+	private static String version() {
+		return net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("deadcraft-server").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("?");
 	}
 
 	static void joined(ServerPlayer player) {
 		if (DhgServer.runner() != null && !ServerPlayNetworking.canSend(player, Payloads.Heroes.TYPE))
-			player.sendSystemMessage(Component.literal("You don't have the Deadcraft mod, so you won't see heroes, machines or statues.").withStyle(ChatFormatting.YELLOW));
+			player.sendSystemMessage(Component.literal("You don't have the Deadcraft mod, so you won't see heroes, machines or statues. This server has Deadcraft " + version() + ": run its Setup.").withStyle(ChatFormatting.YELLOW));
 	}
 
 	/** Whether their client can be sent our messages. */

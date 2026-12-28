@@ -1,5 +1,8 @@
 package dev.deadcraft.client;
 
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import dev.deadcraft.net.Payloads;
+import dev.deadcraft.client.hero.ArenaProps;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.deadcraft.fight.Press;
 import java.io.IOException;
@@ -17,7 +20,9 @@ import net.minecraft.core.component.DataComponents;
  * those are the hero's, the hotbar has the wheel and the other numbers.
  */
 public final class FightKeys {
-	private static final KeyMapping RELOAD = key("reload", InputConstants.KEY_R), MELEE = key("melee", InputConstants.KEY_Q), PARRY = key("parry", InputConstants.KEY_F);
+	private static final KeyMapping RELOAD = key("reload", InputConstants.KEY_R);
+	static final KeyMapping MELEE = key("melee", InputConstants.KEY_Q);
+	private static final KeyMapping PARRY = key("parry", InputConstants.KEY_F);
 	private static final KeyMapping[] ABILITIES = {key("ability1", InputConstants.KEY_1), key("ability2", InputConstants.KEY_2), key("ability3", InputConstants.KEY_3), key("ability4", InputConstants.KEY_4)};
 	private static final Path KEYS_SET = FabricLoader.getInstance().getConfigDir().resolve("deadcraft-fight-keys-set");
 	/** Pressed since the last step, though it may be up again. */
@@ -105,8 +110,47 @@ public final class FightKeys {
 			while (mc.options.keyAttack.consumeClick()) tapped |= Press.FIRE;
 			if (attack) held |= Press.FIRE;
 		}
-		if (!here) return tapped = 0;
+		if (!here) {
+			drawing = false;
+			return tapped = 0;
+		}
+		if (bow(mc)) {
+			boolean pulls = (held & Press.MELEE) != 0, tap = (tapped & Press.MELEE) != 0;
+			held &= ~Press.MELEE;
+			tapped &= ~Press.MELEE;
+			if (!drawing && (pulls || tap)) tell(Payloads.Pick.DRAW);
+			if (!pulls && (drawing || tap)) tell(Payloads.Pick.LOOSE);
+			drawing = pulls;
+		} else drawing = false;
 		return held | tapped;
+	}
+
+	private static boolean drawing;
+
+	/** Whether they're drawing their bow. */
+	public static boolean drawing() {
+		return drawing;
+	}
+
+	/** Whether the melee key is the bow's: not in front of a machine, which wants blows. */
+	private static boolean bow(Minecraft mc) {
+		var other = mc.player.getOffhandItem();
+		return HeroMovement.fighting() && dev.deadcraft.net.Uses.weapon(other) && !other.is(net.minecraft.world.item.Items.TRIDENT)
+			&& ArenaProps.standing().stream().noneMatch(p -> p.machine() && net.minecraft.world.phys.Vec3.atCenterOf(p.at()).distanceTo(mc.player.position()) < 3.5);
+	}
+
+	private static void tell(int what) {
+		if (ClientPlayNetworking.canSend(Payloads.Pick.TYPE)) ClientPlayNetworking.send(new Payloads.Pick(what, 0));
+	}
+
+	/** The inventory's key takes what lies at one's feet, if there's a weapon or a piece of armour there. Before Minecraft has it. */
+	static void take(Minecraft mc) {
+		if (mc.player == null || mc.level == null || mc.gui.screen() != null || !HeroMovement.fighting() || mc.player.isSpectator()) return;
+		if (mc.level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, mc.player.getBoundingBox().inflate(1.8, 1, 1.8), i -> {
+			var data = i.getItem().get(DataComponents.CUSTOM_DATA);
+			return data != null && data.copyTag().contains("deadcraft_gear");
+		}).isEmpty()) return;
+		while (mc.options.keyInventory.consumeClick()) tell(Payloads.Pick.TAKE);
 	}
 
 	private static int bit(KeyMapping key, int bit) {

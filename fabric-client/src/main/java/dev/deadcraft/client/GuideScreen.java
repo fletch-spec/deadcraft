@@ -2,7 +2,6 @@ package dev.deadcraft.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.deadcraft.client.hero.PropPicture;
-import dev.deadcraft.client.hero.RollArt;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -63,51 +62,61 @@ final class GuideScreen extends Screen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		super.extractRenderState(g, mouseX, mouseY, delta);
-		var options = minecraft.options;
-		String jump = options.keyJump.getTranslatedKeyMessage().getString();
-		String keys = options.keyHotbarSlots[0].getTranslatedKeyMessage().getString() + ", " + options.keyHotbarSlots[1].getTranslatedKeyMessage().getString()
-			+ " or " + options.keyHotbarSlots[2].getTranslatedKeyMessage().getString();
-		String[] titles = {HeroMovement.steered() ? "1. Move" : "1. Fly", "2. Break", "3. Pick"};
-		Component[] texts = {
-			Component.literal(HeroMovement.steered() ? "As in Deadlock. " + DashKey.name() + " dashes, " + options.keyShift.getTranslatedKeyMessage().getString() + " crouches and slides, and " + jump + " again in the air goes higher. Look for gold and blue sparks. Hold " + SmallMap.key() + " for the map. On the islands, falling off means you're out."
-				: "You're thrown into the air. Press " + jump + " as you fall to open your wings. Look for gold and blue sparks. Your first landing is safe."),
-			Component.literal(HeroMovement.steered()
-				? "Golden statue: shoot it, from anywhere. Machine: four melee hits (" + FightKeys.melee() + "), for better items. Land the last in the light and it's enhanced. " + FightKeys.reload() + " reloads, " + FightKeys.parry() + " parries a melee."
-				: "Golden statue: throw a snowball or shoot it, from anywhere. Machine: four full punches, for better items. Land the last in the light and it's enhanced."),
-			Component.literal("Press " + keys + " to keep one item. You can still move. Attacked for 3 seconds? One is picked for you. After a kill, pick from what they had."),
-		};
-		int gap = 10, each = Math.min(150, (width - gap * 4) / 3), left = (width - each * 3 - gap * 2) / 2;
-		int lines = 0;
-		for (var text : texts) lines = Math.max(lines, font.split(text, each - 10).size());
-		int top = 20, bottom = height - 52, words = lines * font.lineHeight, picture = Math.clamp(bottom - top - words - 28, 16, 110);
-		int tall = picture + words + 28;
-		top += Math.max(0, (bottom - top - tall) / 2);
+		String[] titles = {"1. Move and fight", "2. Get stronger", "3. Find things", "4. Win"};
+		String[] texts = texts();
+		int gap = 8, each = Math.min(160, (width - gap * 5) / 4), left = (width - each * 4 - gap * 3) / 2, room = height - 52 - 20 - 28 - 16;
+		// Smaller words on a small screen, down to half: still readable at the large sizes that need it.
+		float size = 1;
+		while (size > 0.5f && tallest(texts, each, size) > room) size -= 0.05f;
+		int words = tallest(texts, each, size), picture = Math.clamp(room + 16 - words, 16, 100), tall = picture + words + 28;
+		int top = 20 + Math.max(0, (height - 52 - 20 - tall) / 2);
 		g.centeredText(font, title, width / 2, top - 14, GOLD);
-		for (int i = 0; i < 3; i++) {
+		for (int i = 0; i < 4; i++) {
 			int x = left + i * (each + gap), middle = x + each / 2;
 			g.fill(x, top, x + each, top + tall, 0xB0101018);
 			g.centeredText(font, titles[i], middle, top + picture + 9, GOLD);
-			g.textWithWordWrap(font, texts[i], x + 5, top + picture + 23, each - 10, WHITE);
+			g.pose().pushMatrix();
+			g.pose().translate(x + 5, top + picture + 23);
+			g.pose().scale(size, size);
+			g.textWithWordWrap(font, Component.literal(texts[i]), 0, 0, (int) ((each - 10) / size), WHITE);
+			g.pose().popMatrix();
 			int y = top + 5 + picture / 2;
 			switch (i) {
-				case 0 -> item(g, new ItemStack(HeroMovement.steered() ? Items.FEATHER : Items.ELYTRA), middle, y, picture * 0.8f);
-				case 1 -> {
+				case 0 -> item(g, new ItemStack(Items.FEATHER), middle, y, picture * 0.7f);
+				case 1 -> item(g, new ItemStack(Items.EXPERIENCE_BOTTLE), middle, y, picture * 0.7f);
+				case 2 -> {
 					prop(g, "prop_statue", Items.GOLD_BLOCK.getDefaultInstance(), middle - each / 5, y, picture);
 					prop(g, "prop_sacrifice", Items.OAK_PLANKS.getDefaultInstance(), middle + each / 5, y, picture);
 				}
-				default -> {
-					var items = new ItemStack[] {new ItemStack(Items.BOW), new ItemStack(Items.IRON_SWORD), new ItemStack(Items.GOLDEN_APPLE)};
-					int ring = Math.min(picture, (each - 6) / 3);
-					for (int k = 0; k < 3; k++) {
-						int at = middle + (k - 1) * ring;
-						if (RollArt.get("ring") != null) g.blit(RenderPipelines.GUI_TEXTURED, RollArt.get("ring"), at - ring / 2, y - ring / 2, 0, 0, ring, ring, ring, ring);
-						item(g, items[k], at, y, ring * 0.4f);
-					}
-				}
+				default -> item(g, new ItemStack(Items.DRAGON_HEAD), middle, y, picture * 0.7f);
 			}
 		}
-		g.centeredText(font, "Last one standing wins. Ready? Press a button on the tree, or say so in chat.", width / 2, height - 48, WHITE);
-		g.centeredText(font, "Press " + KEY.getTranslatedKeyMessage().getString() + " to see this again. " + FeedbackScreen.keys(), width / 2, height - 37, GREY);
+		// Nobody to wait for or play against yet.
+		String alone = minecraft.hasSingleplayerServer() && minecraft.getConnection() != null && minecraft.getConnection().getOnlinePlayers().size() < 2 ? "Alone? Type /dhg bots 5. " : "";
+		g.centeredText(font, alone + "Ready? Press a button on the tree.", width / 2, height - 48, WHITE);
+		g.centeredText(font, HeroScreen.KEY.getTranslatedKeyMessage().getString() + ": heroes, and what to do. " + KEY.getTranslatedKeyMessage().getString() + ": this again. " + FeedbackScreen.keys(), width / 2, height - 37, GREY);
+	}
+
+	private String[] texts() {
+		var o = minecraft.options;
+		String jump = name(o.keyJump), melee = FightKeys.melee();
+		return new String[] {
+			"As in Deadlock. " + DashKey.name() + " dashes, " + name(o.keyShift) + " crouches and slides, " + jump + " again in the air goes higher. "
+				+ name(o.keyAttack) + " shoots, " + FightKeys.reload() + " reloads, " + melee + " is melee, " + FightKeys.parry() + " parries. " + FightKeys.ability(0) + " to " + FightKeys.ability(3) + ": your abilities.",
+			"Souls bring levels, and levels your abilities. Camps, bosses, crates and the urn give them, and whoever you defeat. " + name(o.keyPlayerList) + ": the map, and how everyone is doing.",
+			"Golden statue: break it for things to use. Machine: four times " + melee + ", then pick one of three. Land the last in the light and it's better still. A weapon makes " + melee + " stronger, a bow shoots with it.",
+			"Four bosses, one after another. Until the last has fallen you come back. Then the border closes, a death is final, and the last one standing wins.",
+		};
+	}
+
+	private static String name(KeyMapping key) {
+		return key.getTranslatedKeyMessage().getString();
+	}
+
+	private int tallest(String[] texts, int each, float size) {
+		int lines = 0;
+		for (var text : texts) lines = Math.max(lines, font.split(Component.literal(text), (int) ((each - 10) / size)).size());
+		return Math.round(lines * font.lineHeight * size);
 	}
 
 	private static void prop(GuiGraphicsExtractor g, String name, ItemStack instead, int x, int y, int size) {

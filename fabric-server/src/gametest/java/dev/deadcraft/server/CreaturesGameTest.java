@@ -27,6 +27,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
@@ -426,7 +427,11 @@ final class CreaturesGameTest {
 				var c = arena.at(place.at());
 				int r = kind.equals("boss") ? (int) place.number("half", 16) + 4 : 16;
 				level.getChunk(c);
-				for (var b : BlockPos.betweenClosed(c.offset(-r, -4, -r), c.offset(r, 14, r))) states.put(b.immutable(), level.getBlockState(b));
+				for (var b : BlockPos.betweenClosed(c.offset(-r, -4, -r), c.offset(r, 14, r))) {
+					var is = level.getBlockState(b);
+					// These open and close with the night by themselves.
+					if (!is.is(Blocks.OPEN_EYEBLOSSOM) && !is.is(Blocks.CLOSED_EYEBLOSSOM)) states.put(b.immutable(), is);
+				}
 			}
 		});
 		int camps = new dev.deadcraft.server.match.City().layout().places("camp").size();

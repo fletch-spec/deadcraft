@@ -91,7 +91,7 @@ public final class Islands implements Plan {
 				new Layout.Sign(new Pos(0, LOBBY_Y, LOBBY_Z + 5), 8, List.of("Don't fall!", "Below the", "islands, you're", "out")),
 				new Layout.Sign(new Pos(6, LOBBY_Y, LOBBY_Z + 3), 8, List.of("Jump again in", "the air. Press", "Left Shift", "to dash")),
 				new Layout.Sign(new Pos(TREE_X + 1, LOBBY_Y, LOBBY_Z + TREE_Z + 1), 12, List.of("Ready?", "Press a button", "on this tree", ""))),
-			List.of(), FALL_BELOW, true, List.of());
+			FALL_BELOW, List.of());
 		return new Layout(NAME, starts, chests, new Spot(0, LOBBY_Y, LOBBY_Z - 3, 0), new Spot(0, 20, -30, 0), 0, 0, HALF * 2, 24, 10_000,
 			new Pos(-HALF, BOTTOM, LOBBY_Z - LOBBY_RADIUS * 2), new Pos(HALF, TOP, HALF), extras);
 	}

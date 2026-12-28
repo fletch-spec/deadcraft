@@ -21,14 +21,14 @@ import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.level.storage.LevelResource;
 
 /**
- * Night with fog, on any map: everyone in the match sees equally far. Wide in the lobby and while they fly in, then it closes. Whoever is
+ * Night with fog, on any map: everyone in the match sees equally far. Wide in the lobby; from "Go!" it closes. Whoever is
  * further away isn't sent to a player's client, so taking the fog away shows nobody. Those who watch have no fog.
  */
 public final class Night {
 	/** Blocks. */
 	static final int VIEW = 58, WIDE = 112;
-	/** From "Go!": how long it stays wide, and how long it takes to close. */
-	static final int WIDE_TICKS = 20 * Match.SECOND, CLOSING = 10 * Match.SECOND;
+	/** From "Go!", how long it takes to close. */
+	static final int CLOSING = 10 * Match.SECOND;
 	/** Players come into view just inside the thickest of it, never out of nothing. */
 	private static final int MARGIN = 4, EVERY_TICKS = 4;
 	private static final long MIDNIGHT = 18_000;
@@ -99,17 +99,16 @@ public final class Night {
 	}
 
 	/** {@code since}: ticks since "Go!", or -1 with no match running. */
-	static void tick(MinecraftServer server, int since, boolean onFoot) {
-		int wide = onFoot ? 0 : WIDE_TICKS;
-		boolean closing = since >= wide;
-		view = !closing ? WIDE : Math.max(VIEW, WIDE - (WIDE - VIEW) * (double) (since - wide) / CLOSING);
+	static void tick(MinecraftServer server, int since) {
+		boolean closing = since >= 0;
+		view = !closing ? WIDE : Math.max(VIEW, WIDE - (WIDE - VIEW) * (double) since / CLOSING);
 		for (var player : server.getPlayerList().getPlayers()) {
 			if (!ServerPlayNetworking.canSend(player, Payloads.Fog.TYPE)) {
 				if (on && since == 0) player.sendSystemMessage(Component.literal("It's a night match, but your Deadcraft is too old to show the fog. Players far away are hidden all the same.").withStyle(ChatFormatting.YELLOW));
 				continue;
 			}
 			// Someone who comes later gets what's left of the closing.
-			int left = Math.clamp(wide + CLOSING - since, 0, CLOSING);
+			int left = Math.clamp(CLOSING - since, 0, CLOSING);
 			var now = !on || player.isSpectator() ? new Payloads.Fog(0, 0) : new Payloads.Fog(closing ? VIEW : WIDE, closing ? left : 0);
 			var before = told.get(player.getUUID());
 			if (before != null && before.blocks() == now.blocks()) continue;

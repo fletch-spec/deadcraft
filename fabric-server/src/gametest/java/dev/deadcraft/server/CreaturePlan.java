@@ -80,6 +80,6 @@ final class CreaturePlan implements Plan {
 	@Override
 	public Layout layout() {
 		return new Layout("Creatures", List.of(new Spot(0, 0, 0, 0), new Spot(4, 0, 0, 0), new Spot(-4, 0, 0, 0), new Spot(8, 0, 0, 0), new Spot(-8, 0, 0, 0), new Spot(12, 0, 0, 0)), List.of(), new Spot(0, 0, 6, 0), new Spot(0, 8, 0, 0),
-			0, 0, HALF * 2, 24, HALF * 2, new Pos(-HALF, BOTTOM, -HALF), new Pos(HALF, TOP, HALF), new Layout.Extras(List.of(), List.of(), List.of(), null, false, List.copyOf(places)));
+			0, 0, HALF * 2, 24, HALF * 2, new Pos(-HALF, BOTTOM, -HALF), new Pos(HALF, TOP, HALF), new Layout.Extras(List.of(), List.of(), null, List.copyOf(places)));
 	}
 }

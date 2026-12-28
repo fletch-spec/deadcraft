@@ -26,6 +26,9 @@ final class BotGoals {
 	private static final double PLENTY = 0.2;
 	/** Another goal has to be this much better to change one's mind. */
 	private static final double KEEP = 1.5;
+	/** And this much better within that many ticks of having made it up, or they'd turn this way and that. */
+	private static final double KEEP_NEW = 3;
+	private static final int NEW = 6 * Match.SECOND;
 	/** Ticks a goal isn't thought of again once it has taken too long. */
 	private static final int LATER = 60 * Match.SECOND;
 	/** From how far off a statue is shot at, blocks. */
@@ -45,7 +48,7 @@ final class BotGoals {
 	/** A follower that's this near is dealt with, blocks; and what being rid of it is worth, in souls, besides those it gives. */
 	private static final double BOTHERS = 20, RID = 60;
 	/** What an animal's worth in souls, a frog and one of the others; and how far they go for one, seconds. */
-	private static final double FROG = 80, ANIMAL = 130, NOT_FAR = 12;
+	private static final double FROG = 170, ANIMAL = 280, NOT_FAR = 20;
 
 	enum Kind {
 		HUNT, FLEE, INSIDE, STATUE, MACHINE, CAMP, BOSS, URN, BRING, PICKUP, FOLLOWER, THING, ANIMAL;
@@ -184,7 +187,9 @@ final class BotGoals {
 			add(all, b, runner, tick, Kind.HUNT, 0, id, other.position(), worth, carries ? 5 : 14, 12);
 		}
 		Goal best = null;
-		for (var g : all) if (best == null || g.worth * (g.same(now) ? KEEP : 1) > best.worth * (best.same(now) ? KEEP : 1)) best = g;
+		double keep = tick - b.decided < NEW ? KEEP_NEW : KEEP;
+		for (var g : all) if (best == null || g.worth * (g.same(now) ? keep : 1) > best.worth * (best.same(now) ? keep : 1)) best = g;
+		if (best != null && !best.same(b.goal)) b.decided = tick;
 		if (best != null && best.same(now)) best = new Goal(best.kind, best.which, best.whom, best.at, best.worth, now.until);
 		if (best == null) b.barred.clear();
 		b.goal = best != null ? best : elsewhere(b, runner, tick);

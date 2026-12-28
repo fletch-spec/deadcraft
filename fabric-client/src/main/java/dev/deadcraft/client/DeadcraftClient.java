@@ -36,12 +36,14 @@ public final class DeadcraftClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(ArenaProps::tick);
 		ClientTickEvents.START_CLIENT_TICK.register(RollHud::keys);
 		ClientTickEvents.START_CLIENT_TICK.register(FightKeys::hotbar);
+		ClientTickEvents.START_CLIENT_TICK.register(FightKeys::take);
 		ClientTickEvents.END_CLIENT_TICK.register(HeroMovement::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(Others::tick);
 		LevelRenderEvents.COLLECT_SUBMITS.register(ArenaProps::render);
 		LevelRenderEvents.COLLECT_SUBMITS.register(dev.deadcraft.client.hero.BorderWall::render);
 		LevelRenderEvents.COLLECT_SUBMITS.register(MarkHud::beams);
 		Payloads.register();
+		PlayButton.register();
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Heroes.TYPE, (heroes, context) -> PlayerHeroes.set(heroes.heroes()));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Props.TYPE, (props, context) -> {
 			if (!ArenaProps.any() && props.props().stream().anyMatch(p -> p.id() < Payloads.PRACTICE)) HeroScreen.matchStarting(context.client());

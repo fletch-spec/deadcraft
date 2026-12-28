@@ -4,17 +4,15 @@
 //   2. makes the hero files from this computer's own Deadlock (they're Valve's, so they can't come with it).
 // Running it again updates the mod and makes only the hero files that are missing.
 //
-//   Deadcraft-Setup <map.zip>      also sets this computer up to host, with a world made from a downloaded map
-//                                  (dropping the .zip on the .exe does this)
+//   --server <dir>     instead of the above: a dedicated server in this folder, with a world for matches
 //   --minecraft <dir>  --deadlock <dir>   if they aren't where Setup looks
 //   --heroes           make every hero file again (after a Deadlock update changed how someone looks)
-//   --world <dir>      with a map: only make the world, in this folder
 //   --yes              don't wait for a key at the end
 
 using Deadcraft.HeroExport;
 using Deadcraft.Setup;
 
-string? map = null, minecraft = null, deadlock = null, world = null;
+string? minecraft = null, deadlock = null, server = null;
 bool again = false, wait = true;
 try
 {
@@ -25,40 +23,34 @@ try
 		{
 			case "--minecraft": minecraft = Next(); break;
 			case "--deadlock": deadlock = Next(); break;
-			case "--world": world = Next(); break;
+			case "--server": server = Next(); break;
 			case "--heroes": again = true; break;
 			case "--yes": wait = false; break;
 			default:
-				if (!args[i].EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) throw new SetupException($"What is {args[i]}? To host, drop a map's .zip on Setup.");
-				map = args[i];
-				break;
+				throw new SetupException(args[i].EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? "Deadcraft has maps of its own now and needs no download: just run Setup, then press Play Deadcraft in Minecraft."
+					: $"What is {args[i]}? Setup knows --server, --minecraft, --deadlock, --heroes and --yes.");
 		}
 	}
-	if (world != null)
+	Console.WriteLine($"Deadcraft {Launcher.Version} setup\n");
+	if (server != null)
 	{
-		MatchWorld.Make(map ?? throw new SetupException("--world needs a map's .zip too."), world);
-		Console.WriteLine($"Made {world}.");
+		await Launcher.Server(Path.GetFullPath(server));
+		Console.WriteLine($"""
+
+			Next:
+			  1. Double-click Start.cmd there. The first time it stops and asks you to read Minecraft's EULA; if you agree, say so in eula.txt and start it again.
+			  2. In its window, type  op <your Minecraft name>  so you can start matches and add bots.
+			  3. Friends outside your home need port 25565 (TCP) forwarded to this computer, and your address. Everyone needs Deadcraft {Launcher.Version}.
+			""");
 		return 0;
 	}
-
-	Console.WriteLine($"Deadcraft {Launcher.Version} setup\n");
 	string game = Path.Combine(Exporter.Home, "minecraft");
-	await Launcher.Install(minecraft, game, host: map != null);
-	if (map != null)
-	{
-		string save = Path.Combine(game, "saves", "Deadcraft Hunger Games");
-		if (Directory.Exists(save)) Console.WriteLine("The match world is already there: kept.");
-		else
-		{
-			MatchWorld.Make(map, save);
-			Console.WriteLine("Match world made.");
-		}
-	}
+	await Launcher.Install(minecraft, game);
 	bool heroes = Heroes.Make(deadlock, again);
 	Console.WriteLine();
-	Console.WriteLine(heroes ? "Done. Open the Minecraft launcher, pick \"Deadcraft\" next to the Play button, and play."
+	Console.WriteLine(heroes ? "Done. Open the Minecraft launcher, pick \"Deadcraft\" next to the Play button, start it, and press \"Play Deadcraft\"."
 		: "Minecraft is ready, but some of Deadlock's files are missing (see above): you can play, but may not see machines, statues or heroes.");
-	if (map != null) Console.WriteLine("To host: open the world \"Deadcraft Hunger Games\", then type  /dhg host <your friends' Minecraft names>");
+	Console.WriteLine("With friends: in that world, type  /dhg host <their Minecraft names>  and send them the address it gives you.");
 	return heroes ? 0 : 1;
 }
 catch (Exception e)

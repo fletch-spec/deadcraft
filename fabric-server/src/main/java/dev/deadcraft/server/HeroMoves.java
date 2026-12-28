@@ -497,11 +497,6 @@ public final class HeroMoves {
 		});
 	}
 
-	/** Thrown straight up, this many blocks. */
-	static boolean launch(ServerPlayer player, double blocks) {
-		return change(player, h -> h.push(0, Math.sqrt(2 * h.feel.get("gravity") * blocks * B), 0));
-	}
-
 	// ---- the course --------------------------------------------------------------------------
 
 	/** In creative. */

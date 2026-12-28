@@ -5,8 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.deadcraft.server.match.Machine.Result;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
@@ -46,14 +44,5 @@ class MachineTest {
 		assertEquals(Result.TOO_SOON, m.hit(9, 0, new Random()));
 		assertEquals(1, m.hits());
 		assertFalse(m.sweeping());
-	}
-
-	@Test
-	void theRealMapHasRoomForEveryone() throws Exception {
-		var chests = Layout.read(Files.readString(Path.of("../tools/maps/golden_gorge.json"))).chests();
-		var groups = Clusters.of(chests, 7);
-		assertEquals(chests.size(), groups.stream().mapToInt(java.util.List::size).sum());
-		System.out.println(chests.size() + " chests, " + groups.size() + " places");
-		assertTrue(groups.size() >= 20 && groups.size() < chests.size());
 	}
 }

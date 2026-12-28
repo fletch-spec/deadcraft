@@ -42,11 +42,6 @@ import net.minecraft.world.level.GameType;
  */
 public final class MatchRunner {
 	private static final double PEDESTAL_LEASH = 0.6;
-	/** Blocks a tick: some 40 blocks up, enough to glide from. */
-	private static final double LAUNCH = 3.2, LAUNCH_HEIGHT = 44;
-	/** Things up to this far overhead are started from above. */
-	private static final int CLEARABLE = 30;
-	private static final int LANDING = 40 * Match.SECOND, STOOD = 10;
 	/** What a fall costs of one's souls, and what whoever did it gets besides those. */
 	static final double FALL_COSTS = 0.15;
 	static final int KILL_SOULS = 250;
@@ -68,10 +63,6 @@ public final class MatchRunner {
 	private final Map<UUID, Hero> heroes = new HashMap<>();
 	private final Set<UUID> ready = new LinkedHashSet<>();
 	private final Map<UUID, TestArena.Spot> pedestals = new HashMap<>();
-	/** Who still can't be hurt by landing, until time is up or they've stood a moment, and for how many ticks they have. */
-	private final Map<UUID, Integer> landing = new HashMap<>();
-	/** Who was given wings, and so is thrown into the air at the start. */
-	private final Set<UUID> flying = new HashSet<>();
 	/** Who is just back, until then. */
 	private final Map<UUID, Integer> safe = new HashMap<>();
 	/** Where the border closes in this match; {@code name}: null for the middle of the map. */
@@ -242,10 +233,10 @@ public final class MatchRunner {
 		if (!heroesOn) player.sendSystemMessage(Component.literal("Shoot golden statues for items, from as far as you like. Hit Sinner's Sacrifice machines four times in melee (").append(HeroNews.listening(player) ? Component.keybind("key.deadcraft.melee") : Component.literal("full punches")).append(") for better ones. Land the last one in the bright window for an enhanced item. Try both here first. F6 sends feedback, F7 adds a picture.").withStyle(ChatFormatting.GRAY));
 		var extras = arena.layout().extras();
 		if (HeroNews.listening(player)) player.sendSystemMessage(Component.literal("You move as in Deadlock: ").append(Component.keybind("key.deadcraft.dash")).append(" dashes, ").append(Component.keybind("key.sneak"))
-			.append(" crouches and slides, and jumping again in the air goes higher" + (heroesOn || extras.onFoot() ? "." : ", or opens your wings if you wear them.") + (extras.fallBelow() != null ? " Falling off means you're out." : "")).withStyle(ChatFormatting.GRAY));
+			.append(" crouches and slides, and jumping again in the air goes higher." + (extras.fallBelow() != null ? " Falling off means you're out." : "")).withStyle(ChatFormatting.GRAY));
 		else player.sendSystemMessage(Component.literal("Without this server's Deadcraft you move as in Minecraft, and the others don't: get Setup from the host.").withStyle(ChatFormatting.YELLOW));
 		player.sendSystemMessage(Component.literal("When you're set: ").append(button("I'm ready", "/dhg ready", "The match starts when everyone is ready", ChatFormatting.GREEN))
-			.append(arena.layout().extras().onFoot() ? " or press a button on the tree." : ""));
+			.append(arena.isTestArena() ? "" : " or press a button on the tree."));
 	}
 
 	private void heroes(ServerPlayer player) {
@@ -301,8 +292,6 @@ public final class MatchRunner {
 		arena.settle();
 		arena.matchBorder();
 		arena.clearDrops();
-		landing.clear();
-		flying.clear();
 		safe.clear();
 		last = last();
 		if (heroesOn) arena.fillChests(random);
@@ -319,49 +308,10 @@ public final class MatchRunner {
 			refresh(player);
 			arena.send(player, spot);
 			player.sendSystemMessage(Component.literal("You are " + hero.displayName + ".").withStyle(ChatFormatting.AQUA));
-			if (flies(spot)) {
-				flying.add(player.getUUID());
-				player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, wings());
-				player.sendSystemMessage(Component.literal("You'll be thrown into the air: press jump up there to open your wings.").withStyle(ChatFormatting.AQUA));
-			}
 		}
 		for (ServerPlayer player : players.subList(playing.size(), players.size())) watch(player);
 		DhgServer.LOG.info("Deadcraft: match starting with {}", names.values());
 		return null;
-	}
-
-	/** Whether players start by flying: not in the small test arena, nor from deep under something. */
-	private boolean flies(TestArena.Spot spot) {
-		return !heroesOn && !arena.isTestArena() && !arena.layout().extras().onFoot() && overhead(spot) <= CLEARABLE;
-	}
-
-	/** How far up the top of whatever is above a start spot is; 0 under open sky. */
-	private int overhead(TestArena.Spot spot) {
-		var at = arena.origin().offset(spot.x(), spot.y() + 1, spot.z());
-		// Loaded first: right after a start it often isn't, and then nothing can be told.
-		arena.level().getChunk(at);
-		return Math.max(0, arena.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, at.getX(), at.getZ()) - at.getY());
-	}
-
-	private void launch() {
-		pedestals.forEach((id, spot) -> {
-			var player = server.getPlayerList().getPlayer(id);
-			if (player == null || !match.isAlive(id) || !flying.contains(id)) return;
-			landing.put(id, 0);
-			// Under a crane, say: from just above it, with less of a push, so everyone comes about as high.
-			int lift = overhead(spot);
-			if (lift > 0) player.connection.teleport(player.getX(), player.getY() + lift + 1, player.getZ(), player.getYRot(), player.getXRot());
-			HeroMoves.hold(player, false);
-			if (HeroMoves.launch(player, LAUNCH_HEIGHT - lift)) return;
-			player.setDeltaMovement(0, LAUNCH * Math.sqrt(1 - lift / LAUNCH_HEIGHT), 0);
-			player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(player));
-		});
-	}
-
-	private static net.minecraft.world.item.ItemStack wings() {
-		var stack = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ELYTRA);
-		stack.set(net.minecraft.core.component.DataComponents.UNBREAKABLE, net.minecraft.util.Unit.INSTANCE);
-		return stack;
 	}
 
 	/** The square of the boss that comes last, or the middle of a map that has none. */
@@ -434,7 +384,6 @@ public final class MatchRunner {
 		if (!match.isAlive(player.getUUID()) || match.phase() != Phase.RUNNING) return false;
 		if (safe.containsKey(player.getUUID())) return false;
 		if (source.getEntity() instanceof ServerPlayer by && !fighting(by, player)) return false;
-		if (landing.containsKey(player.getUUID()) && (source.is(DamageTypeTags.IS_FALL) || source.is(net.minecraft.world.damagesource.DamageTypes.FLY_INTO_WALL))) return false;
 		if (source.getEntity() instanceof ServerPlayer other && other != player) rolls.attacked(player);
 		return true;
 	}
@@ -571,16 +520,9 @@ public final class MatchRunner {
 		}
 		var online = server.getPlayerList().getPlayers();
 		int now = server.getTickCount();
-		props.tick(online, now, match.phase() == Phase.LOBBY);
+		props.tick(online, now);
 		rolls.tick(online, now);
 		life.tick(sinceGo());
-		landing.entrySet().removeIf(e -> {
-			var player = server.getPlayerList().getPlayer(e.getKey());
-			if (player == null || now - started > LANDING) return true;
-			// The first moments are still on the pedestal, and the fall is only counted the tick after touching down.
-			e.setValue(now - started > Match.SECOND && player.onGround() ? e.getValue() + 1 : 0);
-			return e.getValue() > STOOD;
-		});
 		if (now % 5 == 0) showBar();
 		if (now % Match.SECOND == 0) tellTable(online);
 		if (now % 10 == 0 && match.phase() == Phase.RUNNING) {
@@ -605,7 +547,6 @@ public final class MatchRunner {
 				title(Component.literal("Go!").withStyle(ChatFormatting.GREEN));
 				sound(SoundEvents.NOTE_BLOCK_PLING.value(), 2);
 				started = server.getTickCount();
-				launch();
 				life.start();
 				MatchLog.add("start", "players", names.size(), "map", arena.layout().name());
 				if (match.rules().staged()) say(Component.literal("Bosses come one after another. Until the last of them has fallen, whoever falls comes back, later each time and with fewer souls. Then a death is final, and the border closes.").withStyle(ChatFormatting.GRAY));

@@ -11,7 +11,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Casts each of a hero's abilities in a real client, on a floor of its own in the sky, at two bots that stand still, and takes pictures of each
- * ({@code tools/play-together.ps1 -Alone -OwnMap -Jvm '-Ddeadcraft.play=abilities','-Ddeadcraft.playHero=haze'}). -Ddeadcraft.playSlots=02 for only some of
+ * ({@code tools/play-together.ps1 -Alone -Jvm '-Ddeadcraft.play=abilities','-Ddeadcraft.playHero=haze'}). -Ddeadcraft.playSlots=02 for only some of
  * them, by slot; -Ddeadcraft.playFar how far off the bots stand, blocks; -Ddeadcraft.playFire to press the attack button too, so many ticks after the ability's,
  * looking down by -Ddeadcraft.playDown; -Ddeadcraft.playWhen the ticks the pictures are taken at.
  */
@@ -45,6 +45,8 @@ public final class PlayAbilities implements ClientModInitializer {
 		}
 		t++;
 		if (mc.gui.screen() instanceof HeroScreen heroes) heroes.onClose();
+		// Its border is round where the floor goes.
+		if (t == 10) say(mc, "dhg arena build 0 150 0 force");
 		if (t == 20) say(mc, "dhg night off");
 		if (t == 30) say(mc, "dhg hero " + NAMES.get(HERO));
 		if (t == 40) say(mc, "dhg bots 2");

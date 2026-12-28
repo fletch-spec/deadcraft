@@ -253,10 +253,11 @@ final class FightGameTest {
 			} catch (java.io.IOException e) {
 				throw new java.io.UncheckedIOException(e);
 			}
+			// On the islands one can also fall by oneself, long after the last blow: nobody's kill.
 			for (var e : status.getAsJsonArray("players")) {
 				var one = e.getAsJsonObject();
 				boolean won = one.get("name").getAsString().equals(winner);
-				check(one.get("alive").getAsBoolean() == won && one.get("kills").getAsInt() == (won ? 1 : 0) && one.has("hero"), "the control panel's file: " + status);
+				check(one.get("alive").getAsBoolean() == won && (one.get("kills").getAsInt() == (won ? 1 : 0) || map.contains("islands") && one.get("kills").getAsInt() == 0) && one.has("hero"), "the control panel's file: " + status);
 			}
 		}).thenWaitUntil(() -> check(runner.match().phase() == Phase.LOBBY, "back")).thenExecute(() -> Bots.set(server, 0)).thenIdle(2);
 	}

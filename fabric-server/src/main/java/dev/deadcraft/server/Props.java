@@ -114,7 +114,6 @@ final class Props {
 	private final ArenaWorld arena;
 	private final Random random;
 	private final List<Prop> props = new ArrayList<>();
-	private final OpenGround openGround;
 	/** What stood where our things are, while a match is on; and all the time, for those in the lobby. */
 	private final Map<BlockPos, BlockState> chests = new LinkedHashMap<>(), practiceBlocks = new LinkedHashMap<>();
 	private boolean changed;
@@ -122,7 +121,6 @@ final class Props {
 	Props(ArenaWorld arena, Random random) {
 		this.arena = arena;
 		this.random = random;
-		openGround = new OpenGround(arena, random);
 	}
 
 	/** Puts out the ones in the lobby, to try. */
@@ -167,22 +165,9 @@ final class Props {
 			props.add(new Prop(++n, at, front(at).toYRot(), machine));
 			level.setBlock(at, Blocks.BARRIER.defaultBlockState(), BLOCK_FLAGS);
 		}
-		int inside = n;
-		Collections.shuffle(openGround.found(), random);
-		for (var at : openGround.found()) {
-			if (n - inside >= IN_THE_OPEN || n >= most) break;
-			if (!level.getBlockState(at).isAir() || props.stream().anyMatch(p -> p.at.distSqr(at) < APART * APART)) continue;
-			var side = front(at);
-			if (side == null) continue;
-			boolean machine = open(at.above(2)) && machines * MACHINE_EVERY <= n;
-			if (machine) machines++;
-			chests.put(at, level.getBlockState(at));
-			props.add(new Prop(++n, at, side.toYRot(), machine));
-			level.setBlock(at, Blocks.BARRIER.defaultBlockState(), BLOCK_FLAGS);
-		}
 		remember();
 		changed = true;
-		DhgServer.LOG.info("Deadcraft: {} machines, {} statues, {} of them in the open", machines, n - machines, n - inside);
+		DhgServer.LOG.info("Deadcraft: {} machines, {} statues", machines, n - machines);
 	}
 
 	static int most(int players) {
@@ -299,10 +284,8 @@ final class Props {
 		prop.box = null;
 	}
 
-	/** {@code idle}: no match is on. */
-	void tick(List<ServerPlayer> players, int now, boolean idle) {
+	void tick(List<ServerPlayer> players, int now) {
 		var level = arena.level();
-		if (idle) openGround.tick(now);
 		for (Prop prop : props) if (prop.practice() && prop.broken && now - prop.brokenAt >= PRACTICE_BACK) mend(prop);
 		if (now % 10 == 0) {
 			for (Prop prop : props) {

@@ -215,7 +215,7 @@ final class StagesGameTest {
 		}).thenIdle(3).thenExecute(() -> {
 			check(Combat.most(p[0]) == had + Spoils.HEALTH, "more health: " + Combat.most(p[0]) + " after " + had);
 			check(Lasting.sum(p[1], dev.deadcraft.fight.Boost.SPIRIT) == Spoils.SPIRIT, "more spirit");
-			check(life().stages().boss() == null && life().stages().says().startsWith("the Warden in "), life().stages().says());
+			check(life().stages().boss() == null && life().stages().says().startsWith("The Warden in "), life().stages().says());
 			fall(p[0], p[1]);
 		}).thenIdle(3);
 		until(play, 60, "back again", () -> runner.match().isAlive(p[0].getUUID()));

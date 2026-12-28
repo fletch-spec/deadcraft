@@ -23,10 +23,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
-import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.Vec3;
 
@@ -420,15 +417,6 @@ public final class HeroMovement {
 		dashed |= dash && !dashHeld;
 		jumpHeld = jump;
 		dashHeld = dash;
-		if (jumps && !hero.grounded && !hero.held && p.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
-			// With wings on, jumping in the air opens them, and Minecraft flies.
-			flush(mc);
-			if (p.tryToStartFallFlying()) {
-				p.connection.send(new ServerboundPlayerCommandPacket(p, ServerboundPlayerCommandPacket.Action.START_FALL_FLYING));
-				stop(mc);
-				return 0;
-			}
-		}
 		jumped |= jumps;
 		return (o.keyUp.isDown() ? HeroMove.AHEAD : 0) | (o.keyDown.isDown() ? HeroMove.BACK : 0) | (o.keyLeft.isDown() ? HeroMove.LEFT : 0) | (o.keyRight.isDown() ? HeroMove.RIGHT : 0)
 			| (jump ? HeroMove.JUMP : 0) | (o.keyShift.isDown() ? HeroMove.CROUCH : 0) | (jumped ? HeroMove.JUMP_PRESSED : 0) | (dashed ? HeroMove.DASH_PRESSED : 0);

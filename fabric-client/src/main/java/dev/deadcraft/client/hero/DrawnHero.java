@@ -32,7 +32,9 @@ final class DrawnHero implements AutoCloseable {
 
 	final HeroAssets assets;
 	final HeroAnimator animator;
-	private final int pelvis, head, leftHand;
+	private final int pelvis, head, leftHand, rightHand, back;
+	/** Whether a bow is being drawn now; known only of one's own hero. */
+	boolean draws;
 	private HeroGpu.Instance instance;
 	/** Made only if needed. Not shared: what it posed is drawn later in the frame. */
 	private HeroCpu cpu;
@@ -53,6 +55,8 @@ final class DrawnHero implements AutoCloseable {
 		pelvis = assets.model.node("pelvis");
 		head = assets.model.node("head");
 		leftHand = assets.model.node("hand_L");
+		rightHand = assets.model.node("hand_R");
+		back = assets.model.node("spine_2");
 		if (assets.mesh != null && HeroGpu.working()) {
 			try {
 				instance = new HeroGpu.Instance(assets.mesh);
@@ -182,18 +186,39 @@ final class DrawnHero implements AutoCloseable {
 		frames++;
 	}
 
-	/** The second weapon, in the left hand and pointing ahead, whatever the hand does. */
+	/** How far behind the spine a weapon hangs, metres, by hero: Abrams is broader. */
+	private static final java.util.Map<String, Float> BACK = java.util.Map.of("atlas", 0.34f, "gigawatt", 0.27f, "inferno", 0.24f);
+	/** A bow stays in the hand this long after a shot, ns. */
+	private static final long SHOWN = 700_000_000L;
+	private long shotAt;
+
+	/** The second weapon: across the back, clear of the gun; in the hand that strikes during a melee; and a bow in the left one while it's used. */
 	private void offHand(LivingEntityRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
-		if (leftHand < 0 || !(state instanceof ArmedEntityRenderState armed) || armed.leftHandItemState.isEmpty()) return;
+		if (leftHand < 0 || back < 0 || !(state instanceof ArmedEntityRenderState armed) || armed.leftHandItemState.isEmpty()) return;
+		if (draws || armed.currentSwing != null && armed.currentSwing.hand() == net.minecraft.world.InteractionHand.OFF_HAND) shotAt = lastNanos;
+		String strikes = animator.melee();
+		boolean bow = lastNanos - shotAt < SHOWN && shotAt != 0;
 		float[] w = animator.lastWorld();
-		int b = leftHand * 12;
-		poseStack.pushPose();
-		poseStack.translate(w[b + 3], w[b + 7], w[b + 11]);
 		float scale = 1 / HeroRenderer.modelScale();
-		poseStack.scale(scale, scale, scale);
-		// As Minecraft holds it, with the arm hanging down.
-		poseStack.rotateDegrees(Axis.XP, 90);
-		poseStack.translate(0, 0.125f, 0);
+		poseStack.pushPose();
+		if (strikes != null || bow) {
+			// Every hero strikes with the left hand but for the second of two quick blows, by their clips.
+			int b = (strikes != null && strikes.endsWith("quick_2") && rightHand >= 0 ? rightHand : leftHand) * 12;
+			poseStack.translate(w[b + 3], w[b + 7], w[b + 11]);
+			poseStack.scale(scale, scale, scale);
+			// As Minecraft holds it, with the arm hanging down.
+			poseStack.rotateDegrees(Axis.XP, 90);
+			poseStack.translate(0, 0.125f, 0);
+		} else {
+			// The spine's own directions: up along it, forward, and to the left.
+			int b = back * 12;
+			poseStack.mulPose(new Matrix4f(w[b + 2], w[b + 6], w[b + 10], 0, w[b], w[b + 4], w[b + 8], 0, w[b + 1], w[b + 5], w[b + 9], 0, w[b + 3], w[b + 7], w[b + 11], 1));
+			poseStack.translate(0, 0, -BACK.getOrDefault(assets.name, 0.2f));
+			poseStack.scale(scale, scale, scale);
+			poseStack.rotateDegrees(Axis.ZP, 135);
+			poseStack.rotateDegrees(Axis.YP, 90);
+			poseStack.translate(0, -0.1f, 0.35f);
+		}
 		armed.leftHandItemState.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
 		poseStack.popPose();
 	}

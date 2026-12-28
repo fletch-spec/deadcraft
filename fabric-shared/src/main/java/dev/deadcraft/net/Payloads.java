@@ -24,6 +24,8 @@ public final class Payloads {
 	private static final int MAX_PLAYERS = 200, MAX_NAME = 32, MAX_PROPS = 1000, MAX_TEXT = 200;
 	/** Machines and statues with ids from here on are in the lobby, to try. */
 	public static final int PRACTICE = 1000;
+	/** A world whose folder has a file of this name was made for matches. */
+	public static final String MATCH_WORLD = "deadcraft-match-world";
 	private static boolean registered;
 
 	private Payloads() {}
@@ -568,8 +570,10 @@ public final class Payloads {
 		}
 	}
 
-	/** Client to server: this one. */
+	/** Client to server: this one; or, in place of a roll's id, what a key does with a weapon. */
 	public record Pick(int id, int index) implements CustomPacketPayload {
+		/** What lies at one's feet, in place of one's own; begin to draw the bow; let go of it. */
+		public static final int TAKE = -1, DRAW = -2, LOOSE = -3;
 		public static final Type<Pick> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "pick"));
 		static final StreamCodec<RegistryFriendlyByteBuf, Pick> CODEC = CustomPacketPayload.codec((m, buf) -> buf.writeVarInt(m.id).writeVarInt(m.index), buf -> new Pick(buf.readVarInt(), buf.readVarInt()));
 

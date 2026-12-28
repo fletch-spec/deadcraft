@@ -123,11 +123,12 @@ public final class PlayerHeroes {
 		float yaw = state.bodyRot + state.yRot;
 		boolean crouched = state.isCrouching || player.getPose() == Pose.SWIMMING;
 		var in = d.motion.step((player.getX() - player.xo) * 20, (player.getY() - player.yo) * 20, (player.getZ() - player.zo) * 20,
-			player.onGround() || player.isPassenger(), crouched, yaw, state.xRot, player.isSwinging() ? player.getSwingAnimation(1) : 0, dt);
+			player.onGround() || player.isPassenger(), crouched, yaw, state.xRot, player.isSwinging() && player.getCurrentSwing().hand() == net.minecraft.world.InteractionHand.MAIN_HAND ? player.getSwingAnimation(1) : 0, dt);
 		// The server says how heroes move; for the others it's read from how Minecraft moves them.
 		var moves = dev.deadcraft.client.Others.input(player);
 		if (moves != null) in = moves;
 		d.hero.setInput(in);
+		d.hero.draws = player == net.minecraft.client.Minecraft.getInstance().player && dev.deadcraft.client.FightKeys.drawing();
 		if (moves != null) {
 			var going = in;
 			dev.deadcraft.client.Others.started(player, (ability, way, ledge) -> d.hero.animator.ability(ability, way == null ? going : way, ledge), d.hero.animator::shot);

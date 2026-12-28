@@ -31,7 +31,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Deadcraft Hunger Games on a Minecraft server. Does nothing until {@code /dhg arena build} is run in a world, or
- * the world has a map's file ({@link dev.deadcraft.server.match.Layout#FILE}): from then on that world is for matches (everyone who joins goes to the lobby, and starting a match empties
+ * the world was made for matches ({@link ArenaWorld#isMatchWorld}): from then on that world is for matches (everyone who joins goes to the lobby, and starting a match empties
  * their inventory).
  */
 public final class DhgServer implements ModInitializer {
@@ -96,7 +96,7 @@ public final class DhgServer implements ModInitializer {
 			CityBuilding.tick();
 			if (runner != null) {
 				runner.tick();
-				Night.tick(server, runner.sinceGo(), runner.arena().layout().extras().onFoot());
+				Night.tick(server, runner.sinceGo());
 			}
 			HeroNews.tick(server);
 			Bots.tick(server);

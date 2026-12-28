@@ -8,10 +8,10 @@ import dev.deadcraft.server.match.Gear.Place;
 import dev.deadcraft.server.match.Gear.Sort;
 import dev.deadcraft.server.match.Loot;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Random;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
@@ -51,13 +51,16 @@ public final class Gears {
 	/** How wide what's shot is, units; and how long it flies, seconds. */
 	private static final double WIDE = 9, FLIES = 1.6;
 
-	/** Those who have just swapped something and still crouch: letting go comes before the next. */
-	private static final Set<UUID> swapped = new HashSet<>();
+	/** Who draws a bow, and since which tick. */
+	private static final Map<UUID, Integer> draws = new HashMap<>();
+	/** Drawn for this long an arrow does twice the damage, ticks; and how near something has to lie to be taken with the key, blocks. */
+	private static final int DRAWN = 20;
+	private static final double REACH = 1.8;
 
 	private Gears() {}
 
 	static void clear() {
-		swapped.clear();
+		draws.clear();
 	}
 
 	// ---- as items ----------------------------------------------------------------------------
@@ -170,7 +173,7 @@ public final class Gears {
 		return item;
 	}
 
-	/** Someone walks over one. What makes theirs better is taken as they go; in place of something else only if they crouch there. Whether it's ours at all. */
+	/** Someone walks over one. What makes theirs better is taken as they go; in place of something else only with the key for it ({@link #take}). Whether it's ours at all. */
 	public static boolean touched(ServerPlayer player, ItemEntity item) {
 		var g = of(item.getItem());
 		if (g == null) return false;
@@ -179,27 +182,34 @@ public final class Gears {
 		if (had != null && Gear.together(had, g) == null) {
 			// Worse than theirs, and of the same kind: nothing anyone would want.
 			if (had.sort() == g.sort() && had.piece() == null && g.piece() == null) return true;
-			var hero = HeroMoves.move(player);
 			// A bot takes what's better.
 			boolean bot = Bots.is(player);
 			if (bot && g.worth() <= had.worth()) return true;
-			if (!bot && (hero == null || !hero.crouched || !hero.grounded || swapped.contains(player.getUUID()))) {
-				player.sendOverlayMessage(Component.literal("Crouch to take " + g.name() + " in place of " + had.name()).withStyle(ChatFormatting.YELLOW));
+			if (!bot) {
+				player.sendOverlayMessage(Component.keybind("key.inventory").append(": take " + g.name() + " in place of " + had.name()).withStyle(ChatFormatting.YELLOW));
 				return true;
 			}
-			swapped.add(player.getUUID());
 		}
+		takes(player, item, g);
+		return true;
+	}
+
+	/** They've pressed the key: the nearest of ours at their feet is theirs, and what they had lies there. */
+	static void take(ServerPlayer player) {
+		if (player.isSpectator() || !player.isAlive() || HeroMoves.fighter(player) == null) return;
+		player.level().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(REACH, 1, REACH), i -> !i.hasPickUpDelay() && of(i.getItem()) != null).stream()
+			.min(java.util.Comparator.comparingDouble(i -> i.distanceToSqr(player))).ifPresent(i -> takes(player, i, of(i.getItem())));
+	}
+
+	private static void takes(ServerPlayer player, ItemEntity item, Gear g) {
 		item.discard();
 		give(player, g);
 		player.sendOverlayMessage(Component.literal(worn(player, g.sort().place).name() + ": " + String.join(", ", worn(player, g.sort().place).tells())).withStyle(ChatFormatting.GREEN));
 		player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ARMOR_EQUIP_IRON.value(), SoundSource.PLAYERS, 0.8f, 1.1f);
-		return true;
 	}
 
 	/** Every tick. Whatever they've moved about goes back to where it counts, or, if there's something there, to the ground. */
 	static void tidy(ServerPlayer player) {
-		var hero = HeroMoves.move(player);
-		if (hero == null || !hero.crouched) swapped.remove(player.getUUID());
 		var bag = player.getInventory();
 		for (int i = 0; i < bag.getContainerSize(); i++) {
 			var g = of(bag.getItem(i));
@@ -294,6 +304,21 @@ public final class Gears {
 
 	/** Shoots or throws what's in their off hand, to where they aim. Whether it did. */
 	static boolean shoot(ServerPlayer player) {
+		return shoot(player, 0);
+	}
+
+	/** The melee key, with a bow or a crossbow. */
+	static void draw(ServerPlayer player) {
+		draws.put(player.getUUID(), player.level().getServer().getTickCount());
+	}
+
+	static void loose(ServerPlayer player) {
+		var since = draws.remove(player.getUUID());
+		if (since != null) shoot(player, Math.clamp((player.level().getServer().getTickCount() - since) / (double) DRAWN, 0, 1));
+	}
+
+	/** {@code drawn}: how far, 0 to 1. */
+	private static boolean shoot(ServerPlayer player, double drawn) {
 		var g = worn(player, Place.HAND);
 		var stack = player.getOffhandItem();
 		var by = Spells.Caster.of(player);
@@ -303,8 +328,10 @@ public final class Gears {
 			return false;
 		}
 		player.getCooldowns().addCooldown(stack, (int) Math.round(g.every() * 20));
+		// Everyone sees it in the hand.
+		player.swing(net.minecraft.world.InteractionHand.OFF_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
 		var origin = Hits.blocks(by.gun());
-		double amount = g.damage(Combat.level(player));
+		double amount = g.damage(Combat.level(player)) * (1 + drawn);
 		EntityType<?> looks = g.sort() == Sort.TRIDENT ? EntityTypes.TRIDENT : EntityTypes.ARROW;
 		SoundEvent sound = g.sort() == Sort.TRIDENT ? SoundEvents.TRIDENT_THROW.value() : g.sort() == Sort.CROSSBOW ? SoundEvents.CROSSBOW_SHOOT : SoundEvents.ARROW_SHOOT;
 		player.level().playSound(null, origin.x, origin.y, origin.z, sound, SoundSource.PLAYERS, 1, 1);

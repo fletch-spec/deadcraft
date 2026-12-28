@@ -240,6 +240,7 @@ public final class Combat {
 		double amount = blow.amount + adds(by, player, blow);
 		if (fighter != null) amount *= (1 + fighter.amount(Effect.WEAK)) * (1 + fighter.amount(ability ? Effect.ABILITY_WEAK : Effect.BULLET_WEAK)) * (1 - fighter.amount(ability ? Effect.ABILITY_GUARD : Effect.BULLET_GUARD))
 			* (1 - Math.min(0.9, fighter.boost(ability ? Boost.ABILITY_ARMOUR : Boost.BULLET_ARMOUR))) * (blow.kind == Kind.MELEE ? 1 - Math.min(0.9, fighter.boost(Boost.MELEE_ARMOUR)) : 1);
+		if (by != null && runner != null && runner.match().rules().staged()) amount *= dev.deadcraft.server.match.Balance.of(by.fighter().arms.hero(), ability, l.arms.hero());
 		if (!(amount > 0)) return 0;
 		if (blow.from != null && blow.from != player) player.setLastHurtByPlayer(blow.from, CREDIT);
 		double now = HeroMoves.now(), left = amount;
