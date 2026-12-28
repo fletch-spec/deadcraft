@@ -141,7 +141,7 @@ public final class PlayWhole implements ClientModInitializer {
 			return;
 		}
 		t++;
-		if (mc.gui.screen() instanceof GuideScreen guide) guide.onClose();
+		if (mc.gui.screen() instanceof HeroScreen heroes) heroes.onClose();
 		if (t == 30) say(mc, "dhg hero " + System.getProperty("deadcraft.playHero", "haze"));
 		if (t == 40) say(mc, "dhg bots " + BOTS);
 		if (t == 100) shot(mc, "0-lobby");

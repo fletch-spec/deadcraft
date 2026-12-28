@@ -44,7 +44,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 		Payloads.register();
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Heroes.TYPE, (heroes, context) -> PlayerHeroes.set(heroes.heroes()));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Props.TYPE, (props, context) -> {
-			if (!ArenaProps.any() && props.props().stream().anyMatch(p -> p.id() < Payloads.PRACTICE)) GuideScreen.matchStarting(context.client());
+			if (!ArenaProps.any() && props.props().stream().anyMatch(p -> p.id() < Payloads.PRACTICE)) HeroScreen.matchStarting(context.client());
 			ArenaProps.set(props.props());
 		});
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Steer.TYPE, (steer, context) -> HeroMovement.steer(steer));
@@ -57,6 +57,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Gone.TYPE, (gone, context) -> Shows.gone(gone));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Marks.TYPE, (marks, context) -> Marks.set(marks));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Table.TYPE, (table, context) -> SmallMap.set(table));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Todo.TYPE, (todo, context) -> HeroScreen.set(todo));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Ground.TYPE, (ground, context) -> SmallMap.set(ground));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Fog.TYPE, (fog, context) -> NightFog.set(fog));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Offer.TYPE, (offer, context) -> RollHud.open(offer));
@@ -65,7 +66,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.JOIN.register((listener, sender, mc) -> {
 			if (!ClientPlayNetworking.canSend(Payloads.Hello.TYPE)) return;
 			sender.sendPacket(new Payloads.Hello(Payloads.VERSION, HeroRenderer.exported()));
-			GuideScreen.joined();
+			HeroScreen.joined();
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, mc) -> mc.execute(() -> {
 			PlayerHeroes.clear();
@@ -76,6 +77,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 			SmallMap.clear();
 			HeroMovement.clear();
 			Fights.clear();
+			HeroScreen.clear();
 		}));
 		// The server does it; here it's only said that the button was pressed.
 		net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) -> {
@@ -85,6 +87,7 @@ public final class DeadcraftClient implements ClientModInitializer {
 			return player.getCooldowns().isOnCooldown(stack) ? net.minecraft.world.InteractionResult.FAIL : net.minecraft.world.InteractionResult.SUCCESS;
 		});
 		GuideScreen.register();
+		HeroScreen.register();
 		DashKey.register();
 		FightKeys.register();
 		FightHud.register();

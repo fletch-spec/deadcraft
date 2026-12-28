@@ -47,6 +47,11 @@ final class CreaturePlan implements Plan {
 		place("urn", 4, 44, Map.of());
 		place("dropoff", 0, -52, Map.of("name", "the north gate"));
 		place("dropoff", 10, 52, Map.of("name", "the south gate"));
+		place("animal", -16, -14, Map.of("what", "sheep", "name", "the green"));
+		place("animal", 18, -20, Map.of("what", "cow"));
+		place("animal", -14, 36, Map.of("what", "pig"));
+		// No water here, but that's all they know of it.
+		for (int[] at : new int[][] {{-50, -12}, {50, -12}, {-50, 14}, {50, 14}, {-14, 50}, {20, 50}, {-14, -50}, {20, -50}}) place("frog", at[0], at[1], Map.of());
 		for (int i = 0; i < camps; i++) place("camp", -44 + i % 6 * 17, -44 + i / 6 * 28, Map.of("strength", "" + (1 + i % 3), "radius", "10"));
 		for (int i = 0; i < crates; i++) place("crate", -52 + i % 25 * 4, -50 + i / 25 * 10, Map.of());
 	}

@@ -9,11 +9,13 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 
-/** A still of a machine or statue for menus, drawn once on the CPU from the player's own files: none can come with the mod. */
+/** A still of a machine or statue, or of a hero's face, for menus, drawn once on the CPU from the player's own files: none can come with the mod. */
 public final class PropPicture {
 	private static final int LONG_SIDE = 512;
 	/** Turned a little, so it isn't flat. */
 	private static final double TURN = Math.toRadians(-22);
+	/** How much of a hero there is in a picture of the face, metres. */
+	private static final float FACE = 0.75f;
 
 	/** {@code width} and {@code height} in pixels. */
 	public record Picture(Identifier id, int width, int height) {}
@@ -38,6 +40,21 @@ public final class PropPicture {
 		return picture;
 	}
 
+	/** Head and shoulders of a hero standing there, a square; null if it can't be drawn. */
+	static Picture face(HeroAssets hero) {
+		try {
+			var animator = new HeroAnimator(hero.model, hero.data);
+			animator.quiet = true;
+			float[] joints = animator.update(new HeroAnimator.Input(0, 0, 0, true, 0, 0, HeroAnimator.Wall.NONE), 0), world = animator.lastWorld();
+			int head = hero.model.node("head") * 12;
+			float x = world[head + 3] * (float) Math.cos(TURN) + world[head + 11] * (float) Math.sin(TURN), y = world[head + 7];
+			return draw("face_" + hero.name, hero.model, joints, new float[] {x - FACE / 2, x + FACE / 2, y - FACE * 0.55f, y + FACE * 0.45f});
+		} catch (Exception e) {
+			HeroRenderer.LOG.warn("Deadcraft: can't draw a face of {}", hero.name, e);
+			return null;
+		}
+	}
+
 	private static Picture draw(String name, HeroModel model) throws IOException {
 		var pose = model.newPose();
 		pose.clear();
@@ -46,6 +63,11 @@ public final class PropPicture {
 		pose.finish();
 		float[] joints = new float[model.skinnedJointCount() * 12];
 		model.skin(pose, new float[model.nodeCount() * 12], new HeroModel.Rig(), joints);
+		return draw(name, model, joints, null);
+	}
+
+	/** {@code frame}: how far it's seen to the left, right, bottom and top, metres; null for all of it. */
+	private static Picture draw(String name, HeroModel model, float[] joints, float[] frame) throws IOException {
 		var body = new HeroCpu(model);
 		body.skin(joints);
 
@@ -65,6 +87,12 @@ public final class PropPicture {
 			right = Math.max(right, x[v]);
 			bottom = Math.min(bottom, y[v]);
 			top = Math.max(top, y[v]);
+		}
+		if (frame != null) {
+			left = frame[0];
+			right = frame[1];
+			bottom = frame[2];
+			top = frame[3];
 		}
 		float scale = (LONG_SIDE - 4) / Math.max(right - left, top - bottom);
 		int w = (int) Math.ceil((right - left) * scale) + 4, h = (int) Math.ceil((top - bottom) * scale) + 4;

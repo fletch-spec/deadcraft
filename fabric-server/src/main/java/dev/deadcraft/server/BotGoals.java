@@ -44,9 +44,11 @@ final class BotGoals {
 	private static final double PUTS_UP = 0.6;
 	/** A follower that's this near is dealt with, blocks; and what being rid of it is worth, in souls, besides those it gives. */
 	private static final double BOTHERS = 20, RID = 60;
+	/** What an animal's worth in souls, a frog and one of the others; and how far they go for one, seconds. */
+	private static final double FROG = 80, ANIMAL = 130, NOT_FAR = 12;
 
 	enum Kind {
-		HUNT, FLEE, INSIDE, STATUE, MACHINE, CAMP, BOSS, URN, BRING, PICKUP, FOLLOWER, THING;
+		HUNT, FLEE, INSIDE, STATUE, MACHINE, CAMP, BOSS, URN, BRING, PICKUP, FOLLOWER, THING, ANIMAL;
 
 		/** Whether it goes on while someone is there to fight. */
 		boolean first() {
@@ -152,6 +154,11 @@ final class BotGoals {
 			var gear = Gears.of(thing.getItem());
 			double worth = gear != null ? gain(p, gear) : DeadlockItems.of(thing.getItem()) != null ? 0 : SUPPLY;
 			if (worth > 0) add(all, b, runner, tick, Kind.THING, thing.getId(), null, thing.position(), worth, 0, 0);
+		}
+		if (life.animals() != null) for (var one : life.animals().all()) {
+			boolean frog = one.kind() == Animals.Kind.FROG;
+			if (travel(p, one.at()) > NOT_FAR || (frog ? Animals.frogs(p) >= Animals.MOST : Lasting.has(p, one.kind().key()))) continue;
+			add(all, b, runner, tick, Kind.ANIMAL, one.which(), null, one.at(), frog ? FROG : ANIMAL, one.kind().health / dps, 9);
 		}
 		var bosses = life.bosses();
 		if (bosses != null) for (int i = 0; i < bosses.all().size(); i++) {
@@ -281,6 +288,7 @@ final class BotGoals {
 			case URN -> life.urn() == null || life.urn().lies() == null || life.urn().lies().distanceTo(g.at) > 2;
 			case BRING -> life.urn() == null || life.urn().carrier() != p;
 			case THING -> p.level().getEntity(g.which) == null;
+			case ANIMAL -> life.animals() == null || life.animals().seen(g.which) == null;
 			case PICKUP, FLEE -> Math.hypot(p.getX() - g.at.x, p.getZ() - g.at.z) < 1;
 			case INSIDE -> Math.hypot(p.getX() - g.at.x, p.getZ() - g.at.z) < 3;
 			case HUNT -> !runner.match().isAlive(g.whom) || runner.safe(g.whom);
@@ -320,6 +328,10 @@ final class BotGoals {
 					best = body;
 				}
 				yield best == null ? null : new Mark(best, Spells.middle(best), 0, null);
+			}
+			case ANIMAL -> {
+				var seen = life.animals().seen(g.which);
+				yield seen == null || seen.body() == null ? null : new Mark(seen.body(), Spells.middle(seen.body()), 0, null);
 			}
 			case BOSS -> {
 				var body = life.bosses().all().get(g.which).body();

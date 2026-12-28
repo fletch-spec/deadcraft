@@ -23,11 +23,11 @@ import java.util.Map;
  * all of it the Undertow. The plan and what it was measured by: docs/CITY.md.
  *
  * <p>Here: the ground, the streets and what's in them, and where everything of the game goes. The rest: {@link CityHouses} (ordinary houses),
- * {@link CityNorth}, {@link CityWest}, {@link CityEast}, {@link CitySouth}, {@link CityUnder} and {@link CityLobby}.
+ * {@link CityNorth}, {@link CityWest}, {@link CityEast}, {@link CitySouth}, {@link CityUnder}, {@link CityLobby} and {@link CityAnimals}.
  */
 public final class City implements Plan {
 	/** Goes up with every change to the blocks: a city built by an older version is built again. */
-	public static final int VERSION = 1;
+	public static final int VERSION = 2;
 	public static final String NAME = "The City";
 	/** Where water is, its surface is the top of this layer. It's a barrier with water in it: it looks like water, and everyone walks on it. */
 	static final int WATER = -5;
@@ -64,7 +64,10 @@ public final class City implements Plan {
 		edge();
 		lobby = new CityLobby(b);
 		b.join();
-		new CityFinds(this, starts, chests, places, kept).find();
+		var finds = new CityFinds(this, starts, chests, places, kept);
+		finds.find();
+		CityAnimals.build(this);
+		finds.frogs();
 		CityLight.shine(b, HALF);
 	}
 

@@ -24,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * What there is to do on a map besides fighting one another, from "Go!" to the end of the match: {@link Camps}, {@link Bosses} in their
- * {@link Stages} with their {@link Followers}, the {@link Urn}, {@link Crates} and {@link Pickups}, wherever the map's {@link dev.deadcraft.server.match.Layout} says. A map without such places has none.
+ * {@link Stages} with their {@link Followers}, the {@link Urn}, {@link Crates}, {@link Pickups} and {@link Animals}, wherever the map's {@link dev.deadcraft.server.match.Layout} says. A map without such places has none.
  *
  * <p>All of it is entities that are never saved, and no block is ever changed: when the match ends, however it ends, the world is as it was.
  */
@@ -51,6 +51,7 @@ final class MapLife {
 	private Urn urn;
 	private Crates crates;
 	private Pickups pickups;
+	private Animals animals;
 
 	MapLife(MatchRunner runner, ArenaWorld arena, Random random) {
 		this.runner = runner;
@@ -71,6 +72,7 @@ final class MapLife {
 		urn = new Urn(this, map.places("urn"), map.places("dropoff"));
 		crates = new Crates(this, map.places("crate"));
 		pickups = new Pickups(this, map.places("pickup"));
+		animals = new Animals(this, map.places("animal"), map.places("frog"));
 	}
 
 	/** Everything gone, and nothing left on anyone. */
@@ -98,6 +100,7 @@ final class MapLife {
 		urn.tick();
 		crates.tick();
 		pickups.tick();
+		animals.tick();
 		if (now % 100 == 0) put.removeIf(Entity::isRemoved);
 		if (now % TELL != 0) return;
 		var marks = new ArrayList<Payloads.Mark>();
@@ -143,6 +146,10 @@ final class MapLife {
 
 	Pickups pickups() {
 		return on ? pickups : null;
+	}
+
+	Animals animals() {
+		return on ? animals : null;
 	}
 
 	// ---- for all of them ---------------------------------------------------------------------
@@ -223,8 +230,13 @@ final class MapLife {
 				if (!which.isEmpty() && Pickups.Kind.of(which) == null) return "A pickup is one of " + String.join(", ", Pickups.Kind.names()) + ".";
 				pickups.add(new Place(kind, at, yaw, which.isEmpty() ? Map.of() : Map.of("what", which)));
 			}
+			case "animal" -> {
+				if (Animals.Kind.of(which) == null) return "Which one? " + String.join(", ", Animals.Kind.names()) + ".";
+				animals.add(new Place(kind, at, yaw, Map.of("what", which)));
+			}
+			case "frog" -> animals.frog(new Place(kind, at, yaw, Map.of()));
 			default -> {
-				return "There's camp, boss, urn, dropoff, crate and pickup.";
+				return "There's camp, boss, urn, dropoff, crate, pickup, animal and frog.";
 			}
 		}
 		return null;
@@ -233,7 +245,7 @@ final class MapLife {
 	/** {@code /dhg put boss warden}: to try things on a map that has none. */
 	static LiteralArgumentBuilder<CommandSourceStack> command() {
 		return Commands.literal("put").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-			.then(Commands.argument("kind", StringArgumentType.word()).suggests((c, b) -> SharedSuggestionProvider.suggest(List.of("camp", "boss", "urn", "dropoff", "crate", "pickup"), b))
+			.then(Commands.argument("kind", StringArgumentType.word()).suggests((c, b) -> SharedSuggestionProvider.suggest(List.of("camp", "boss", "urn", "dropoff", "crate", "pickup", "animal", "frog"), b))
 				.executes(c -> put(c.getSource(), StringArgumentType.getString(c, "kind"), ""))
 				.then(Commands.argument("which", StringArgumentType.word()).executes(c -> put(c.getSource(), StringArgumentType.getString(c, "kind"), StringArgumentType.getString(c, "which")))));
 	}

@@ -3,17 +3,12 @@ package dev.deadcraft.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.deadcraft.client.hero.PropPicture;
 import dev.deadcraft.client.hero.RollArt;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -23,21 +18,17 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-/** "How to play": opens by itself the first time someone joins a Deadcraft game; later from the pause menu or with H. */
+/** "How to play": from {@link HeroScreen}, the pause menu or with H. */
 final class GuideScreen extends Screen {
 	private static final int GOLD = 0xFFFFD75E, WHITE = 0xFFFFFFFF, GREY = 0xFFB8B8B8;
-	private static final Path SEEN = FabricLoader.getInstance().getConfigDir().resolve("deadcraft-guide-seen");
 	private static final KeyMapping KEY = new KeyMapping("key.deadcraft.guide", InputConstants.KEY_H, KeyMapping.Category.MULTIPLAYER);
-	/** Joined, and not shown yet. */
-	private static boolean due;
 
-	private final Screen back;
-	private final boolean byItself;
+	/** Shown again when this one closes; null for none. */
+	final Screen back;
 
-	private GuideScreen(Screen back, boolean byItself) {
+	GuideScreen(Screen back) {
 		super(Component.literal("How to play"));
 		this.back = back;
-		this.byItself = byItself;
 	}
 
 	static void register() {
@@ -46,24 +37,12 @@ final class GuideScreen extends Screen {
 			if (mc.player == null || mc.gui.screen() != null) return;
 			boolean asked = false;
 			while (KEY.consumeClick()) asked = true;
-			if (asked || due) mc.gui.setScreen(new GuideScreen(null, !asked));
-			due = false;
+			if (asked) mc.gui.setScreen(new GuideScreen(null));
 		});
 		ScreenEvents.AFTER_INIT.register((mc, screen, width, height) -> {
 			if (screen instanceof PauseScreen pause && pause.showsPauseMenu() && ClientPlayNetworking.canSend(dev.deadcraft.net.Payloads.Hello.TYPE))
-				Screens.getWidgets(screen).add(Button.builder(Component.literal("How to play"), b -> mc.gui.setScreen(new GuideScreen(screen, false))).bounds(6, 6, 80, 20).build());
+				Screens.getWidgets(screen).add(Button.builder(Component.literal("How to play"), b -> mc.gui.setScreen(new GuideScreen(screen))).bounds(6, 6, 80, 20).build());
 		});
-	}
-
-	/** On joining a server that has Deadcraft. */
-	static void joined() {
-		due = !Files.exists(SEEN);
-	}
-
-	/** Nobody should be reading while they're thrown into the air; if they hadn't finished, it opens again next time. */
-	static void matchStarting(Minecraft mc) {
-		due = false;
-		if (mc.gui.screen() instanceof GuideScreen guide && guide.byItself) mc.gui.setScreen(null);
 	}
 
 	@Override
@@ -73,12 +52,6 @@ final class GuideScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		try {
-			Files.createDirectories(SEEN.getParent());
-			if (!Files.exists(SEEN)) Files.createFile(SEEN);
-		} catch (IOException e) {
-			// Shown again next time, then.
-		}
 		minecraft.gui.setScreen(back);
 	}
 

@@ -344,7 +344,8 @@ public final class ArenaWorld {
 			var states = new States();
 			var colours = new HashMap<String, Integer>();
 			var picture = new MapPicture(from, block -> colours.computeIfAbsent(block, b -> states.of(b).getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col));
-			var names = arena.places("district").stream().map(p -> new Payloads.Named(p.more().get("name"), origin.getX() + p.at().x(), origin.getY() + p.at().y(), origin.getZ() + p.at().z(), (int) p.number("radius", 40))).toList();
+			// Animals' places are small: their name is there only for whoever stands in one.
+			var names = java.util.stream.Stream.concat(arena.places("district").stream(), arena.places("animal").stream().filter(p -> p.more().containsKey("name"))).map(p -> new Payloads.Named(p.more().get("name"), origin.getX() + p.at().x(), origin.getY() + p.at().y(), origin.getZ() + p.at().z(), (int) p.number("radius", p.kind().equals("animal") ? 10 : 40))).toList();
 			return new Payloads.Ground(origin.getX() + picture.x0, origin.getZ() + picture.z0, picture.wide, picture.deep, picture.colours, names);
 		}).exceptionally(e -> {
 			DhgServer.LOG.error("Deadcraft: no small map", e);

@@ -364,6 +364,7 @@ public final class Combat {
 		l.level = Arms.level(l.souls);
 		learn(l);
 		grow(l);
+		Todo.level(player, l.level);
 	}
 
 	/** What their level is for their abilities. In the lobby, and where there's no match at all, everyone has everything, to try it. */

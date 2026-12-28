@@ -87,7 +87,7 @@ public final class PlayTogether implements ClientModInitializer {
 
 	/** On the islands at night: who is sent to the host, from near and far. */
 	private void night(Minecraft mc, int t, boolean host) {
-		if (mc.gui.screen() instanceof GuideScreen guide) guide.onClose();
+		if (mc.gui.screen() instanceof HeroScreen heroes) heroes.onClose();
 		if (host && t == 5) say(mc, "dhg map islands");
 		if (host && t == 40) say(mc, "dhg night on");
 		if (host && t == 100) shot(mc, "n1-lobby");

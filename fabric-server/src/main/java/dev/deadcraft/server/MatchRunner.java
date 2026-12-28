@@ -131,6 +131,7 @@ public final class MatchRunner {
 		props.tell(player, server.getTickCount());
 		sendGround(player);
 		HeroNews.send(player, table);
+		Todo.tell(player);
 	}
 
 	/** The small map, as soon as it's drawn. */
@@ -165,7 +166,10 @@ public final class MatchRunner {
 
 	private void reward(ServerPlayer player, Props.Broken broken, boolean practice) {
 		if (!broken.machine()) {
-			if (!practice) Combat.souls(player, STATUE_SOULS);
+			if (!practice) {
+				Combat.souls(player, STATUE_SOULS);
+				Todo.did(player, Payloads.Todo.STATUE);
+			}
 			var left = Supplies.leave(player, broken.at(), random);
 			if (!practice) MatchLog.add("statue", "player", player.getScoreboardName(), "left", left.getItem().getHoverName().getString());
 			return;
@@ -176,6 +180,7 @@ public final class MatchRunner {
 			return;
 		}
 		Combat.souls(player, MACHINE_SOULS);
+		Todo.did(player, Payloads.Todo.MACHINE);
 		rolls.offer(player, broken.well() ? "Perfect timing: a better one" : "Sinner's Sacrifice", "machine", () -> Prize.roll(player, from, true, minutes(), random));
 	}
 
@@ -289,6 +294,7 @@ public final class MatchRunner {
 
 		ready.clear();
 		rolls.clear(players);
+		Todo.clear(server);
 		pedestals.clear();
 		names.clear();
 		kills.clear();
@@ -651,6 +657,7 @@ public final class MatchRunner {
 			case Event.Ended e -> {
 				life.clear();
 				if (e.winner() != null) lastWinner = name(e.winner());
+				Todo.won(server, e.winner());
 				String result = e.winner() != null ? name(e.winner()) + " wins!" : names.size() > 1 ? "A draw!" : "Match over";
 				title(Component.literal(result).withStyle(ChatFormatting.GOLD));
 				say(Component.literal(result).withStyle(ChatFormatting.GOLD));

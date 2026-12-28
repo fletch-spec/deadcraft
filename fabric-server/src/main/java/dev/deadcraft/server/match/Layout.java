@@ -36,6 +36,7 @@ public record Layout(String name, List<Spot> pedestals, List<Chest> chests, Spot
 	 * <li>"boss": {@code name} "warden", "wither", "dragon" or "captain"; {@code half}: its square reaches that far each way, blocks; {@code high}: and that far up
 	 * <li>"urn": where the soul urn may appear; "dropoff": where it's to be brought, with a {@code name}
 	 * <li>"crate": something to break, a block of its own there; "pickup": something to pick up that helps for a while
+	 * <li>"animal": {@code what} "sheep", "cow" or "pig", with a {@code name} for its place; "frog": where frogs may appear, by some water
 	 * <li>"roof" and "district": a {@code name} for a place, with {@code radius}; nothing stands there
 	 * </ul>
 	 */

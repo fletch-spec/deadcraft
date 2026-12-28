@@ -325,7 +325,10 @@ final class Bosses {
 			var theirs = fair();
 			MatchLog.add("boss", "name", key, "by", by == null ? "" : by.getScoreboardName(), "fading", fading(), "parts", theirs.size(), "seconds", life.now / Match.SECOND, "lasted", (life.now - came) / Match.SECOND);
 			// What it lost by itself earns nobody anything: then it's for those who did their part, and not for whoever came for the end.
-			for (var p : life.heroes) if (fading() ? theirs.contains(p.getUUID()) : life.now - hurtBy.getOrDefault(p.getUUID(), -LATELY * Match.SECOND - 1) <= LATELY * Match.SECOND) Combat.souls(p, souls);
+			for (var p : life.heroes) if (fading() ? theirs.contains(p.getUUID()) : life.now - hurtBy.getOrDefault(p.getUUID(), -LATELY * Match.SECOND - 1) <= LATELY * Match.SECOND) {
+				Combat.souls(p, souls);
+				Todo.boss(p, this);
+			}
 			for (var id : theirs) life.bosses().spoils.owe(id, key, the());
 			if (by != null && life.heroes.contains(by) && (!fading() || theirs.contains(by.getUUID()))) life.runner.rolls().offer(by, "From " + the(), "boss", () -> Prize.roll(by, dev.deadcraft.server.match.Loot.From.BOSS, true, life.now / (60.0 * Match.SECOND), life.random));
 		}

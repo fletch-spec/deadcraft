@@ -28,8 +28,8 @@ $running = @(foreach ($i in 0..$(if ($Alone) { 0 } elseif ($Course -or $Fight) {
 	Set-Content "$dir\options.txt" "version:5023`nonboardAccessibility:false`npauseOnLostFocus:false`nskipMultiplayerWarning:true`ntutorialStep:none`nrenderDistance:10`nmaxFps:60`nsoundCategory_master:0.0" -Encoding ascii
 	# Player 0 comes from v0.2.4, with its key for dashing.
 	if ($i -eq 0) { Add-Content "$dir\options.txt" 'key_key.deadcraft.dash:key.keyboard.left.alt' -Encoding ascii }
-	# Player 1 hasn't seen How to play: it has to close by itself for them to fight.
-	if (-not $Alone -and ($Course -or $Fight -or $i -ne 1)) { New-Item -ItemType Directory -Force "$dir\config" | Out-Null; New-Item -ItemType File "$dir\config\deadcraft-guide-seen" | Out-Null }
+	# Player 1 hasn't seen the heroes on F8: that has to close by itself for them to fight.
+	if (-not $Alone -and ($Course -or $Fight -or $i -ne 1)) { New-Item -ItemType Directory -Force "$dir\config" | Out-Null; New-Item -ItemType File "$dir\config\deadcraft-heroes-seen" | Out-Null }
 	if ($i -eq 0) {
 		Copy-Item $server "$dir\mods"
 		New-Item -ItemType Directory "$dir\saves" | Out-Null

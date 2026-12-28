@@ -1,6 +1,7 @@
 package dev.deadcraft.server;
 
 import com.mojang.authlib.GameProfile;
+import dev.deadcraft.net.Payloads;
 import dev.deadcraft.server.match.Hero;
 import dev.deadcraft.server.match.Match;
 import dev.deadcraft.server.match.Match.Phase;
@@ -327,6 +328,7 @@ public class MatchGameTest {
 				// The border has them, and what's thrown takes its time.
 				p[1].setHealth(p[1].getMaxHealth());
 				check(snowball.isRemoved(), "the snowball is gone");
+				check(Todo.of(p[0]) == Payloads.Todo.STATUE && Todo.of(p[1]) == 0, "a statue's ticked off: " + Todo.of(p[0]));
 				check(things(p[0]) == 0, "nothing yet");
 				check(runner.take(p[0], 0, 7) != null, "there is no eighth thing");
 				type(p[0], "dhg pick 2");
@@ -346,6 +348,7 @@ public class MatchGameTest {
 			.thenIdle(12).thenExecute(() -> {
 				runner.punched(p[0], runner.props().box(true));
 				check(runner.rolls().open(p[0].getUUID()) == 1, "four do");
+				check(Todo.of(p[0]) == (Payloads.Todo.STATUE | Payloads.Todo.MACHINE), "and a machine: " + Todo.of(p[0]));
 				p[1].setHealth(p[1].getMaxHealth());
 				hit(p[0], p[1], 1);
 			}).thenIdle(70).thenExecute(() -> {
