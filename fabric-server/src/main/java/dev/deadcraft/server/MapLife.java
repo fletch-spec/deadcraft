@@ -97,6 +97,11 @@ final class MapLife {
 		var marks = new ArrayList<Payloads.Mark>();
 		bosses.marks(marks);
 		urn.marks(marks);
+		var last = runner.lastCircle();
+		if (last != null && last.name() != null && !runner.match().closed()) {
+			int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(last.x()), (int) Math.floor(last.z()));
+			marks.add(new Payloads.Mark("last", -1, (float) last.x(), y + 1, (float) last.z(), "Last circle"));
+		}
 		if (!marks.equals(told) || now % TELL_AGAIN < TELL && !marks.isEmpty()) tell(marks);
 	}
 

@@ -47,7 +47,7 @@ final class StaminaRing {
 			spentTo = hero.stamina;
 		}
 		if (refused) refusedAt = now;
-		if (refused || hero.stamina < hero.feel.get("stamina") || hero.airJumps() + hero.airDashes() > 0) busyAt = now;
+		if (refused || hero.stamina < hero.mostStamina() || hero.airJumps() + hero.airDashes() > 0) busyAt = now;
 	}
 
 	/** Pixels to one of Deadlock's. Never so small that Minecraft's crosshair, whose arms reach 4.5 of its own pixels, covers the ring. */
@@ -60,7 +60,7 @@ final class StaminaRing {
 		double now = now(), idle = now - busyAt;
 		float shown = (float) Math.clamp(1 - (idle - STAYS_S) / FADES_S, 0, 1);
 		if (shown <= 0) return;
-		var look = new Look((int) Math.round(hero.feel.get("stamina")), hero.stamina, now - spentAt, spentFrom, spentTo, now - refusedAt, hero.untilDashJump(), hero.airJumps() > 0, hero.airDashes() > 0);
+		var look = new Look((int) Math.round(hero.mostStamina()), hero.stamina, now - spentAt, spentFrom, spentTo, now - refusedAt, hero.untilDashJump(), hero.airJumps() > 0, hero.airDashes() > 0);
 		float scale = scale(mc.getWindow().getHeight(), (float) mc.getWindow().getGuiScale(), MoveSettings.RING.share());
 		int w = Math.max(1, Math.round(ACROSS * scale)), h = Math.max(1, Math.round(HIGH * scale));
 		if (picture == null || picture.getPixels().getWidth() != w || picture.getPixels().getHeight() != h) {

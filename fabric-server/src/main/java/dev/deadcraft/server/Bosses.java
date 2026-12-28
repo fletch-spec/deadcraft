@@ -40,6 +40,16 @@ final class Bosses {
 		}
 	}
 
+	/** What everyone calls whoever's square that is. */
+	static String called(Place p) {
+		return switch (p.more().getOrDefault("name", "")) {
+			case "captain" -> "the Illager Captain";
+			case "warden" -> "the Warden";
+			case "wither" -> "the Wither";
+			default -> "the Ender Dragon";
+		};
+	}
+
 	private Boss make(Place p) {
 		return switch (p.more().getOrDefault("name", "")) {
 			case "captain" -> new Captain(life, p);
@@ -246,7 +256,7 @@ final class Bosses {
 			bar.removeAllPlayers();
 			life.announce(by == null ? name + " has fallen." : by.getScoreboardName() + " has brought down " + the() + ".", ChatFormatting.GOLD, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1);
 			for (var p : life.heroes) if (life.now - hurtBy.getOrDefault(p.getUUID(), -LATELY * Match.SECOND - 1) <= LATELY * Match.SECOND) Combat.souls(p, souls);
-			if (by != null && life.heroes.contains(by)) life.runner.rolls().offer(by, "From " + the(), "boss", Gear.roll(true, true, life.random, life.level.registryAccess()));
+			if (by != null && life.heroes.contains(by)) life.runner.rolls().offer(by, "From " + the(), "boss", Carried.roll(by, dev.deadcraft.server.match.Loot.From.BOSS, true, life.now / (60.0 * Match.SECOND), life.random));
 		}
 
 		private String the() {

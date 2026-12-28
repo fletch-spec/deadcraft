@@ -40,6 +40,8 @@ final class Hits {
 		final double boost;
 		/** More for each bullet, before that. */
 		double power;
+		/** What items add to it near and far, and to the head. */
+		double close, far, head;
 		final int by;
 		final Vec3 origin;
 		final Map<Integer, Payloads.Saw> saw;
@@ -142,6 +144,9 @@ final class Hits {
 			var flight = new Flight(from, f.arms, 1 + f.boost(Boost.BULLET_DAMAGE), level, blocks(start), saw,
 				new Shots.Bullet(gun, start, new Point(way.x() * gun.speed(), way.y() * gun.speed(), way.z() * gun.speed())));
 			flight.power = f.sum(dev.deadcraft.fight.Effect.POWER);
+			flight.close = f.boost(Boost.CLOSE_DAMAGE);
+			flight.far = f.boost(Boost.FAR_DAMAGE);
+			flight.head = f.boost(Boost.HEAD_DAMAGE);
 			if (!fly(flight)) flying.add(flight);
 		}
 	}
@@ -239,8 +244,8 @@ final class Hits {
 			if (runner != null) runner.shot(f.from, whom);
 			return;
 		}
-		double amount = (f.arms.gun().damage(blocks(at).distanceTo(f.origin) * B, f.by) + f.power) * f.boost * f.share;
-		if (head && whom instanceof ServerPlayer p) amount *= Arms.headShot(f.arms, arms(p));
+		double far = blocks(at).distanceTo(f.origin) * B, amount = (f.arms.gun().damage(far, f.by) + f.power) * (f.boost + (far <= Arms.CLOSE ? f.close : f.far)) * f.share;
+		if (head && whom instanceof ServerPlayer p) amount *= Arms.headShot(f.arms, arms(p)) + f.head;
 		Combat.damage((LivingEntity) whom, new Combat.Blow(f.from, amount, Combat.Kind.BULLET, head, blocks(at), f.origin));
 	}
 

@@ -1,6 +1,7 @@
 package dev.deadcraft.server;
 
 import dev.deadcraft.net.Payloads;
+import dev.deadcraft.server.match.Loot;
 import dev.deadcraft.server.match.Match;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -23,13 +24,13 @@ final class Rolls {
 	private static final class Roll {
 		final int id;
 		final String title, from;
-		final List<Gear.Choice> choices;
+		final List<Loot.Had> choices;
 		int opened = -1, until;
 		boolean attacked;
 		/** Nothing is given. */
 		boolean practice;
 
-		Roll(int id, String title, String from, List<Gear.Choice> choices) {
+		Roll(int id, String title, String from, List<Loot.Had> choices) {
 			this.id = id;
 			this.title = title;
 			this.from = from;
@@ -46,7 +47,7 @@ final class Rolls {
 	}
 
 	/** {@code from}: what earned it, for the log. */
-	void offer(ServerPlayer player, String title, String from, List<Gear.Choice> choices) {
+	void offer(ServerPlayer player, String title, String from, List<Loot.Had> choices) {
 		if (choices.isEmpty()) return;
 		var queue = waiting.computeIfAbsent(player.getUUID(), id -> new ArrayDeque<>());
 		queue.add(new Roll(nextId++, title, from, choices));
@@ -54,7 +55,7 @@ final class Rolls {
 	}
 
 	/** One to try, in the lobby. */
-	void practice(ServerPlayer player, String title, List<Gear.Choice> choices) {
+	void practice(ServerPlayer player, String title, List<Loot.Had> choices) {
 		var queue = waiting.computeIfAbsent(player.getUUID(), id -> new ArrayDeque<>());
 		var roll = new Roll(nextId++, title, "practice", choices);
 		roll.practice = true;
@@ -62,19 +63,23 @@ final class Rolls {
 		if (queue.size() == 1) open(player, roll);
 	}
 
+	private static String name(Loot.Had h) {
+		return (h.enhanced() ? "Enhanced " : "") + h.item().name() + " (" + String.join(", ", Loot.tells(h)) + ")";
+	}
+
 	private void open(ServerPlayer player, Roll roll) {
 		roll.opened = player.level().getServer().getTickCount();
 		roll.until = roll.opened + UNDECIDED;
 		if (HeroNews.listening(player)) {
 			ServerPlayNetworking.send(player, new Payloads.Offer(roll.id, roll.title, roll.choices.stream()
-				.map(c -> new Payloads.Choice(c.name(), c.stacks().getFirst(), c.enhanced())).toList()));
+				.map(c -> new Payloads.Choice(c.item().name(), Carried.shown(player, c), c.enhanced())).toList()));
 			return;
 		}
 		// Without our client: pick in chat.
 		var line = Component.literal(roll.title + ": ").withStyle(ChatFormatting.GOLD);
 		for (int i = 0; i < roll.choices.size(); i++) {
 			String command = "/dhg pick " + (i + 1);
-			line.append(Component.literal("[" + roll.choices.get(i).name() + "]").withStyle(s -> s.withColor(ChatFormatting.AQUA).withClickEvent(new ClickEvent.RunCommand(command)))).append(" ");
+			line.append(Component.literal("[" + name(roll.choices.get(i)) + "]").withStyle(s -> s.withColor(ChatFormatting.AQUA).withClickEvent(new ClickEvent.RunCommand(command)))).append(" ");
 		}
 		player.sendSystemMessage(line);
 	}
@@ -92,12 +97,12 @@ final class Rolls {
 	private void take(ServerPlayer player, Deque<Roll> queue, int index, boolean automatic) {
 		var roll = queue.remove();
 		var choice = roll.choices.get(index);
-		if (!roll.practice) Gear.give(player, choice);
+		if (!roll.practice) Carried.give(player, choice);
 		if (HeroNews.listening(player)) ServerPlayNetworking.send(player, new Payloads.Picked(roll.id, index));
-		else if (!roll.practice) player.sendSystemMessage(Component.literal("You got " + choice.name() + ".").withStyle(ChatFormatting.GREEN));
-		if (roll.practice) player.sendSystemMessage(Component.literal("In a match, " + choice.name() + " would be yours now.").withStyle(ChatFormatting.GRAY));
-		else MatchLog.add("pick", "player", player.getScoreboardName(), "from", roll.from, "got", choice.name(), "enhanced", choice.enhanced(),
-			"of", String.join(", ", roll.choices.stream().map(Gear.Choice::name).toList()), "automatic", automatic, "attacked", roll.attacked,
+		else if (!roll.practice) player.sendSystemMessage(Component.literal("You got " + name(choice) + ".").withStyle(ChatFormatting.GREEN));
+		if (roll.practice) player.sendSystemMessage(Component.literal("In a match, " + name(choice) + " would be yours now.").withStyle(ChatFormatting.GRAY));
+		else MatchLog.add("pick", "player", player.getScoreboardName(), "from", roll.from, "got", choice.item().name(), "enhanced", choice.enhanced(),
+			"of", String.join(", ", roll.choices.stream().map(h -> h.item().name()).toList()), "automatic", automatic, "attacked", roll.attacked,
 			"seconds", (player.level().getServer().getTickCount() - roll.opened) / (double) Match.SECOND);
 		if (!queue.isEmpty()) open(player, queue.peek());
 	}

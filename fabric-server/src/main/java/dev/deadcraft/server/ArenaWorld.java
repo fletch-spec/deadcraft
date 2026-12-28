@@ -473,6 +473,7 @@ public final class ArenaWorld {
 
 	private void setBorder(double size) {
 		var border = level.getWorldBorder();
+		closing = null;
 		border.setCenter(origin.getX() + arena.borderX(), origin.getZ() + arena.borderZ());
 		border.setSize(size);
 		border.setWarningBlocks(0);
@@ -481,10 +482,33 @@ public final class ArenaWorld {
 		border.setDamagePerBlock(0.02);
 	}
 
-	/** Closes the border to the last circle over {@code ticks}, hurting whoever it passes. */
-	void closeBorder(int ticks) {
+	/** From where it is to there, both ends of the way: the middle and the size. */
+	private record Closing(long from, int ticks, double x, double z, double toX, double toZ) {}
+
+	private Closing closing;
+
+	/** Closes the border from where it is to a square round there over {@code ticks}, hurting whoever it passes. Never back out over where it has been. */
+	void closeBorder(double x, double z, double size, int ticks) {
 		var border = level.getWorldBorder();
-		border.lerpSizeBetween(arena.borderSize(), arena.lastCircle(), ticks, level.getGameTime());
+		double now = border.getSize(), room = Math.max(0, (now - size) / 2);
+		closing = new Closing(level.getGameTime(), ticks, border.getCenterX(), border.getCenterZ(),
+			Math.clamp(x, border.getCenterX() - room, border.getCenterX() + room), Math.clamp(z, border.getCenterZ() - room, border.getCenterZ() + room));
+		border.lerpSizeBetween(now, Math.max(1, size), ticks, level.getGameTime());
+	}
+
+	/** Minecraft moves the border's sides, but not its middle. */
+	void moveBorder() {
+		if (closing == null || level.getGameTime() % 2 != 0) return;
+		double t = Math.clamp((level.getGameTime() - closing.from) / (double) closing.ticks, 0, 1);
+		level.getWorldBorder().setCenter(closing.x + (closing.toX - closing.x) * t, closing.z + (closing.toZ - closing.z) * t);
+		if (t >= 1) closing = null;
+	}
+
+	/** Stops it where it is. */
+	void stopBorder() {
+		var border = level.getWorldBorder();
+		closing = null;
+		border.setSize(border.getSize());
 	}
 
 	/** Fresh loot in every chest, in random slots; what was left is replaced. */

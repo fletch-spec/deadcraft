@@ -68,6 +68,79 @@ class MatchTest {
 		assertEquals(List.of(new Event.Eliminated(p.get(0), p.get(1), 1), new Event.Eliminated(p.get(1), p.get(0), 1), new Event.Ended(null)), match.tick());
 	}
 
+	/** Back after 20, then 30 ticks, until 100 after the start; the last circle goes from 200 to 220. */
+	private static final Match.Rules LIVES = new Match.Rules(40, 10, 500, 100, 180, 20, 100, 20, 10, 200, 220);
+
+	@Test
+	void whoeverFallsEarlyIsBackAndWaitsLongerEachTime() {
+		var match = new Match(LIVES);
+		var p = players(2);
+		match.start(p);
+		for (int i = 0; i < 52; i++) match.tick();
+		assertTrue(match.comingBack());
+		assertTrue(match.fall(p.get(0), p.get(1)));
+		assertFalse(match.fall(p.get(0), p.get(1)), "only once");
+		assertFalse(match.isAlive(p.get(0)));
+		assertEquals(List.of(new Event.Fell(p.get(0), p.get(1), 20)), match.tick());
+		assertFalse(match.isAlive(p.get(0)));
+		assertEquals(2, match.alive().size(), "still in the match");
+		assertEquals(19, match.backIn(p.get(0)));
+		for (int i = 0; i < 19; i++) assertEquals(List.of(), match.tick());
+		assertEquals(List.of(new Event.Back(p.get(0))), match.tick());
+		assertTrue(match.isAlive(p.get(0)));
+		assertEquals(0, match.backIn(p.get(0)));
+		assertTrue(match.fall(p.get(0), null));
+		assertEquals(List.of(new Event.Fell(p.get(0), null, 30)), match.tick());
+		assertEquals(2, match.falls(p.get(0)));
+	}
+
+	@Test
+	void afterThatAFallIsFinalButWhoeverIsWaitingStillComesBack() {
+		var match = new Match(LIVES);
+		var p = players(3);
+		match.start(p);
+		for (int i = 0; i < 135; i++) match.tick();
+		assertTrue(match.fall(p.get(0), null));
+		var events = new ArrayList<Event>();
+		for (int i = 0; i < 10; i++) events.addAll(match.tick());
+		assertEquals(List.of(new Event.Fell(p.get(0), null, 20), new Event.LastLives(), new Event.ShrinkStarted(80)), events);
+		assertFalse(match.fall(p.get(1), p.get(2)));
+		assertEquals(List.of(new Event.Eliminated(p.get(1), p.get(2), 3)), match.tick());
+		assertEquals(Phase.RUNNING, match.phase());
+		events.clear();
+		for (int i = 0; i < 15; i++) events.addAll(match.tick());
+		assertEquals(List.of(new Event.Back(p.get(0))), events);
+	}
+
+	@Test
+	void whoeverLeavesWhileWaitingIsOut() {
+		var match = new Match(LIVES);
+		var p = players(2);
+		match.start(p);
+		for (int i = 0; i < 60; i++) match.tick();
+		match.fall(p.get(0), null);
+		match.tick();
+		match.eliminate(p.get(0), null);
+		assertEquals(List.of(new Event.Eliminated(p.get(0), null, 2), new Event.Ended(p.get(1))), match.tick());
+	}
+
+	@Test
+	void theLastCircleClosesTooAndTheClockSaysWhatsNext() {
+		var match = new Match(LIVES);
+		match.start(players(2));
+		for (int i = 0; i < 41; i++) match.tick();
+		var next = new ArrayList<Integer>();
+		var events = new ArrayList<Event>();
+		for (int i = 0; i < 220; i++) {
+			if (i == 0 || i == 100 || i == 180 || i == 200) next.add(match.secondsLeft());
+			events.addAll(match.tick());
+		}
+		assertEquals(List.of(5, 4, 1, 1), next);
+		assertTrue(events.contains(new Event.GoneStarted(20)));
+		assertTrue(match.going());
+		assertEquals(0, match.secondsLeft());
+	}
+
 	@Test
 	void aloneRunsUntilTheyFall() {
 		var p = players(1);

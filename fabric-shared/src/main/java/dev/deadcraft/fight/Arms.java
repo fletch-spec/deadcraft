@@ -12,6 +12,8 @@ public record Arms(String hero, double health, double regen, double healthPerLev
 	/** Melee, the same for all six. Its times and speeds are in {@link Fighter}. */
 	public static final double LIGHT = 50, HEAVY = 116, REACH = 197, HALF_ANGLE = 30;
 	/** What a parry does to whoever it catches: stunned this long, and hurt this much more meanwhile. */
+	/** 15 metres, as far as "close" goes for items, units. */
+	public static final double CLOSE = 590;
 	public static final double PARRY_STUN = 2.75, PARRY_WEAK = 0.25;
 
 	/** Souls for each level, the first at none. */

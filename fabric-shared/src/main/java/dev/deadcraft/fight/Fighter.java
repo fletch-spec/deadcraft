@@ -166,7 +166,9 @@ public final class Fighter {
 		gun(h, keys, pressed, t);
 
 		h.sprints = t - lastShot >= NO_SPRINT && melee == Melee.NONE && !parrying();
-		h.pace = 1 + boost(Boost.SPEED) + sum(Effect.HASTE) / h.top();
+		h.pace = Math.max(0.3, 1 + boost(Boost.SPEED) + (sum(Effect.HASTE) + (boost(Boost.MOVE) + (h.sprints ? boost(Boost.SPRINT) : 0)) * Num.METRE) / h.top());
+		h.moreStamina = boost(Boost.STAMINA);
+		h.staminaPace = Math.max(0.1, 1 + boost(Boost.STAMINA_REGEN));
 		h.dashes = 1 - amount(Effect.SHORT_DASH);
 		h.fall = 1;
 		h.airSlow = 0;

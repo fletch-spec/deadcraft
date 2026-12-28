@@ -87,10 +87,12 @@ public final class Combat {
 		for (var id : lives.keySet()) for (var spells : casts.values()) for (var s : spells) if (s != null) s.forget(id);
 		lives.clear();
 		news.clear();
+		Carried.clear();
 	}
 
 	static void left(ServerPlayer player) {
 		lives.remove(player.getUUID());
+		Carried.left(player);
 		drop(player);
 	}
 
@@ -178,6 +180,14 @@ public final class Combat {
 		if (fighter != null && hero != null) fighter.stop(hero);
 	}
 
+	/** Back from a fall: as {@link #fresh}, but with the souls they have. */
+	static void again(ServerPlayer player) {
+		int souls = souls(player);
+		fresh(player);
+		souls(player, souls);
+		heal(player, 1e9);
+	}
+
 	/** Back to how a match begins: no souls, all their health, nothing put on them. */
 	static void fresh(ServerPlayer player) {
 		player.setHealth(player.getMaxHealth());
@@ -218,7 +228,7 @@ public final class Combat {
 		var by = by(blow, player);
 		double amount = blow.amount + adds(by, player, blow);
 		if (fighter != null) amount *= (1 + fighter.amount(Effect.WEAK)) * (1 + fighter.amount(ability ? Effect.ABILITY_WEAK : Effect.BULLET_WEAK)) * (1 - fighter.amount(ability ? Effect.ABILITY_GUARD : Effect.BULLET_GUARD))
-			* (1 - Math.min(0.9, fighter.boost(ability ? Boost.ABILITY_ARMOUR : Boost.BULLET_ARMOUR)));
+			* (1 - Math.min(0.9, fighter.boost(ability ? Boost.ABILITY_ARMOUR : Boost.BULLET_ARMOUR))) * (blow.kind == Kind.MELEE ? 1 - Math.min(0.9, fighter.boost(Boost.MELEE_ARMOUR)) : 1);
 		if (!(amount > 0)) return 0;
 		if (blow.from != null && blow.from != player) player.setLastHurtByPlayer(blow.from, CREDIT);
 		double now = HeroMoves.now(), left = amount;
@@ -268,6 +278,7 @@ public final class Combat {
 		var f = by.fighter();
 		if (blow.kind == Kind.BULLET) heal(by.player(), amount * (f.sum(Effect.LIFESTEAL) + f.boost(Boost.LIFESTEAL)));
 		if (blow.kind == Kind.MELEE) heal(by.player(), amount * f.boost(Boost.MELEE_LIFESTEAL));
+		if (blow.kind == Kind.ABILITY) heal(by.player(), amount * f.boost(Boost.ABILITY_LIFESTEAL));
 		for (var s : spells(f)) s.hit(by, to, blow, amount);
 	}
 
@@ -359,12 +370,9 @@ public final class Combat {
 		HeroMoves.changed(l.player);
 	}
 
-	/** A Deadlock item, into their pockets or at their feet. */
+	/** A Deadlock item, into their pockets. */
 	public static void item(ServerPlayer player, Loot.Item item) {
-		var stack = DeadlockItems.stack(item);
-		if (player.getInventory().add(stack)) return;
-		var at = player.position();
-		player.level().addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(player.level(), at.x, at.y, at.z, stack));
+		Carried.give(player, new Loot.Had(item, false));
 	}
 
 	/** What a hero's four abilities do on the server; null for those that do nothing there. */
@@ -423,6 +431,7 @@ public final class Combat {
 			HeroNews.send(to, pair.victim ? new Payloads.Harmed((float) sum.damage, sum.how, x, y, z) : new Struck(pair.about, (float) sum.damage, sum.how, x, y, z));
 		});
 		news.clear();
+		Carried.tick(server);
 		for (ServerPlayer player : players) {
 			var l = life(player);
 			if (l == null) continue;

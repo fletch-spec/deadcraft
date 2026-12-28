@@ -147,7 +147,7 @@ final class HazeSpells {
 				// One after the other, if there are several.
 				var to = near.get((int) (f.memory(3)[2] - i) % near.size());
 				var at = Spells.middle(to);
-				double amount = (f.arms.gun().damage(at.distanceTo(from) * B, Combat.level(by.player())) + f.sum(Effect.POWER)) * (1 + f.boost(Boost.BULLET_DAMAGE)) + skill.n(f, HazeSkills.BulletDance.MORE);
+				double amount = (f.arms.gun().damage(at.distanceTo(from) * B, Combat.level(by.player())) + f.sum(Effect.POWER)) * (1 + f.boost(Boost.BULLET_DAMAGE) + f.boost(at.distanceTo(from) * B <= dev.deadcraft.fight.Arms.CLOSE ? Boost.CLOSE_DAMAGE : Boost.FAR_DAMAGE)) + skill.n(f, HazeSkills.BulletDance.MORE);
 				Spells.show("haze_dance_shot", by.player(), null, from, at.subtract(from), 0, 1, 0.1);
 				Combat.damage(to, new Combat.Blow(by.player(), amount, Combat.Kind.BULLET, false, at, from));
 			}

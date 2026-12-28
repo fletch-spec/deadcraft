@@ -13,8 +13,9 @@ import java.util.UUID;
  * The rules and clock of one Hunger Games match, with no Minecraft in it: the server mod calls
  * {@link #tick()} 20 times a second and acts on the {@link Event}s that come back.
  *
- * <p>A match of two or more ends with one player left (or none, if the last ones fall in the same
- * tick). A match started alone, for testing, runs until that player falls.
+ * <p>Until {@link Rules#comeBack} whoever falls is back after a while, longer each time; from then on it's final.
+ * A match of two or more ends with one player left (or none, if the last ones fall in the same
+ * tick). A match started alone, for testing, runs until that player falls for good.
  */
 public final class Match {
 	public static final int MAX_PLAYERS = 6;
@@ -24,16 +25,32 @@ public final class Match {
 
 	/**
 	 * All in ticks. {@code grace}, {@code refill}, {@code shrinkStart} and {@code shrinkEnd} count from the
-	 * moment players are released; {@code celebrate} from the end of the match to the return to the lobby.
+	 * moment players are released; {@code celebrate} from the end of the match to the return to the lobby. A refill comes
+	 * every {@code refill} ticks.
+	 *
+	 * <p>{@code comeBack}: until then a fall isn't the end, 0 for never; the first costs {@code firstWait}, each one after that {@code moreWait} on top.
+	 * {@code goneStart} and {@code goneEnd}: when the last circle closes too, so that every match ends; 0 for never.
 	 */
-	public record Rules(int countdown, int grace, int refill, int shrinkStart, int shrinkEnd, int celebrate) {
-		public static final Rules DEFAULT = new Rules(10 * SECOND, 15 * SECOND, 180 * SECOND, 120 * SECOND, 360 * SECOND, 10 * SECOND);
+	public record Rules(int countdown, int grace, int refill, int shrinkStart, int shrinkEnd, int celebrate, int comeBack, int firstWait, int moreWait, int goneStart, int goneEnd) {
+		public static final Rules DEFAULT = new Rules(10 * SECOND, 15 * SECOND, 180 * SECOND, 120 * SECOND, 360 * SECOND, 10 * SECOND, 0, 0, 0, 480 * SECOND, 600 * SECOND);
 		/** For a map with bosses and urns: the last boss comes at minute 11, the last urn at 12. */
-		public static final Rules LONG = new Rules(10 * SECOND, 15 * SECOND, 360 * SECOND, 13 * 60 * SECOND, 19 * 60 * SECOND, 10 * SECOND);
+		public static final Rules LONG = new Rules(10 * SECOND, 15 * SECOND, 240 * SECOND, 8 * 60 * SECOND, 16 * 60 * SECOND, 10 * SECOND,
+			8 * 60 * SECOND, 10 * SECOND, 5 * SECOND, 19 * 60 * SECOND, 21 * 60 * SECOND);
 
 		public Rules {
-			if (countdown < 1 || grace < 0 || refill < 1 || shrinkStart < 1 || shrinkEnd <= shrinkStart || celebrate < 1)
+			if (countdown < 1 || grace < 0 || refill < 1 || shrinkStart < 1 || shrinkEnd <= shrinkStart || celebrate < 1 || comeBack < 0 || firstWait < 0 || moreWait < 0
+				|| goneStart != 0 && (goneStart < shrinkEnd || goneEnd <= goneStart))
 				throw new IllegalArgumentException("bad match rules");
+		}
+
+		/** One life, and a last circle that stays. */
+		public Rules(int countdown, int grace, int refill, int shrinkStart, int shrinkEnd, int celebrate) {
+			this(countdown, grace, refill, shrinkStart, shrinkEnd, celebrate, 0, 0, 0, 0, 0);
+		}
+
+		/** Ticks until someone is back who has fallen that often before. */
+		public int waits(int before) {
+			return firstWait + moreWait * before;
 		}
 	}
 
@@ -45,6 +62,13 @@ public final class Match {
 		record GraceOver() implements Event {}
 		record Refill() implements Event {}
 		record ShrinkStarted(int ticks) implements Event {}
+		/** The last circle closes as well, over so many ticks. */
+		record GoneStarted(int ticks) implements Event {}
+		/** From now on whoever falls is out. */
+		record LastLives() implements Event {}
+		/** They're back in so many ticks. {@code killer} may be null. */
+		record Fell(UUID player, UUID killer, int ticks) implements Event {}
+		record Back(UUID player) implements Event {}
 		/** {@code place}: 2 for second; players who fall in the same tick share one. {@code killer} may be null. */
 		record Eliminated(UUID player, UUID killer, int place) implements Event {}
 		/** {@code winner} is null for a draw or a match played alone. */
@@ -59,7 +83,10 @@ public final class Match {
 	private Phase phase = Phase.LOBBY;
 	private int time;  // ticks in this phase
 	private final Set<UUID> entrants = new LinkedHashSet<>(), alive = new LinkedHashSet<>();
-	private final Map<UUID, UUID> fallen = new LinkedHashMap<>();  // since the last tick: player, killer
+	private final Map<UUID, UUID> fallen = new LinkedHashMap<>();  // for good, since the last tick: player, killer
+	private final Map<UUID, UUID> down = new LinkedHashMap<>();  // the same, but they'll be back
+	private final Map<UUID, Integer> waiting = new LinkedHashMap<>();  // player, when they're back
+	private final Map<UUID, Integer> falls = new LinkedHashMap<>();
 	private boolean stopRequested;
 
 	public Match(Rules rules) {
@@ -74,13 +101,29 @@ public final class Match {
 		return phase;
 	}
 
-	/** Players still in the match, in the order they entered. */
+	/** Players still in the match, in the order they entered, also those waiting to be back. */
 	public Set<UUID> alive() {
 		return Collections.unmodifiableSet(alive);
 	}
 
+	/** In the match, and not waiting to be back. */
 	public boolean isAlive(UUID player) {
-		return alive.contains(player) && !fallen.containsKey(player);
+		return alive.contains(player) && !fallen.containsKey(player) && !down.containsKey(player) && !waiting.containsKey(player);
+	}
+
+	/** Ticks until they're back; 0 if they aren't waiting. */
+	public int backIn(UUID player) {
+		return waiting.containsKey(player) ? Math.max(1, waiting.get(player) - time) : 0;
+	}
+
+	/** Whether a fall isn't the end yet. */
+	public boolean comingBack() {
+		return phase == Phase.RUNNING && time < rules.comeBack;
+	}
+
+	/** How often they've fallen in this match. */
+	public int falls(UUID player) {
+		return falls.getOrDefault(player, 0);
 	}
 
 	/** Whether players can hurt each other now. */
@@ -98,8 +141,7 @@ public final class Match {
 		if (entrants.size() != players.size()) throw new IllegalArgumentException("a player is listed twice");
 		alive.clear();
 		alive.addAll(entrants);
-		fallen.clear();
-		stopRequested = false;
+		forget();
 		enter(Phase.COUNTDOWN);
 		return null;
 	}
@@ -111,7 +153,26 @@ public final class Match {
 		return true;
 	}
 
-	/** A player died or left. Counted on the next tick; ignored for anyone not alive in the match. */
+	private void forget() {
+		fallen.clear();
+		down.clear();
+		waiting.clear();
+		falls.clear();
+		stopRequested = false;
+	}
+
+	/** A player died. Counted on the next tick; ignored for anyone not alive in the match. Whether they'll be back. */
+	public boolean fall(UUID player, UUID killer) {
+		if (!isAlive(player)) return false;
+		if (!comingBack()) {
+			eliminate(player, killer);
+			return false;
+		}
+		down.put(player, killer);
+		return true;
+	}
+
+	/** A player is out for good, or has left. Counted on the next tick; ignored for anyone not in the match. */
 	public void eliminate(UUID player, UUID killer) {
 		if ((phase == Phase.COUNTDOWN || phase == Phase.RUNNING) && alive.contains(player)) fallen.putIfAbsent(player, killer);
 	}
@@ -121,7 +182,7 @@ public final class Match {
 		int at = switch (phase) {
 			case LOBBY -> time;
 			case COUNTDOWN -> rules.countdown;
-			case RUNNING -> time < rules.shrinkStart ? rules.shrinkStart : rules.shrinkEnd;
+			case RUNNING -> time < rules.shrinkStart ? rules.shrinkStart : time < rules.shrinkEnd || rules.goneStart == 0 ? rules.shrinkEnd : time < rules.goneStart ? rules.goneStart : rules.goneEnd;
 			case ENDED -> rules.celebrate;
 		};
 		return Math.max(0, (at - time + SECOND - 1) / SECOND);
@@ -137,6 +198,11 @@ public final class Match {
 		return phase == Phase.RUNNING && time >= rules.shrinkEnd;
 	}
 
+	/** Whether the last circle is closing, or has. */
+	public boolean going() {
+		return phase == Phase.RUNNING && rules.goneStart != 0 && time >= rules.goneStart;
+	}
+
 	private void enter(Phase next) {
 		phase = next;
 		time = 0;
@@ -145,8 +211,7 @@ public final class Match {
 	private void toLobby(List<Event> events) {
 		alive.clear();
 		entrants.clear();
-		fallen.clear();
-		stopRequested = false;
+		forget();
 		enter(Phase.LOBBY);
 		events.add(new Event.Reset());
 	}
@@ -160,6 +225,8 @@ public final class Match {
 		}
 		if (!fallen.isEmpty()) {
 			alive.removeAll(fallen.keySet());
+			down.keySet().removeAll(fallen.keySet());
+			waiting.keySet().removeAll(fallen.keySet());
 			int place = alive.size() + 1;
 			fallen.forEach((player, killer) -> events.add(new Event.Eliminated(player, killer, place)));
 			fallen.clear();
@@ -174,6 +241,17 @@ public final class Match {
 				return events;
 			}
 		}
+		down.forEach((player, killer) -> {
+			int wait = Math.max(1, rules.waits(falls.merge(player, 1, Integer::sum) - 1));
+			waiting.put(player, time + wait);
+			events.add(new Event.Fell(player, killer, wait));
+		});
+		down.clear();
+		waiting.entrySet().removeIf(e -> {
+			if (e.getValue() > time) return false;
+			events.add(new Event.Back(e.getKey()));
+			return true;
+		});
 		switch (phase) {
 			case COUNTDOWN -> {
 				int left = rules.countdown - time;
@@ -200,7 +278,9 @@ public final class Match {
 
 	private void atRunningTime(List<Event> events) {
 		if (time == rules.grace) events.add(new Event.GraceOver());
+		if (rules.comeBack > 0 && time == rules.comeBack) events.add(new Event.LastLives());
 		if (time == rules.shrinkStart) events.add(new Event.ShrinkStarted(rules.shrinkEnd - rules.shrinkStart));
-		if (time == rules.refill) events.add(new Event.Refill());
+		if (rules.goneStart > 0 && time == rules.goneStart) events.add(new Event.GoneStarted(rules.goneEnd - rules.goneStart));
+		if (time > 0 && time % rules.refill == 0) events.add(new Event.Refill());
 	}
 }

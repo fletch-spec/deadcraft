@@ -1,6 +1,7 @@
 package dev.deadcraft.server;
 
 import dev.deadcraft.server.match.Hero;
+import dev.deadcraft.server.match.Loot;
 import dev.deadcraft.server.match.Match;
 import dev.deadcraft.server.match.Match.Event;
 import dev.deadcraft.server.match.Match.Phase;
@@ -45,6 +46,17 @@ public final class MatchRunner {
 	/** Things up to this far overhead are started from above. */
 	private static final int CLEARABLE = 30;
 	private static final int LANDING = 40 * Match.SECOND, STOOD = 10;
+	/** What a fall costs of one's souls, and what whoever did it gets besides those. */
+	static final double FALL_COSTS = 0.15;
+	static final int KILL_SOULS = 150;
+	/** Just back, they can't be hurt, nor hurt anyone, for this long. */
+	private static final int SAFE = 3 * Match.SECOND;
+	/** Back about this far from the nearest other, blocks; and never nearer than this to a camp or a boss. */
+	private static final double BACK_FAR = 42, BACK_CLEAR = 6;
+	/** Everyone hears where the border will close this long before it does. */
+	private static final int TOLD_BEFORE = 60 * Match.SECOND;
+	/** How much wider the last circle is than a boss's square. */
+	private static final double ROUND_IT = 6;
 
 	private final MinecraftServer server;
 	private final ArenaWorld arena;
@@ -57,6 +69,12 @@ public final class MatchRunner {
 	private final Map<UUID, Integer> landing = new HashMap<>();
 	/** Who was given wings, and so is thrown into the air at the start. */
 	private final Set<UUID> flying = new HashSet<>();
+	/** Who is just back, until then. */
+	private final Map<UUID, Integer> safe = new HashMap<>();
+	/** Where the border closes in this match; {@code name}: null for the middle of the map. */
+	record Last(String name, double x, double z, double size) {}
+
+	private Last last;
 	private final Props props;
 	private final Rolls rolls;
 	private final MapLife life;
@@ -143,11 +161,11 @@ public final class MatchRunner {
 
 	private void reward(ServerPlayer player, Props.Broken broken, boolean practice) {
 		if (practice) {
-			rolls.practice(player, broken.well() ? "Practice, perfect timing" : "Practice", Gear.roll(broken.machine(), broken.well(), random, server.registryAccess()));
+			rolls.practice(player, broken.well() ? "Practice, perfect timing" : "Practice", Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), 0, random));
 			return;
 		}
 		rolls.offer(player, broken.well() ? "Perfect timing: enhanced" : broken.machine() ? "Sinner's Sacrifice" : "Golden statue", broken.machine() ? "machine" : "statue",
-			Gear.roll(broken.machine(), broken.well(), random, server.registryAccess()));
+			Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), minutes(), random));
 	}
 
 	public Match match() {
@@ -187,9 +205,9 @@ public final class MatchRunner {
 	void left(ServerPlayer player) {
 		bar.removePlayer(player);
 		ready.remove(player.getUUID());
-		if (match.isAlive(player.getUUID())) {
+		if (match.alive().contains(player.getUUID())) {
 			rolls.drop(player);
-			player.getInventory().dropAll();
+			if (heroesOn) player.getInventory().dropAll();
 			match.eliminate(player.getUUID(), null);
 		}
 	}
@@ -268,6 +286,8 @@ public final class MatchRunner {
 		arena.clearDrops();
 		landing.clear();
 		flying.clear();
+		safe.clear();
+		last = last();
 		if (heroesOn) arena.fillChests(random);
 		else props.place();
 		var spots = new ArrayList<>(arena.layout().pedestals());
@@ -284,7 +304,7 @@ public final class MatchRunner {
 			player.sendSystemMessage(Component.literal("You are " + hero.displayName + ".").withStyle(ChatFormatting.AQUA));
 			if (flies(spot)) {
 				flying.add(player.getUUID());
-				player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, Gear.wings());
+				player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, wings());
 				player.sendSystemMessage(Component.literal("You'll be thrown into the air: press jump up there to open your wings.").withStyle(ChatFormatting.AQUA));
 			}
 		}
@@ -321,6 +341,27 @@ public final class MatchRunner {
 		});
 	}
 
+	private static net.minecraft.world.item.ItemStack wings() {
+		var stack = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ELYTRA);
+		stack.set(net.minecraft.core.component.DataComponents.UNBREAKABLE, net.minecraft.util.Unit.INSTANCE);
+		return stack;
+	}
+
+	/** One of the bosses' squares, or the middle of a map that has none. */
+	private Last last() {
+		var layout = arena.layout();
+		var bosses = layout.places("boss");
+		if (bosses.isEmpty()) return new Last(null, arena.origin().getX() + layout.borderX(), arena.origin().getZ() + layout.borderZ(), layout.lastCircle());
+		var one = bosses.get(random.nextInt(bosses.size()));
+		var at = arena.at(one.at());
+		return new Last(Bosses.called(one), at.getX() + 0.5, at.getZ() + 0.5, 2 * one.number("half", 12) + ROUND_IT);
+	}
+
+	/** Where the border closes; null before it's told. */
+	Last lastCircle() {
+		return last != null && sinceGo() >= match.rules().shrinkStart() - TOLD_BEFORE ? last : null;
+	}
+
 	/** Empty hands, full health: for the start of a match and the return to the lobby. */
 	private static void refresh(ServerPlayer player) {
 		player.closeContainer();
@@ -353,6 +394,7 @@ public final class MatchRunner {
 	boolean allowDamage(ServerPlayer player, DamageSource source) {
 		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return true;  // /kill
 		if (!match.isAlive(player.getUUID()) || match.phase() != Phase.RUNNING) return false;
+		if (safe.containsKey(player.getUUID())) return false;
 		if (source.getEntity() instanceof ServerPlayer by && !fighting(by, player)) return false;
 		if (landing.containsKey(player.getUUID()) && (source.is(DamageTypeTags.IS_FALL) || source.is(net.minecraft.world.damagesource.DamageTypes.FLY_INTO_WALL))) return false;
 		if (source.getEntity() instanceof ServerPlayer other && other != player) rolls.attacked(player);
@@ -361,10 +403,11 @@ public final class MatchRunner {
 
 	/** Whether one could hurt the other now. */
 	boolean fighting(ServerPlayer by, ServerPlayer player) {
-		return match.phase() == Phase.RUNNING && match.fighting() && match.isAlive(by.getUUID()) && match.isAlive(player.getUUID());
+		return match.phase() == Phase.RUNNING && match.fighting() && match.isAlive(by.getUUID()) && match.isAlive(player.getUUID())
+			&& !safe.containsKey(by.getUUID()) && !safe.containsKey(player.getUUID());
 	}
 
-	/** A player in the match falls: they drop what they carried and watch the rest, with no death screen. */
+	/** A player in the match falls, for a while or for good, and watches meanwhile, with no death screen. Their items stay theirs; some of their souls don't. */
 	boolean allowDeath(ServerPlayer player, DamageSource source) {
 		UUID id = player.getUUID();
 		if (!match.isAlive(id)) return true;
@@ -372,19 +415,77 @@ public final class MatchRunner {
 		ServerPlayer by = source.getEntity() instanceof ServerPlayer other ? other : player.getKillCredit() instanceof ServerPlayer other ? other : null;
 		if (by == player || by != null && !match.isAlive(by.getUUID())) by = null;
 		rolls.drop(player);
-		if (!heroesOn) {
-			MatchLog.add("out", "player", player.getScoreboardName(), "by", by == null ? "" : by.getScoreboardName(), "how", source.getMsgId(),
-				"with", by == null ? "" : by.getMainHandItem().getItem().toString(), "seconds", (server.getTickCount() - started) / Match.SECOND, "ping", player.connection.latency());
-			if (by != null) rolls.offer(by, "Taken from " + player.getScoreboardName(), "player", Gear.of(player, random));
-			// Over nothing there's nowhere to drop it.
-			else if (!arena.fallenOff(player)) player.getInventory().dropAll();
-		} else player.getInventory().dropAll();
-		match.eliminate(id, by == null ? null : by.getUUID());
-		boolean fell = arena.fallenOff(player);
-		refresh(player);
+		int lost = (int) Math.round(Combat.souls(player) * FALL_COSTS);
+		boolean back = match.fall(id, by == null ? null : by.getUUID()), fell = arena.fallenOff(player);
+		MatchLog.add("out", "player", player.getScoreboardName(), "by", by == null ? "" : by.getScoreboardName(), "how", source.getMsgId(), "back", back, "souls", Combat.souls(player), "seconds", sinceGo() / Match.SECOND, "ping", player.connection.latency());
+		if (by != null) {
+			Combat.souls(by, KILL_SOULS + lost);
+			if (!heroesOn) rolls.offer(by, "Taken from " + player.getScoreboardName(), "player", Carried.of(player, by, minutes(), random));
+		}
+		if (back) {
+			player.closeContainer();
+			player.removeAllEffects();
+			player.clearFire();
+			Combat.souls(player, -lost);
+			Combat.again(player);
+		} else {
+			if (heroesOn) player.getInventory().dropAll();
+			refresh(player);
+		}
 		watch(player);
 		if (fell) arena.send(player, arena.layout().watchSpot());
 		return false;
+	}
+
+	/** Back into the match: near the others, but out of their sight if there's such a place. */
+	private void back(ServerPlayer player) {
+		player.setCamera(null);
+		player.setGameMode(GameType.ADVENTURE);
+		arena.send(player, backAt(player));
+		Combat.again(player);
+		player.setLastHurtByPlayer((net.minecraft.world.entity.player.Player) null, 0);
+		safe.put(player.getUUID(), server.getTickCount() + SAFE);
+		player.sendOverlayMessage(Component.literal("You're back. Nobody can hurt you for " + SAFE / Match.SECOND + " seconds.").withStyle(ChatFormatting.GREEN));
+	}
+
+	private TestArena.Spot backAt(ServerPlayer player) {
+		var layout = arena.layout();
+		var spots = new ArrayList<>(layout.pedestals());
+		for (var kind : List.of("crate", "pickup", "urn")) for (var p : layout.places(kind)) spots.add(new TestArena.Spot(p.at().x(), p.at().y(), p.at().z(), p.yaw()));
+		var others = server.getPlayerList().getPlayers().stream().filter(p -> p != player && match.isAlive(p.getUUID())).toList();
+		var border = arena.level().getWorldBorder();
+		TestArena.Spot best = spots.getFirst();
+		double least = 1e9;
+		for (var spot : spots) {
+			var at = net.minecraft.world.phys.Vec3.atBottomCenterOf(arena.at(new TestArena.Pos(spot.x(), spot.y(), spot.z())));
+			double how = random.nextDouble() * 12, near = others.stream().mapToDouble(p -> p.position().distanceTo(at)).min().orElse(BACK_FAR);
+			how += Math.abs(near - BACK_FAR) * (near < BACK_FAR ? 2 : 1);
+			if (border.getDistanceToBorder(at.x, at.z) < 12) how += 500;
+			if (dangerous(at)) how += 200;
+			if (how >= least) continue;
+			for (var p : others) if (p.position().distanceTo(at) < 70 && Spells.sees(arena.level(), at.add(0, 1.4, 0), p)) how += 60;
+			if (how >= least) continue;
+			least = how;
+			best = spot;
+		}
+		// Towards the nearest of them.
+		var from = arena.at(new TestArena.Pos(best.x(), best.y(), best.z()));
+		var to = others.stream().min(java.util.Comparator.comparingDouble(p -> p.distanceToSqr(from.getX(), from.getY(), from.getZ()))).orElse(null);
+		return to == null ? best : new TestArena.Spot(best.x(), best.y(), best.z(), (float) Math.toDegrees(Math.atan2(from.getX() + 0.5 - to.getX(), to.getZ() - from.getZ() - 0.5)));
+	}
+
+	/** In a camp's ground, or a boss's square. */
+	private boolean dangerous(net.minecraft.world.phys.Vec3 at) {
+		for (var kind : List.of("camp", "boss")) for (var p : arena.layout().places(kind)) {
+			var there = net.minecraft.world.phys.Vec3.atBottomCenterOf(arena.at(p.at()));
+			double r = p.number(kind.equals("camp") ? "radius" : "half", 10) + BACK_CLEAR;
+			if (Math.abs(there.x - at.x) < r && Math.abs(there.z - at.z) < r && Math.abs(there.y - at.y) < 10) return true;
+		}
+		return false;
+	}
+
+	private double minutes() {
+		return Math.max(0, sinceGo()) / (60.0 * Match.SECOND);
 	}
 
 	/** Falling off the islands: out at once, and it counts for whoever hit them last. */
@@ -399,6 +500,10 @@ public final class MatchRunner {
 			else if (match.phase() == Phase.LOBBY) toLobby(player);
 		}
 		for (Event event : match.tick()) on(event);
+		arena.moveBorder();
+		safe.values().removeIf(until -> server.getTickCount() >= until);
+		if (match.rules().comeBack() > 0 && sinceGo() == match.rules().shrinkStart() - TOLD_BEFORE)
+			say(Component.literal("In a minute deaths are final, and the border begins to close on " + where() + ".").withStyle(ChatFormatting.RED));
 		if (match.phase() == Phase.COUNTDOWN) {
 			pedestals.forEach((id, spot) -> {
 				var player = server.getPlayerList().getPlayer(id);
@@ -410,8 +515,10 @@ public final class MatchRunner {
 		if (server.getTickCount() % Match.SECOND == 0) {
 			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 				player.getFoodData().setFoodLevel(20);
-				// Something to throw at the lobby's statue.
-				if (!heroesOn && match.phase() == Phase.LOBBY && !player.isSpectator() && !arena.layout().extras().practice().isEmpty()
+				int back = (match.backIn(player.getUUID()) + Match.SECOND - 1) / Match.SECOND;
+				if (back > 0) player.sendOverlayMessage(Component.literal("You're back in " + back).withStyle(ChatFormatting.YELLOW));
+				// Something to throw at the lobby's statue, for those without a hero's gun.
+				if (!heroesOn && !HeroNews.listening(player) && match.phase() == Phase.LOBBY && !player.isSpectator() && !arena.layout().extras().practice().isEmpty()
 						&& player.getInventory().countItem(net.minecraft.world.item.Items.SNOWBALL) < 4)
 					player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SNOWBALL, 4));
 			}
@@ -453,11 +560,8 @@ public final class MatchRunner {
 				started = server.getTickCount();
 				launch();
 				life.start();
-				if (!heroesOn) for (UUID id : match.alive()) {
-					var player = server.getPlayerList().getPlayer(id);
-					if (player != null) player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SNOWBALL, Gear.SNOWBALLS));
-				}
-				if (!heroesOn) MatchLog.add("start", "players", names.size(), "map", arena.layout().name());
+				MatchLog.add("start", "players", names.size(), "map", arena.layout().name());
+				if (match.rules().comeBack() > 0) say(Component.literal("Until minute " + match.rules().comeBack() / (60 * Match.SECOND) + " whoever falls comes back, later each time and with fewer souls. Then a death is final.").withStyle(ChatFormatting.GRAY));
 				int grace = match.rules().grace() / Match.SECOND;
 				if (grace > 0) say(Component.literal("Nobody can be hurt by another player for " + grace + " seconds.").withStyle(ChatFormatting.GRAY));
 			}
@@ -473,8 +577,26 @@ public final class MatchRunner {
 				sound(SoundEvents.CHEST_OPEN, 0.8f);
 			}
 			case Event.ShrinkStarted s -> {
-				arena.closeBorder(s.ticks());
-				say(Component.literal("The border is closing in.").withStyle(ChatFormatting.RED));
+				arena.closeBorder(last.x(), last.z(), last.size(), s.ticks());
+				say(Component.literal("The border is closing on " + where() + ".").withStyle(ChatFormatting.RED));
+			}
+			case Event.GoneStarted g -> {
+				arena.closeBorder(last.x(), last.z(), 0, g.ticks());
+				say(Component.literal("The last circle is closing too.").withStyle(ChatFormatting.RED));
+				sound(SoundEvents.BELL_BLOCK, 0.6f);
+			}
+			case Event.LastLives l -> {
+				title(Component.literal("Last life").withStyle(ChatFormatting.RED));
+				sound(SoundEvents.WITHER_SPAWN, 1.4f);
+			}
+			case Event.Fell f -> {
+				if (f.killer() != null && !f.killer().equals(f.player())) kills.merge(f.killer(), 1, Integer::sum);
+				int seconds = f.ticks() / Match.SECOND;
+				say(Component.literal((f.killer() == null ? name(f.player()) + " has fallen" : name(f.player()) + " was taken down by " + name(f.killer())) + ", back in " + seconds + " seconds.").withStyle(ChatFormatting.GOLD));
+			}
+			case Event.Back b -> {
+				var player = server.getPlayerList().getPlayer(b.player());
+				if (player != null) back(player);
 			}
 			case Event.Eliminated e -> {
 				String who = name(e.player());
@@ -491,10 +613,9 @@ public final class MatchRunner {
 				title(Component.literal(result).withStyle(ChatFormatting.GOLD));
 				say(Component.literal(result).withStyle(ChatFormatting.GOLD));
 				DhgServer.LOG.info("Deadcraft: {}", result);
-				if (!heroesOn) MatchLog.add("end", "result", result, "seconds", (server.getTickCount() - started) / Match.SECOND);
+				MatchLog.add("end", "result", result, "seconds", (server.getTickCount() - started) / Match.SECOND);
 				rolls.clear(server.getPlayerList().getPlayers());
-				var border = arena.level().getWorldBorder();
-				border.setSize(border.getSize());  // stop it where it is
+				arena.stopBorder();
 			}
 			case Event.Cancelled c -> say(Component.literal("Not enough players left: match cancelled.").withStyle(ChatFormatting.GRAY));
 			case Event.Reset r -> reset();
@@ -536,6 +657,10 @@ public final class MatchRunner {
 		heroes.keySet().retainAll(online);
 	}
 
+	private String where() {
+		return last.name() == null ? "the middle" : last.name() + "'s square";
+	}
+
 	private String name(UUID id) {
 		return names.getOrDefault(id, "Someone");
 	}
@@ -561,11 +686,12 @@ public final class MatchRunner {
 		if (!on) return;
 		int left = match.secondsLeft();
 		String clock = String.format("%d:%02d", left / 60, left % 60);
-		String what = !match.shrinking() ? "Border closes in " + clock : left > 0 ? "Border closing, " + clock + " left" : "Last circle";
+		String what = !match.shrinking() ? (match.comingBack() ? "Last life in " : "Border closes in ") + clock : match.going() ? left > 0 ? "Last circle closing, " + clock + " left" : "No circle left"
+			: !match.closed() ? "Border closing, " + clock + " left" : left > 0 ? "Last circle, " + clock + " left" : "Last circle";
 		bar.setName(Component.literal(match.alive().size() + " left  |  " + what));
 		bar.setColor(match.shrinking() ? BossEvent.BossBarColor.RED : BossEvent.BossBarColor.YELLOW);
 		var rules = match.rules();
-		float span = match.shrinking() ? rules.shrinkEnd() - rules.shrinkStart() : rules.shrinkStart();
+		float span = !match.shrinking() ? rules.shrinkStart() : !match.closed() ? rules.shrinkEnd() - rules.shrinkStart() : match.going() ? rules.goneEnd() - rules.goneStart() : Math.max(1, rules.goneStart() - rules.shrinkEnd());
 		bar.setProgress(Math.clamp(left * Match.SECOND / span, 0f, 1f));
 	}
 

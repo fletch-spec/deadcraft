@@ -164,6 +164,7 @@ public class MatchGameTest {
 	private static void others(GameTestHelper helper, GameTestSequence play, java.util.function.Predicate<String> which) {
 		SpellGameTest.clock(helper);
 		if (which.test("fights")) new FightGameTest(helper).fights(play);
+		if (which.test("back")) new BackGameTest(helper).back(play);
 		if (which.test("haze")) new HazeGameTest(helper).fights(play);
 		if (which.test("creatures")) new CreaturesGameTest(helper).fights(play);
 		if (which.test("bosses")) new CreaturesGameTest(helper).bosses(play);
@@ -309,7 +310,7 @@ public class MatchGameTest {
 				p[1].teleportTo(ORIGIN.getX() + 20, ORIGIN.getY(), ORIGIN.getZ() + 20);
 			}).thenWaitUntil(() -> check(runner.props().box(false) != null && runner.props().box(true) != null, "something to punch near players")).thenIdle(20).thenExecute(() -> {
 				int standing = runner.props().standing();
-				check(things(p[0]) == Gear.SNOWBALLS, "something to throw from the start: " + things(p[0]));
+				check(things(p[0]) == 0, "empty hands at the start: " + things(p[0]));
 				var statue = runner.props().box(false);
 				runner.punched(p[0], statue);
 				check(runner.props().standing() == standing, "a fist doesn't break a statue");
@@ -319,10 +320,10 @@ public class MatchGameTest {
 				// The border has them, and what's thrown takes its time.
 				p[1].setHealth(p[1].getMaxHealth());
 				check(snowball.isRemoved(), "the snowball is gone");
-				check(things(p[0]) == Gear.SNOWBALLS, "nothing yet");
+				check(things(p[0]) == 0, "nothing yet");
 				check(runner.take(p[0], 0, 7) != null, "there is no eighth thing");
 				type(p[0], "dhg pick 2");
-				check(things(p[0]) > Gear.SNOWBALLS && runner.rolls().open(p[0].getUUID()) == 0, "picked");
+				check(things(p[0]) == 1 && Carried.of(p[0]).size() == 1 && runner.rolls().open(p[0].getUUID()) == 0, "picked");
 				check(runner.take(p[0], 0, 0) != null, "only once");
 				arrow = new net.minecraft.world.entity.projectile.arrow.Arrow(level, p[0], new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW), new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW));
 				drop(arrow, runner.props().box(false));

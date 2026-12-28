@@ -59,6 +59,8 @@ public final class HeroMove implements Cloneable {
 	/** What it's doing besides moving, set before each step: how fast it runs and falls, as shares; whether it sprints; how much the air slows it at least; and how far a dash goes, as a share. */
 	public double pace = 1, fall = 1, airSlow, dashes = 1;
 	public boolean sprints = true;
+	/** Set before each step too: stamina beyond a hero's own, and how fast it comes back, as a share. */
+	public double moreStamina, staminaPace = 1;
 	/** Set before each step too: an ability gives it its speed along the ground. The keys only jump, and nothing slows it; it falls as ever. */
 	public boolean carried;
 
@@ -135,6 +137,11 @@ public final class HeroMove implements Cloneable {
 		}
 		if (dt > 0) then.step(dt, keys, solids);
 		return then;
+	}
+
+	/** All the stamina it can have. */
+	public double mostStamina() {
+		return feel.stamina + moreStamina;
 	}
 
 	/** How fast it runs, sprinting ({@link #sprints}) or not, units a second. */
@@ -214,7 +221,7 @@ public final class HeroMove implements Cloneable {
 		if (keys.dashed) dashWanted = now;
 		if (keys.crouch && !crouchHeld) crouchPressed = now;
 		crouchHeld = keys.crouch;
-		stamina = Math.min(feel.stamina, stamina + feel.staminaRegen * dt);
+		stamina = Math.min(mostStamina(), stamina + feel.staminaRegen * staminaPace * dt);
 		if (mode == Mode.MOVE && !grounded) standUp(solids);
 		if (mode != Mode.CLIMB && mode != Mode.LUNGE) act(keys, solids);
 		if (mode == Mode.CLIMB) {
