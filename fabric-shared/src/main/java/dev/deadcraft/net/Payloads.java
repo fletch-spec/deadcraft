@@ -46,6 +46,7 @@ public final class Payloads {
 		PayloadTypeRegistry.clientboundPlay().register(Gone.TYPE, Gone.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Marks.TYPE, Marks.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Table.TYPE, Table.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Todo.TYPE, Todo.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Ground.TYPE, Ground.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Fog.TYPE, Fog.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Heroes.TYPE, Heroes.CODEC);
@@ -551,6 +552,18 @@ public final class Payloads {
 
 		@Override
 		public Type<Picked> type() {
+			return TYPE;
+		}
+	}
+
+	/** Server to client: what they've done in this match, or the last one, of what there is to do: a bit for each. Whenever it changes. */
+	public record Todo(int done) implements CustomPacketPayload {
+		public static final int STATUE = 1, MACHINE = 1 << 1, CAMP = 1 << 2, LEVEL_5 = 1 << 3, LEVEL_10 = 1 << 4, CAPTAIN = 1 << 5, WARDEN = 1 << 6, WITHER = 1 << 7, DRAGON = 1 << 8, WIN = 1 << 9;
+		public static final Type<Todo> TYPE = new Type<>(Identifier.fromNamespaceAndPath("deadcraft", "todo"));
+		static final StreamCodec<RegistryFriendlyByteBuf, Todo> CODEC = CustomPacketPayload.codec((m, buf) -> buf.writeVarInt(m.done), buf -> new Todo(buf.readVarInt()));
+
+		@Override
+		public Type<Todo> type() {
 			return TYPE;
 		}
 	}

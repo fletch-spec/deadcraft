@@ -1,6 +1,7 @@
 package dev.deadcraft.server;
 
 import dev.deadcraft.fight.Arms;
+import dev.deadcraft.net.Payloads;
 import dev.deadcraft.server.match.Hero;
 import dev.deadcraft.server.match.Loot;
 import dev.deadcraft.server.match.Loot.Had;
@@ -124,10 +125,12 @@ final class BackGameTest {
 			.thenWaitUntil(() -> check(!runner.match().comingBack(), "the last lives")).thenExecute(() -> {
 				check(runner.match().isAlive(b.getUUID()), "back before that");
 				check(Combat.damage(a, new Combat.Blow(b, 9000, Combat.Kind.MELEE, false, a.position(), b.position())) > 0, "down for good");
-			}).thenIdle(2).thenExecute(() -> check(runner.match().phase() == Phase.ENDED && runner.lastWinner().equals("Bot2"), "so that's the match"))
+			}).thenIdle(2).thenExecute(() -> check(runner.match().phase() == Phase.ENDED && runner.lastWinner().equals("Bot2") && Todo.of(b) == Payloads.Todo.WIN && Todo.of(a) == 0, "so that's the match, won: " + Todo.of(b) + ", " + Todo.of(a)))
 			.thenWaitUntil(() -> check(runner.match().phase() == Phase.LOBBY, "over")).thenIdle(2).thenExecute(() -> {
 				check(Carried.of(b).isEmpty() && Combat.most(b) == Combat.most(b), "nothing carried over");
+				check((Todo.of(b) & Payloads.Todo.WIN) != 0, "what they've done stays until the next");
 				check(runner.start() == null, "another");
+				check(Todo.of(b) == 0, "which begins with nothing done");
 			}).thenIdle(3).thenExecute(() -> {
 				check(Combat.most(b) == Arms.of("atlas").health(1), "and nothing of it counts: " + Combat.most(b));
 				souls = 0;

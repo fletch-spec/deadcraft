@@ -131,6 +131,7 @@ public final class MatchRunner {
 		props.tell(player, server.getTickCount());
 		sendGround(player);
 		HeroNews.send(player, table);
+		Todo.tell(player);
 	}
 
 	/** The small map, as soon as it's drawn. */
@@ -170,6 +171,7 @@ public final class MatchRunner {
 			return;
 		}
 		Combat.souls(player, broken.machine() ? MACHINE_SOULS : STATUE_SOULS);
+		Todo.did(player, broken.machine() ? Payloads.Todo.MACHINE : Payloads.Todo.STATUE);
 		rolls.offer(player, broken.well() ? "Perfect timing: enhanced" : broken.machine() ? "Sinner's Sacrifice" : "Golden statue", broken.machine() ? "machine" : "statue",
 			() -> Prize.items(Carried.roll(player, broken.machine() ? Loot.From.MACHINE : Loot.From.STATUE, broken.well(), minutes(), random)));
 	}
@@ -284,6 +286,7 @@ public final class MatchRunner {
 
 		ready.clear();
 		rolls.clear(players);
+		Todo.clear(server);
 		pedestals.clear();
 		names.clear();
 		kills.clear();
@@ -643,6 +646,7 @@ public final class MatchRunner {
 			case Event.Ended e -> {
 				life.clear();
 				if (e.winner() != null) lastWinner = name(e.winner());
+				Todo.won(server, e.winner());
 				String result = e.winner() != null ? name(e.winner()) + " wins!" : names.size() > 1 ? "A draw!" : "Match over";
 				title(Component.literal(result).withStyle(ChatFormatting.GOLD));
 				say(Component.literal(result).withStyle(ChatFormatting.GOLD));

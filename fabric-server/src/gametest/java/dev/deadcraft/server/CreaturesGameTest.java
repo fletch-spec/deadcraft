@@ -522,6 +522,10 @@ final class CreaturesGameTest {
 			});
 			play.thenExecute(() -> check(pilots.stream().mapToDouble(o -> o.lost).sum() > 100, "and it could hurt them there"));
 		}
+		play.thenExecute(() -> {
+			int all = Payloads.Todo.CAPTAIN | Payloads.Todo.WARDEN | Payloads.Todo.WITHER | Payloads.Todo.DRAGON;
+			for (var p : pilots) check((Todo.of(p.player) & all) == all, "every boss is ticked off for all who fought it: " + Todo.of(p.player));
+		});
 		int[] had = new int[1];
 		until(play, MapLife.minutes(13), "an urn is there", () -> {
 			pilots.forEach(Pilot::still);
@@ -780,6 +784,7 @@ final class CreaturesGameTest {
 			double[] taken = new double[1];
 			play.thenExecute(() -> {
 				fresh(0, 3 + n);
+				check(n > 0 || (Todo.of(p(0)) & Payloads.Todo.CAMP) == 0, "no camp beaten yet");
 				had[0] = souls(0);
 				had[1] = HeroMoves.fighter(p(0)).shots;
 				stand(p(0), life().camps().middle(n).add(0, 0, 8));
@@ -796,6 +801,7 @@ final class CreaturesGameTest {
 				log("creatures: camp {} against one Haze of level {}: {} s, {} of her health, {} souls, {} of {} shots hit for {}", n + 1, 3 + n, String.format("%.1f", (ticks - began) / 20.0), String.format("%.2f", taken[0]), souls(0) - had[0], pilots.get(0).hits, HeroMoves.fighter(p(0)).shots - had[1], Math.round(pilots.get(0).did));
 				check(souls(0) - had[0] >= (int) (Camps.MORE_SOULS * new int[] {129, 255, 378}[n]), "souls for it: " + (souls(0) - had[0]));
 				check(taken[0] > 0.02, "it hurt");
+				check((Todo.of(p(0)) & Payloads.Todo.CAMP) != 0 && (Todo.of(p(1)) & Payloads.Todo.CAMP) == 0, "ticked off for whoever did it: " + Todo.of(p(0)) + ", " + Todo.of(p(1)));
 			});
 		}
 		play.thenExecute(() -> {
@@ -889,6 +895,11 @@ final class CreaturesGameTest {
 		play.thenExecute(() -> {
 			for (int i = 0; i < 2; i++) fresh(i, 2);
 			aside();
+			check(Todo.of(p(0)) == 0, "nothing done yet: " + Todo.of(p(0)));
+			fresh(2, 5);
+			check(Todo.of(p(2)) == Payloads.Todo.LEVEL_5, "level 5: " + Todo.of(p(2)));
+			fresh(2, 10);
+			check(Todo.of(p(2)) == (Payloads.Todo.LEVEL_5 | Payloads.Todo.LEVEL_10), "and 10: " + Todo.of(p(2)));
 			check(frogs() == 0 && life().now < Animals.FIRST, "no frogs in the first minute");
 			check(life().animals().all().size() == 3, "but a sheep, a cow and a pig: " + life().animals().all());
 		});

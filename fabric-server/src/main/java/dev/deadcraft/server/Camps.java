@@ -192,6 +192,7 @@ final class Camps {
 			fallen = true;
 			camp.fell = life.now;
 			if (by != null) Combat.souls(by, (int) Math.round(MORE_SOULS * sort.souls * (1 + MORE_A_MINUTE * life.now / (60.0 * Match.SECOND))));
+			if (by != null && camp.all.stream().allMatch(o -> o.fallen)) Todo.did(by, dev.deadcraft.net.Payloads.Todo.CAMP);
 		}
 
 		@Override
