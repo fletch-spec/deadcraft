@@ -39,7 +39,7 @@ did = collections.Counter()
 for m in matches:
     did.update(m['doing'])
 print('doing: ' + ', '.join(f"{k} {100 * v / sum(did.values()):.0f}%" for k, v in did.most_common()))
-print('minute  matches  in   souls: least middle most   items  falls')
+print('minute  matches  in   souls: least middle most   items  worn frogs  falls')
 for i in range(max(len(m['minutes']) for m in matches)):
     now = [m['minutes'][i] for m in matches if len(m['minutes']) > i]
     alive = [[x for x in one.values() if x['in']] for one in now]
@@ -47,4 +47,4 @@ for i in range(max(len(m['minutes']) for m in matches)):
     if not souls:
         break
     print(f"{i + 1:6} {len(now):8} {st.mean(len(a) for a in alive):4.1f} {st.mean(s[0] for s in souls):12.0f} {st.mean(st.median(s) for s in souls):6.0f} {st.mean(s[-1] for s in souls):5.0f} "
-          f"{st.mean(x['items'] for a in alive for x in a):7.1f} {st.mean(sum(x['falls'] for x in one.values()) for one in now):6.1f}")
+          f"{st.mean(x['items'] for a in alive for x in a):7.1f} {st.mean(x.get('worn', 0) for a in alive for x in a):5.1f} {st.mean(x.get('frogs', 0) for a in alive for x in a):5.1f} {st.mean(sum(x['falls'] for x in one.values()) for one in now):6.1f}")

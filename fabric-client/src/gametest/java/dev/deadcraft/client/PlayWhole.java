@@ -177,7 +177,7 @@ public final class PlayWhole implements ClientModInitializer {
 			}
 			return;
 		}
-		if (in > 20 * 60 * 26) {
+		if (in > 20 * 60 * 34) {
 			fail(mc, "the match doesn't end");
 			return;
 		}

@@ -66,7 +66,7 @@ final class Stages {
 		var boss = order.get(at);
 		if (boss.out) return "Stage " + (at + 1) + " of " + order.size() + ": " + boss.the() + (boss.fading() ? ", losing its strength" : "");
 		int left = Math.max(0, (boss.from - life.now + Match.SECOND - 1) / Match.SECOND);
-		return String.format("%s in %d:%02d", boss.the(), left / 60, left % 60);
+		return String.format("%s in %d:%02d", boss.name, left / 60, left % 60);
 	}
 
 	/** How much of that is left, 0 to 1: of the boss, or of the time until it comes. */

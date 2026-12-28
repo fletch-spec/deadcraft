@@ -145,6 +145,8 @@ final class TuneGameTest {
 			var one = new JsonObject();
 			one.addProperty("souls", Combat.souls(p));
 			one.addProperty("items", Carried.of(p).size());
+			one.addProperty("worn", Gears.worn(p).size());
+			one.addProperty("frogs", Animals.frogs(p));
 			one.addProperty("falls", runner.match().falls(p.getUUID()));
 			one.addProperty("kills", runner.kills(p.getUUID()));
 			one.addProperty("in", runner.match().alive().contains(p.getUUID()));
